@@ -684,6 +684,21 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   of a catalytic scheme that is not hyperbolic. Their replacement would be a regulator that
   binds forms of the catalytic scheme and leaves them active with constants of their own, a
   family of mechanisms that needs a design of its own.
+- **Fit a law in its identifiable coefficient form.**
+  A mechanism whose constants outnumber its law's rank is fitted along a direction the data
+  cannot see and counted above its dimension. Cleland wrote each law in kinetic constants,
+  ratios of denominator coefficients tied by Haldane relations, whose independent number
+  should equal the rank. Measured with `_testhelper_identifiable_rank` on Segel's schemes
+  with every step at steady state (fitted, rank): ordered bi-bi 7, 7; Theorell–Chance 5, 5;
+  ping-pong 7, 6; iso ordered bi-bi 9, 8; iso Theorell–Chance 7, 7; iso ping-pong with E or
+  F isomerizing 9, 7; di-iso ping-pong 11, 8. Fitting the independent coefficients would
+  lower the count to the rank and reach families that no phantom-free mechanism spells,
+  such as the weak-iso band of the ordered iso seed and the di-iso ping-pong without dead
+  ends. Open: how to derive a law's independent coefficients and the relations among them;
+  the inequalities that positive rate constants put on the coefficients, without which a
+  fit reaches laws no mechanism has; what `parameters` and the results report for such a
+  law. The maintainer asked on 2026-11-24 for this as a project of its own, after the iso
+  enumeration.
 - **Choose the number of restarts per fit.**
   Over 120 sampled fits per enzyme, the best of 10 restarts took half the time of 20 and
   came within 1% of the best of 20 in 98% of PFKP's fits (worst 10.7% above it) and in all
