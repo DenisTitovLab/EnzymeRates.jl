@@ -2197,6 +2197,29 @@ end
     @test (v.fault, ER.Mechanisms.step_text(half2_q_slow.catalytic, v.edge)) ==
           (ER.Derivation._FAST_STEP_PINNED, "EB_res_plusA_minusP ⇌ EQ")
     @test half2_q_slow ∉ seeds
+    # The search builds both, so the guard is what keeps them out. Their plain mechanism,
+    # the flip child with Q's release at steady state, is in the base tier, and the
+    # search's step from it (`_seed_node_children`) gives both: the tagging move
+    # (`_expand_to_allosteric`) tags chemistry groups alone :OnlyA and places R::OnlyA at
+    # a new site.
+    q_slow = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A ⇌ EA
+            EA <--> EP_res_plusA_minusP
+            EP_res_plusA_minusP ⇌ E_res_plusA_minusP + P
+            E_res_plusA_minusP + B ⇌ EB_res_plusA_minusP
+            EB_res_plusA_minusP ⇌ EQ
+            EQ <--> E + Q
+        end
+    end
+    @test q_slow ∈ _testhelper_mechanisms(
+        ER.Enumeration._base_tier(unique(ER.Enumeration.init_mechanisms(rxn)), rxn))
+    built = _testhelper_mechanisms(only(ER.Enumeration._seed_node_children(
+        [_testhelper_candidate(q_slow)], rxn, Set([:R]), Set{Symbol}())))
+    @test both_q_slow ∈ built
+    @test half2_q_slow ∈ built
 end
 
 @testset "candidate_mechanisms expands degenerate seeds instead of fitting them" begin

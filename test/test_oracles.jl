@@ -1161,23 +1161,26 @@ end
     # An aggregate pin over the seed set: the 18 ping-pong seeds (seeds with a covalent
     # form) of the census ping-pong reaction. The reaction allows two subunits alone, so
     # the 8 seeds whose catalysis is not hyperbolic get no child. The move emits 420
-    # children and `_enumerator_keeps` keeps 170; class 3 faults 36 of the other 250 on
-    # some face, and admission rejects the rest. Every kept child is distinct, on every
-    # face its guard verdict agrees with the RE-speed oracle, and, under the reading the
-    # guard admits it with, it converges along the ε-path at the interior, the one face
-    # the suite's time budget allows it.
+    # children and the guard admits 170, all of which `_enumerator_keeps` keeps; class 3
+    # faults 36 of the other 250 on some face, and admission rejects the rest. The oracles
+    # check the guard, so they run on every child it admits, whether or not the
+    # enumerator keeps it. Every admitted child is distinct, on every face its guard
+    # verdict agrees with the RE-speed oracle, and, under the reading the guard admits it
+    # with, it converges along the ε-path at the interior, the one face the suite's time
+    # budget allows it.
     rxn = _testhelper_pingpong_census_rxn
     rng = Random.MersenneTwister(406)
     seeds = [m for m in _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(rxn))
              if _testhelper_covalent(m)]
     @test length(seeds) == 18
-    n_parents, n_moved, n_kids, n_class3 = 0, 0, 0, 0
+    n_parents, n_moved, n_kids, n_kept, n_class3 = 0, 0, 0, 0, 0
     for m in seeds
         moved = _testhelper_move(EnzymeRates.Enumeration._expand_to_allosteric, m, rxn)
-        kids = filter(EnzymeRates.Enumeration._enumerator_keeps, moved)
+        kids = filter(_testhelper_is_valid, moved)
         n_parents += !isempty(moved)
         n_moved += length(moved)
         n_kids += length(kids)
+        n_kept += count(EnzymeRates.Enumeration._enumerator_keeps, kids)
         n_class3 += count(c -> any(!=(EnzymeRates.Derivation._NO_FAULT),
                                    _testhelper_face_faults(c)), moved)
         @test allunique(kids)
@@ -1198,6 +1201,7 @@ end
     @test n_parents == 10
     @test n_moved == 420
     @test n_kids == 170
+    @test n_kept == 170
     @test n_class3 == 36
 end
 

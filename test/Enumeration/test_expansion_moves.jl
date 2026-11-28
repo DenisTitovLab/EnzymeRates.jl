@@ -891,6 +891,72 @@ end
     end
 end
 
+@testset "a :NonequalAI group's flip adds two constants, an :EqualAI group's one" begin
+    # Ordered bi-bi over two subunits. The B and P bindings flank the steady-state
+    # isomerization EAB <--> EPQ and never flip (`_chain_flank_groups`), so the A and Q
+    # bindings are the units, one child each. The A binding is :NonequalAI, and so is B:
+    # the inactive conformation runs the whole cycle, and its Haldane relation would give
+    # a lone :NonequalAI binding the active conformation's constant back, so the tagging
+    # move tags A and B together. The A flip turns K_A_EA_to_E_A and K_I_EA_to_E_A into a
+    # forward and a reverse constant in each conformation, two more; the Q flip turns the
+    # shared K_EQ_to_E_Q into two, one more.
+    plain = @enzyme_mechanism begin
+        substrates: A, B ; products: P, Q
+        steps: begin
+            E + A ⇌ EA
+            EA + B ⇌ EAB
+            EAB <--> EPQ
+            EQ + P ⇌ EPQ
+            E + Q ⇌ EQ
+        end
+    end
+    rxn2 = @enzyme_reaction begin
+        substrates: A[C], B[N]
+        products: P[C], Q[N]
+        oligomeric_state: 2
+    end
+    am = @enzyme_mechanism begin
+        substrates: A, B ; products: P, Q ; oligomeric_state: 2
+        steps: begin
+            E + A ⇌ EA            :: NonequalAI
+            EA + B ⇌ EAB          :: NonequalAI
+            EAB <--> EPQ          :: EqualAI
+            EQ + P ⇌ EPQ          :: EqualAI
+            E + Q ⇌ EQ            :: EqualAI
+        end
+    end
+    a_flip = @enzyme_mechanism begin
+        substrates: A, B ; products: P, Q ; oligomeric_state: 2
+        steps: begin
+            E + A <--> EA         :: NonequalAI
+            EA + B ⇌ EAB          :: NonequalAI
+            EAB <--> EPQ          :: EqualAI
+            EQ + P ⇌ EPQ          :: EqualAI
+            E + Q ⇌ EQ            :: EqualAI
+        end
+    end
+    q_flip = @enzyme_mechanism begin
+        substrates: A, B ; products: P, Q ; oligomeric_state: 2
+        steps: begin
+            E + A ⇌ EA            :: NonequalAI
+            EA + B ⇌ EAB          :: NonequalAI
+            EAB <--> EPQ          :: EqualAI
+            EQ + P ⇌ EPQ          :: EqualAI
+            E + Q <--> EQ         :: EqualAI
+        end
+    end
+    @test am in _testhelper_move(EnzymeRates.Enumeration._expand_to_allosteric, plain, rxn2)
+    members = _testhelper_group_members(am.catalytic)
+    @test Set(EnzymeRates.Mechanisms.step_text(am.catalytic, only(members[g]))
+              for g in EnzymeRates.Enumeration._chain_flank_groups(am)) ==
+          Set(["EA + B ⇌ EAB", "EQ + P ⇌ EPQ"])
+    kids = _testhelper_move(EnzymeRates.Enumeration._expand_re_to_ss, am)
+    @test length(kids) == 2
+    @test Set(kids) == Set([a_flip, q_flip])
+    @test _testhelper_param_deltas(am, [a_flip]) == [2]
+    @test _testhelper_param_deltas(am, [q_flip]) == [1]
+end
+
 @testset "Mechanism — a substrate's modifier copy never flips; catalytic groups do" begin
     # Ordered bi-bi with A also bound as a competitive-inhibitor copy at E and
     # EQ, the Q binding mirrored onto the copy forms in the Q group, as the
