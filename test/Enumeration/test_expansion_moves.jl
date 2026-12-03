@@ -9928,6 +9928,111 @@ end
     @test !EnzymeRates.Enumeration._enumerator_returns(_testhelper_candidate(both))
 end
 
+@testset "change_allo_state on a ping-pong with both half-reactions :OnlyA and R" begin
+    # The six-step ping-pong of the testset above, the first half-reaction at steady state
+    # and the second at rapid equilibrium, at one subunit, with both half-reactions :OnlyA,
+    # every binding :EqualAI and R at an :OnlyA site: its two half-reactions tagged
+    # :NonequalAI give the mechanism refused there. The inactive conformation never
+    # reaches the covalent forms. A's binding and Q's each gain a constant tagged
+    # :NonequalAI alone, and R's ligand gains one: three children. The search extends each
+    # set of the two half-reactions and B's and P's bindings, and all 15 fail. B's and P's
+    # bindings, alone or together, add no constant: they bind only the covalent forms. The
+    # guard refuses every set that holds a half-reaction: one that holds the second,
+    # rapid-equilibrium half-reaction has, on a face, a rapid-equilibrium segment whose
+    # lowest forms split (`_SPLIT`), and one that holds the first without the second keeps
+    # the two sides of a rapid-equilibrium step joined in the inactive conformation
+    # (`_FAST_STEP_PINNED`). candidate_mechanisms returns the three children.
+    rxn = @enzyme_reaction begin
+        substrates: A[CX], B[N]
+        products: P[C], Q[NX]
+        allosteric_regulators: R
+    end
+    parent = @enzyme_mechanism begin
+        substrates: A, B ; products: P, Q ; oligomeric_state: 1
+        steps: begin
+            E + A ⇌ EA                                       :: EqualAI
+            E_res_plusA_minusP + B ⇌ EB_res_plusA_minusP :: EqualAI
+            E + Q ⇌ EQ                                       :: EqualAI
+            E_res_plusA_minusP + P ⇌ EP_res_plusA_minusP :: EqualAI
+            EA <--> EP_res_plusA_minusP                   :: OnlyA
+            EB_res_plusA_minusP ⇌ EQ                      :: OnlyA
+        end
+        regulatory_site(1): R::OnlyA
+    end
+    a_nonequal = @enzyme_mechanism begin
+        substrates: A, B ; products: P, Q ; oligomeric_state: 1
+        steps: begin
+            E + A ⇌ EA                                       :: NonequalAI
+            E_res_plusA_minusP + B ⇌ EB_res_plusA_minusP :: EqualAI
+            E + Q ⇌ EQ                                       :: EqualAI
+            E_res_plusA_minusP + P ⇌ EP_res_plusA_minusP :: EqualAI
+            EA <--> EP_res_plusA_minusP                   :: OnlyA
+            EB_res_plusA_minusP ⇌ EQ                      :: OnlyA
+        end
+        regulatory_site(1): R::OnlyA
+    end
+    q_nonequal = @enzyme_mechanism begin
+        substrates: A, B ; products: P, Q ; oligomeric_state: 1
+        steps: begin
+            E + A ⇌ EA                                       :: EqualAI
+            E_res_plusA_minusP + B ⇌ EB_res_plusA_minusP :: EqualAI
+            E + Q ⇌ EQ                                       :: NonequalAI
+            E_res_plusA_minusP + P ⇌ EP_res_plusA_minusP :: EqualAI
+            EA <--> EP_res_plusA_minusP                   :: OnlyA
+            EB_res_plusA_minusP ⇌ EQ                      :: OnlyA
+        end
+        regulatory_site(1): R::OnlyA
+    end
+    r_nonequal = @enzyme_mechanism begin
+        substrates: A, B ; products: P, Q ; oligomeric_state: 1
+        steps: begin
+            E + A ⇌ EA                                       :: EqualAI
+            E_res_plusA_minusP + B ⇌ EB_res_plusA_minusP :: EqualAI
+            E + Q ⇌ EQ                                       :: EqualAI
+            E_res_plusA_minusP + P ⇌ EP_res_plusA_minusP :: EqualAI
+            EA <--> EP_res_plusA_minusP                   :: OnlyA
+            EB_res_plusA_minusP ⇌ EQ                      :: OnlyA
+        end
+        regulatory_site(1): R::NonequalAI
+    end
+    @test [EnzymeRates.Mechanisms.step_text(parent.catalytic, only(ks))
+           for ks in _testhelper_group_members(parent.catalytic)] ==
+          ["E + A ⇌ EA", "E + Q ⇌ EQ", "EA <--> EP_res_plusA_minusP",
+           "EB_res_plusA_minusP ⇌ EQ", "E_res_plusA_minusP + B ⇌ EB_res_plusA_minusP",
+           "E_res_plusA_minusP + P ⇌ EP_res_plusA_minusP"]
+    kids = _testhelper_move(EnzymeRates.Enumeration._expand_change_allo_state, parent)
+    @test length(kids) == 3
+    @test Set(kids) == Set([a_nonequal, q_nonequal, r_nonequal])
+    @test _testhelper_param_deltas(parent, kids) == [1, 1, 1]
+    # Each nonempty set of the groups of the two half-reactions and of B's and P's
+    # bindings, numbered as above, tagged :NonequalAI.
+    D = EnzymeRates.Derivation
+    for picks in Iterators.product((false, true), (false, true), (false, true),
+                                   (false, true))
+        any(picks) || continue
+        set = [3, 4, 5, 6][collect(picks)]
+        states = copy(parent.allosteric.allosteric_states)
+        states[set] .= :NonequalAI
+        x = EnzymeRates.Mechanism(parent.catalytic, EnzymeRates.Mechanisms.Allostery(
+            states, 1, parent.allosteric.regulatory_sites))
+        fault = D._guard(x).fault
+        if 4 in set
+            @test fault === D._SPLIT
+        elseif 3 in set
+            @test fault === D._FAST_STEP_PINNED
+        else
+            @test fault === D._NO_FAULT
+            @test _testhelper_fitted(x) == _testhelper_fitted(parent)
+        end
+    end
+    # candidate_mechanisms' children that keep the parent's catalytic scheme come from this
+    # move alone: the parent binds R, the one regulator, at its one site.
+    returned = [c for c in _testhelper_children(rxn, [parent])
+                if c.catalytic == parent.catalytic]
+    @test length(returned) == 3
+    @test Set(returned) == Set([a_nonequal, q_nonequal, r_nonequal])
+end
+
 @testset "change_allo_state on a random-order bi-bi with its chemistry and Q's :OnlyA" begin
     # The mechanism of testset "to_allosteric on a random-order bi-bi whose second
     # substrate binds into EPQ", at one subunit, with A's and B's groups, which hold the
