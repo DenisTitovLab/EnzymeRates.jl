@@ -11103,15 +11103,32 @@ end
     end
     _testhelper_assert_mechanism_invariants(m)
     result = _testhelper_children(uni_uni_allo, [m])
-    allo_count = count(s -> _testhelper_is_allosteric(s), result)
+    allo = filter(_testhelper_is_allosteric, result)
     # _expand_to_allosteric on this uni-uni seed (3 kinetic groups: 2
     # binding + 1 catalytic, no regulator declared) tags each nonempty set
-    # of the groups :OnlyA. The exits keep 5 of the 7: one binding alone :OnlyA
-    # is refused, since the inactive conformation still joins its two sides
-    # (`_FAST_STEP_PINNED`). No set tagged :NonequalAI is refused as :OnlyA, so
-    # there is no :NonequalAI child. Other moves do not produce allosteric
-    # mechanism output from a plain mechanism, so exactly 5 exist.
-    @test allo_count == 5
+    # of the groups :OnlyA. candidate_mechanisms returns 5 of the 7: the guard refuses
+    # each binding alone :OnlyA, since the inactive conformation still joins its two
+    # sides (`_FAST_STEP_PINNED`), and each also keeps a form that only the binding it
+    # excludes enters (`_kept_forms_keep_a_binding`). No set tagged :NonequalAI is
+    # refused as :OnlyA, so there is no :NonequalAI child. Other moves do not produce
+    # allosteric mechanism output from a plain mechanism, so exactly 5 exist.
+    @test [EnzymeRates.Mechanisms.step_text(m.catalytic, only(ks))
+           for ks in _testhelper_group_members(m.catalytic)] ==
+          ["E + P ⇌ EP", "E + S ⇌ ES", "ES <--> EP"]
+    # The returned sets, a state per group in the order above: a pin, each verdict read by
+    # `_enumerator_returns` on the mechanism built here.
+    expected = [_testhelper_with_states(m, s; oligomeric_state = 2)
+                for s in [(:OnlyA, :OnlyA, :EqualAI), (:EqualAI, :EqualAI, :OnlyA),
+                          (:OnlyA, :EqualAI, :OnlyA), (:EqualAI, :OnlyA, :OnlyA),
+                          (:OnlyA, :OnlyA, :OnlyA)]]
+    @test length(allo) == length(expected) == 5
+    @test Set(allo) == Set(expected)
+    for s in [(:OnlyA, :EqualAI, :EqualAI), (:EqualAI, :OnlyA, :EqualAI)]
+        refused = _testhelper_with_states(m, s; oligomeric_state = 2)
+        @test EnzymeRates.Derivation._guard(refused).fault ===
+              EnzymeRates.Derivation._FAST_STEP_PINNED
+        @test !EnzymeRates.Enumeration._kept_forms_keep_a_binding(refused)
+    end
 end
 
 @testset "Mechanism — expansion never reduces param count" begin
@@ -16068,8 +16085,11 @@ end
     # kinetic group :OnlyI, since a move gives the tag to a competitive inhibitor's group
     # alone and the seed binds no inhibitor (a hand-written mechanism may tag any group),
     # while the tagging move still gives regulatory sites the tag. The round's seven
-    # allosteric children are the five sets of the seed's groups :OnlyA that the exits
-    # keep and the chemistry alone :OnlyA with R at a site, tagged :OnlyA and :OnlyI.
+    # allosteric children are the five sets of the seed's groups :OnlyA that
+    # candidate_mechanisms returns and the chemistry alone :OnlyA with R at a site, tagged
+    # :OnlyA and :OnlyI. The guard refuses each binding alone :OnlyA
+    # (`_FAST_STEP_PINNED`), and each also keeps a form that only the binding it excludes
+    # enters (`_kept_forms_keep_a_binding`).
     rxn = @enzyme_reaction begin
         substrates: S[C]
         products: P[C]
@@ -16077,11 +16097,55 @@ end
         competitive_inhibitors: I
         oligomeric_state: 2
     end
+    seed = @enzyme_mechanism begin
+        substrates: S
+        products: P
+        steps: begin
+            E + P ⇌ EP
+            E + S ⇌ ES
+            ES <--> EP
+        end
+    end
+    r_only_a = @enzyme_mechanism begin
+        substrates: S ; products: P ; oligomeric_state: 2
+        steps: begin
+            E + P ⇌ EP :: EqualAI
+            E + S ⇌ ES :: EqualAI
+            ES <--> EP :: OnlyA
+        end
+        regulatory_site(2): R::OnlyA
+    end
+    r_only_i = @enzyme_mechanism begin
+        substrates: S ; products: P ; oligomeric_state: 2
+        steps: begin
+            E + P ⇌ EP :: EqualAI
+            E + S ⇌ ES :: EqualAI
+            ES <--> EP :: OnlyA
+        end
+        regulatory_site(2): R::OnlyI
+    end
     seeds = _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(rxn))
     children = _testhelper_children(rxn, seeds)
     allo = [m for m in [seeds; children] if _testhelper_is_allosteric(m)]
-    @test length(seeds) == 1
-    @test length(allo) == 7
+    @test seeds == [seed]
+    @test [EnzymeRates.Mechanisms.step_text(seed.catalytic, only(ks))
+           for ks in _testhelper_group_members(seed.catalytic)] ==
+          ["E + P ⇌ EP", "E + S ⇌ ES", "ES <--> EP"]
+    # The returned :OnlyA sets, a state per group in the order above: a pin, each verdict
+    # read by `_enumerator_returns` on the mechanism built here.
+    expected = [[_testhelper_with_states(seed, s; oligomeric_state = 2)
+                 for s in [(:OnlyA, :OnlyA, :EqualAI), (:EqualAI, :EqualAI, :OnlyA),
+                           (:OnlyA, :EqualAI, :OnlyA), (:EqualAI, :OnlyA, :OnlyA),
+                           (:OnlyA, :OnlyA, :OnlyA)]];
+                r_only_a; r_only_i]
+    @test length(allo) == length(expected) == 7
+    @test Set(allo) == Set(expected)
+    for s in [(:OnlyA, :EqualAI, :EqualAI), (:EqualAI, :OnlyA, :EqualAI)]
+        refused = _testhelper_with_states(seed, s; oligomeric_state = 2)
+        @test EnzymeRates.Derivation._guard(refused).fault ===
+              EnzymeRates.Derivation._FAST_STEP_PINNED
+        @test !EnzymeRates.Enumeration._kept_forms_keep_a_binding(refused)
+    end
     @test all(m -> :OnlyI ∉ m.allosteric.allosteric_states, allo)
     @test any(m -> any(s -> :OnlyI in s.allosteric_states,
                        m.allosteric.regulatory_sites), allo)
