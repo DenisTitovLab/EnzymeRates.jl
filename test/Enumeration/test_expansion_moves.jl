@@ -4934,7 +4934,10 @@ end
     # :NonequalAI, six minimal sets gain a constant beyond L; four of them are refused
     # tagged :OnlyA (Q with the second half, A with B, Q with B, B with the second half),
     # and the move emits those four tagged :NonequalAI. candidate_mechanisms returns 14 of
-    # the :OnlyA sets and the four :NonequalAI children.
+    # the :OnlyA sets and the four :NonequalAI children. The guard refuses the other 49
+    # :OnlyA sets, every set that tags B's binding among them, and 17 of the 49 also keep a
+    # form that only a binding their conformation excludes enters
+    # (`_kept_forms_keep_a_binding`). Every law is hyperbolic.
     m = @enzyme_mechanism begin
         substrates: A, B
         products: P, Q
@@ -5098,30 +5101,56 @@ end
            "E_res_plusA_minusP + P ⇌ EP_res_plusA_minusP"]
     # Each group above :EqualAI or :OnlyA, but not every group :EqualAI.
     two = (:EqualAI, :OnlyA)
+    only_a = [_testhelper_with_states(m, s; oligomeric_state = 2)
+              for s in Iterators.product(two, two, two, two, two, two)
+              if any(!=(:EqualAI), s)]
     nonequal = [q_half2_nonequal, a_b_nonequal, q_b_nonequal, b_half2_nonequal]
-    expected = [[_testhelper_with_states(m, s; oligomeric_state = 2)
-                 for s in Iterators.product(two, two, two, two, two, two)
-                 if any(!=(:EqualAI), s)];
-                nonequal]
+    expected = [only_a; nonequal]
     result = _testhelper_move(EnzymeRates.Enumeration._expand_to_allosteric, m,
                               bi_bi_pp_allo_rxn)
     @test length(result) == length(expected) == 63 + 4
     @test Set(result) == Set(expected)
     @test allunique(expected)
     @test issubset([a_half1, p_half1, ap_half1, kept...], result)
+    D = EnzymeRates.Derivation
     for c in (a_half1, p_half1, ap_half1)
-        v = EnzymeRates.Derivation._guard(c)
-        names =
-            EnzymeRates.Derivation._face_names(
-                m.catalytic, EnzymeRates.Derivation._faces(m.catalytic)[v.face])
-        @test (v.fault, v.limit, names) == (EnzymeRates.Derivation._SPLIT,
-                                            EnzymeRates.Derivation._LIMIT_DIFFER, [:A, :B])
+        v = D._guard(c)
+        names = D._face_names(m.catalytic, D._faces(m.catalytic)[v.face])
+        @test (v.fault, v.limit, names) == (D._SPLIT, D._LIMIT_DIFFER, [:A, :B])
     end
+    # The :OnlyA sets candidate_mechanisms returns, a state per group in the order above: a
+    # pin, each verdict read by `_enumerator_returns` on the mechanism built here.
+    returned_states = [
+        (:OnlyA, :OnlyA, :EqualAI, :EqualAI, :EqualAI, :EqualAI),
+        (:EqualAI, :OnlyA, :OnlyA, :EqualAI, :EqualAI, :EqualAI),
+        (:OnlyA, :OnlyA, :OnlyA, :EqualAI, :EqualAI, :EqualAI),
+        (:OnlyA, :EqualAI, :EqualAI, :OnlyA, :EqualAI, :EqualAI),
+        (:OnlyA, :OnlyA, :EqualAI, :OnlyA, :EqualAI, :EqualAI),
+        (:EqualAI, :EqualAI, :OnlyA, :OnlyA, :EqualAI, :EqualAI),
+        (:OnlyA, :EqualAI, :OnlyA, :OnlyA, :EqualAI, :EqualAI),
+        (:EqualAI, :OnlyA, :OnlyA, :OnlyA, :EqualAI, :EqualAI),
+        (:OnlyA, :OnlyA, :OnlyA, :OnlyA, :EqualAI, :EqualAI),
+        (:OnlyA, :OnlyA, :EqualAI, :EqualAI, :EqualAI, :OnlyA),
+        (:OnlyA, :OnlyA, :OnlyA, :EqualAI, :EqualAI, :OnlyA),
+        (:OnlyA, :OnlyA, :EqualAI, :OnlyA, :EqualAI, :OnlyA),
+        (:OnlyA, :EqualAI, :OnlyA, :OnlyA, :EqualAI, :OnlyA),
+        (:OnlyA, :OnlyA, :OnlyA, :OnlyA, :EqualAI, :OnlyA)]
+    expected_returned = [[_testhelper_with_states(m, s; oligomeric_state = 2)
+                          for s in returned_states];
+                         nonequal]
     returned = [c for c in _testhelper_children(bi_bi_pp_allo_rxn, [m])
                 if _testhelper_is_allosteric(c)]
-    @test length(returned) == 14 + 4
-    @test issubset([kept; nonequal], returned)
-    @test isdisjoint([a_half1, p_half1, ap_half1], returned)
+    @test length(returned) == length(expected_returned) == 14 + 4
+    @test Set(returned) == Set(expected_returned)
+    refused = setdiff(only_a, expected_returned)
+    faults = [D._guard(x).fault for x in refused]
+    @test length(refused) == 49
+    @test Dict(f => count(==(f), faults) for f in unique(faults)) ==
+          Dict(D._FAST_STEP_PINNED => 5, D._SPLIT => 5, D._BRIDGE => 11, D._FILLED => 6,
+               D._PUMPED => 22)
+    @test count(x -> !EnzymeRates.Enumeration._kept_forms_keep_a_binding(x), refused) == 17
+    @test all(x -> EnzymeRates.Enumeration._hyperbolic_where_required(
+                       _testhelper_candidate(x)), refused)
     # Δ params: each kept :OnlyA child adds L only.
     @test _testhelper_param_deltas(m, kept) == fill(1, 5)
     foreach(_testhelper_assert_mechanism_invariants, result)
