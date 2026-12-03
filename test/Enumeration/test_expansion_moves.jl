@@ -6486,6 +6486,168 @@ end
           Set([b_alone, d_alone])
 end
 
+@testset "to_allosteric on a random-order bi-bi whose second substrate binds into EPQ" begin
+    # Census bi-bi parent 1291abb91f537c6b (census/base6): A and B bind free E in either
+    # order, the second binding straight into the product-bound complex EPQ, so A's group
+    # (E + A ⇌ EA, the abortive EP + A ⇌ EAP and EB + A ⇌ EPQ) and B's (E + B <--> EB and
+    # EA + B <--> EPQ) each hold chemistry. P and Q leave in either order, each group with
+    # an abortive binding, and B binds EQ into the abortive EBQ in a group of its own. With
+    # no regulator, at one subunit, the move emits the 31 sets of the five groups tagged
+    # :OnlyA. Tagged :NonequalAI, four single groups gain a constant beyond L: those of B,
+    # P and Q and B's binding at EQ. A's group alone gains none, and no set extends it,
+    # since every other group gains alone. Tagged :OnlyA, B's, P's and Q's groups alone are
+    # refused, and the move emits those three tagged :NonequalAI. candidate_mechanisms
+    # returns 19 of the :OnlyA sets and the three :NonequalAI children. The guard refuses
+    # six of the other 12. With the two chemistry groups :OnlyA (`chemistry`) the
+    # rapid-equilibrium fused binding EB + A ⇌ EPQ keeps its two sides joined in the
+    # inactive conformation, through Q's bindings, P's and B's binding at EQ
+    # (`_FAST_STEP_PINNED`). With P's bindings :OnlyA too (`p_tagged`), at zero P and Q EB
+    # holds enzyme apart from free E (`_NONUNIQUE`). With B's binding at EQ :OnlyA too
+    # (`b_at_eq_tagged`), the fused A binding fills EB at zero A and B faster than EB
+    # empties (`_FILLED`). The other six pass the guard but keep a form that only a binding
+    # their conformation excludes enters (`_kept_forms_keep_a_binding`).
+    m = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            (E + A ⇌ EA, EP + A ⇌ EAP, EB + A ⇌ EPQ)
+            (E + B <--> EB, EA + B <--> EPQ)
+            (E + P <--> EP, EA + P <--> EAP, EQ + P <--> EPQ)
+            (E + Q <--> EQ, EB + Q <--> EBQ, EP + Q <--> EPQ)
+            EQ + B <--> EBQ
+        end
+    end
+    rxn = @enzyme_reaction begin
+        substrates: A[C], B[N]
+        products: P[C], Q[N]
+    end
+    chemistry = @_testhelper_unguarded @enzyme_mechanism begin
+        substrates: A, B ; products: P, Q ; oligomeric_state: 1
+        steps: begin
+            (E + A ⇌ EA, EP + A ⇌ EAP, EB + A ⇌ EPQ)          :: OnlyA
+            (E + B <--> EB, EA + B <--> EPQ)                    :: OnlyA
+            (E + P <--> EP, EA + P <--> EAP, EQ + P <--> EPQ) :: EqualAI
+            (E + Q <--> EQ, EB + Q <--> EBQ, EP + Q <--> EPQ) :: EqualAI
+            EQ + B <--> EBQ                                       :: EqualAI
+        end
+    end
+    p_tagged = @_testhelper_unguarded @enzyme_mechanism begin
+        substrates: A, B ; products: P, Q ; oligomeric_state: 1
+        steps: begin
+            (E + A ⇌ EA, EP + A ⇌ EAP, EB + A ⇌ EPQ)          :: OnlyA
+            (E + B <--> EB, EA + B <--> EPQ)                    :: OnlyA
+            (E + P <--> EP, EA + P <--> EAP, EQ + P <--> EPQ) :: OnlyA
+            (E + Q <--> EQ, EB + Q <--> EBQ, EP + Q <--> EPQ) :: EqualAI
+            EQ + B <--> EBQ                                       :: EqualAI
+        end
+    end
+    b_at_eq_tagged = @_testhelper_unguarded @enzyme_mechanism begin
+        substrates: A, B ; products: P, Q ; oligomeric_state: 1
+        steps: begin
+            (E + A ⇌ EA, EP + A ⇌ EAP, EB + A ⇌ EPQ)          :: OnlyA
+            (E + B <--> EB, EA + B <--> EPQ)                    :: OnlyA
+            (E + P <--> EP, EA + P <--> EAP, EQ + P <--> EPQ) :: EqualAI
+            (E + Q <--> EQ, EB + Q <--> EBQ, EP + Q <--> EPQ) :: EqualAI
+            EQ + B <--> EBQ                                       :: OnlyA
+        end
+    end
+    b_nonequal = @enzyme_mechanism begin
+        substrates: A, B ; products: P, Q ; oligomeric_state: 1
+        steps: begin
+            (E + A ⇌ EA, EP + A ⇌ EAP, EB + A ⇌ EPQ)          :: EqualAI
+            (E + B <--> EB, EA + B <--> EPQ)                    :: NonequalAI
+            (E + P <--> EP, EA + P <--> EAP, EQ + P <--> EPQ) :: EqualAI
+            (E + Q <--> EQ, EB + Q <--> EBQ, EP + Q <--> EPQ) :: EqualAI
+            EQ + B <--> EBQ                                       :: EqualAI
+        end
+    end
+    p_nonequal = @enzyme_mechanism begin
+        substrates: A, B ; products: P, Q ; oligomeric_state: 1
+        steps: begin
+            (E + A ⇌ EA, EP + A ⇌ EAP, EB + A ⇌ EPQ)          :: EqualAI
+            (E + B <--> EB, EA + B <--> EPQ)                    :: EqualAI
+            (E + P <--> EP, EA + P <--> EAP, EQ + P <--> EPQ) :: NonequalAI
+            (E + Q <--> EQ, EB + Q <--> EBQ, EP + Q <--> EPQ) :: EqualAI
+            EQ + B <--> EBQ                                       :: EqualAI
+        end
+    end
+    q_nonequal = @enzyme_mechanism begin
+        substrates: A, B ; products: P, Q ; oligomeric_state: 1
+        steps: begin
+            (E + A ⇌ EA, EP + A ⇌ EAP, EB + A ⇌ EPQ)          :: EqualAI
+            (E + B <--> EB, EA + B <--> EPQ)                    :: EqualAI
+            (E + P <--> EP, EA + P <--> EAP, EQ + P <--> EPQ) :: EqualAI
+            (E + Q <--> EQ, EB + Q <--> EBQ, EP + Q <--> EPQ) :: NonequalAI
+            EQ + B <--> EBQ                                       :: EqualAI
+        end
+    end
+    # The groups of A, B, P and Q and B's binding at EQ, each by its first step.
+    @test [EnzymeRates.Mechanisms.step_text(m.catalytic, first(ks))
+           for ks in _testhelper_group_members(m.catalytic)] ==
+          ["E + A ⇌ EA", "E + B <--> EB", "E + P <--> EP", "E + Q <--> EQ",
+           "EQ + B <--> EBQ"]
+    # Each group above :EqualAI or :OnlyA, but not every group :EqualAI.
+    two = (:EqualAI, :OnlyA)
+    only_a = [_testhelper_with_states(m, s)
+              for s in Iterators.product(two, two, two, two, two)
+              if any(!=(:EqualAI), s)]
+    nonequal = [b_nonequal, p_nonequal, q_nonequal]
+    expected = [only_a; nonequal]
+    kids = _testhelper_move(EnzymeRates.Enumeration._expand_to_allosteric, m, rxn)
+    @test length(kids) == length(expected) == 31 + 3
+    @test Set(kids) == Set(expected)
+    @test allunique(expected)
+    @test all(in(kids), [chemistry, p_tagged, b_at_eq_tagged])
+    # The gains of the single groups tagged :NonequalAI, beyond L: none for A's group, one
+    # for each other.
+    fitted = EnzymeRates.Derivation.fitted_parameter_count
+    @test fitted(_testhelper_with_states(m, (:NonequalAI, :EqualAI, :EqualAI, :EqualAI,
+                                             :EqualAI))) == fitted(m) + 1
+    @test all(x -> fitted(x) == fitted(m) + 2,
+              [nonequal; _testhelper_with_states(m, (:EqualAI, :EqualAI, :EqualAI, :EqualAI,
+                                                     :NonequalAI))])
+    D = EnzymeRates.Derivation
+    v = D._guard(chemistry)
+    @test (v.fault, EnzymeRates.Mechanisms.step_text(m.catalytic, v.edge)) ==
+          (D._FAST_STEP_PINNED, "EB + A ⇌ EPQ")
+    @test D._guard(p_tagged).fault === D._NONUNIQUE
+    @test D._guard(b_at_eq_tagged).fault === D._FILLED
+    # The :OnlyA sets candidate_mechanisms returns, a state per group in the order above: a
+    # pin, each verdict read by `_enumerator_returns` on the mechanism built here.
+    returned_states = [
+        (:OnlyA, :EqualAI, :OnlyA, :EqualAI, :EqualAI),
+        (:OnlyA, :EqualAI, :EqualAI, :OnlyA, :EqualAI),
+        (:EqualAI, :OnlyA, :EqualAI, :OnlyA, :EqualAI),
+        (:OnlyA, :OnlyA, :EqualAI, :OnlyA, :EqualAI),
+        (:EqualAI, :EqualAI, :OnlyA, :OnlyA, :EqualAI),
+        (:OnlyA, :EqualAI, :OnlyA, :OnlyA, :EqualAI),
+        (:EqualAI, :OnlyA, :OnlyA, :OnlyA, :EqualAI),
+        (:OnlyA, :OnlyA, :OnlyA, :OnlyA, :EqualAI),
+        (:EqualAI, :EqualAI, :EqualAI, :EqualAI, :OnlyA),
+        (:OnlyA, :EqualAI, :OnlyA, :EqualAI, :OnlyA),
+        (:EqualAI, :OnlyA, :OnlyA, :EqualAI, :OnlyA),
+        (:OnlyA, :OnlyA, :OnlyA, :EqualAI, :OnlyA),
+        (:OnlyA, :EqualAI, :EqualAI, :OnlyA, :OnlyA),
+        (:EqualAI, :OnlyA, :EqualAI, :OnlyA, :OnlyA),
+        (:OnlyA, :OnlyA, :EqualAI, :OnlyA, :OnlyA),
+        (:EqualAI, :EqualAI, :OnlyA, :OnlyA, :OnlyA),
+        (:OnlyA, :EqualAI, :OnlyA, :OnlyA, :OnlyA),
+        (:EqualAI, :OnlyA, :OnlyA, :OnlyA, :OnlyA),
+        (:OnlyA, :OnlyA, :OnlyA, :OnlyA, :OnlyA)]
+    expected_returned = [[_testhelper_with_states(m, s) for s in returned_states]; nonequal]
+    returned = [c for c in _testhelper_children(rxn, [m]) if _testhelper_is_allosteric(c)]
+    @test length(returned) == length(expected_returned) == 19 + 3
+    @test Set(returned) == Set(expected_returned)
+    refused = setdiff(only_a, expected_returned)
+    faults = [D._guard(x).fault for x in refused]
+    @test length(refused) == 12
+    @test Dict(f => count(==(f), faults) for f in unique(faults)) ==
+          Dict(D._FAST_STEP_PINNED => 3, D._NONUNIQUE => 2, D._FILLED => 1,
+               D._NO_FAULT => 6)
+    @test !any(EnzymeRates.Enumeration._kept_forms_keep_a_binding,
+               [x for (x, f) in zip(refused, faults) if f === D._NO_FAULT])
+end
+
 @testset "Mechanism — enumerates all allowed multiplicities" begin
     # Multi-valued allowed_oligomeric_states → the move's children are emitted once per
     # multiplicity: each nonempty set of the three groups :OnlyA. No set tagged
@@ -9764,6 +9926,118 @@ end
     names = D._face_names(both.catalytic, D._faces(both.catalytic)[v.face])
     @test (v.fault, v.limit, names) == (D._SPLIT, D._LIMIT_SPEED, [:A, :B])
     @test !EnzymeRates.Enumeration._enumerator_returns(_testhelper_candidate(both))
+end
+
+@testset "change_allo_state on a random-order bi-bi with its chemistry and Q's :OnlyA" begin
+    # The mechanism of testset "to_allosteric on a random-order bi-bi whose second
+    # substrate binds into EPQ", at one subunit, with A's and B's groups, which hold the
+    # chemistry, and Q's bindings :OnlyA: a child candidate_mechanisms returns. Its
+    # inactive conformation runs P's binding at E alone. Tagged :NonequalAI, A's group, B's
+    # and P's each gain constants alone (one, two and two) and are returned: three
+    # children. Q's bindings gain two, but the guard refuses them: the rapid-equilibrium
+    # fused binding EB + A ⇌ EPQ keeps its two sides joined in the inactive conformation,
+    # through Q's bindings, P's and B's binding at EQ (`_FAST_STEP_PINNED`). The search
+    # extends Q's set only by B's binding at EQ, the one other group that fails alone: it
+    # adds no constant, since the inactive conformation never reaches EQ while Q's
+    # bindings are :OnlyA. The pair fails the guard the same way, and no larger set has
+    # all its subsets failed. candidate_mechanisms returns the three children.
+    rxn = @enzyme_reaction begin
+        substrates: A[C], B[N]
+        products: P[C], Q[N]
+    end
+    parent = @enzyme_mechanism begin
+        substrates: A, B ; products: P, Q ; oligomeric_state: 1
+        steps: begin
+            (E + A ⇌ EA, EP + A ⇌ EAP, EB + A ⇌ EPQ)          :: OnlyA
+            (E + B <--> EB, EA + B <--> EPQ)                    :: OnlyA
+            (E + P <--> EP, EA + P <--> EAP, EQ + P <--> EPQ) :: EqualAI
+            (E + Q <--> EQ, EB + Q <--> EBQ, EP + Q <--> EPQ) :: OnlyA
+            EQ + B <--> EBQ                                       :: EqualAI
+        end
+    end
+    a_nonequal = @enzyme_mechanism begin
+        substrates: A, B ; products: P, Q ; oligomeric_state: 1
+        steps: begin
+            (E + A ⇌ EA, EP + A ⇌ EAP, EB + A ⇌ EPQ)          :: NonequalAI
+            (E + B <--> EB, EA + B <--> EPQ)                    :: OnlyA
+            (E + P <--> EP, EA + P <--> EAP, EQ + P <--> EPQ) :: EqualAI
+            (E + Q <--> EQ, EB + Q <--> EBQ, EP + Q <--> EPQ) :: OnlyA
+            EQ + B <--> EBQ                                       :: EqualAI
+        end
+    end
+    b_nonequal = @enzyme_mechanism begin
+        substrates: A, B ; products: P, Q ; oligomeric_state: 1
+        steps: begin
+            (E + A ⇌ EA, EP + A ⇌ EAP, EB + A ⇌ EPQ)          :: OnlyA
+            (E + B <--> EB, EA + B <--> EPQ)                    :: NonequalAI
+            (E + P <--> EP, EA + P <--> EAP, EQ + P <--> EPQ) :: EqualAI
+            (E + Q <--> EQ, EB + Q <--> EBQ, EP + Q <--> EPQ) :: OnlyA
+            EQ + B <--> EBQ                                       :: EqualAI
+        end
+    end
+    p_nonequal = @enzyme_mechanism begin
+        substrates: A, B ; products: P, Q ; oligomeric_state: 1
+        steps: begin
+            (E + A ⇌ EA, EP + A ⇌ EAP, EB + A ⇌ EPQ)          :: OnlyA
+            (E + B <--> EB, EA + B <--> EPQ)                    :: OnlyA
+            (E + P <--> EP, EA + P <--> EAP, EQ + P <--> EPQ) :: NonequalAI
+            (E + Q <--> EQ, EB + Q <--> EBQ, EP + Q <--> EPQ) :: OnlyA
+            EQ + B <--> EBQ                                       :: EqualAI
+        end
+    end
+    q_nonequal = @_testhelper_unguarded @enzyme_mechanism begin
+        substrates: A, B ; products: P, Q ; oligomeric_state: 1
+        steps: begin
+            (E + A ⇌ EA, EP + A ⇌ EAP, EB + A ⇌ EPQ)          :: OnlyA
+            (E + B <--> EB, EA + B <--> EPQ)                    :: OnlyA
+            (E + P <--> EP, EA + P <--> EAP, EQ + P <--> EPQ) :: EqualAI
+            (E + Q <--> EQ, EB + Q <--> EBQ, EP + Q <--> EPQ) :: NonequalAI
+            EQ + B <--> EBQ                                       :: EqualAI
+        end
+    end
+    b_at_eq_nonequal = @enzyme_mechanism begin
+        substrates: A, B ; products: P, Q ; oligomeric_state: 1
+        steps: begin
+            (E + A ⇌ EA, EP + A ⇌ EAP, EB + A ⇌ EPQ)          :: OnlyA
+            (E + B <--> EB, EA + B <--> EPQ)                    :: OnlyA
+            (E + P <--> EP, EA + P <--> EAP, EQ + P <--> EPQ) :: EqualAI
+            (E + Q <--> EQ, EB + Q <--> EBQ, EP + Q <--> EPQ) :: OnlyA
+            EQ + B <--> EBQ                                       :: NonequalAI
+        end
+    end
+    q_b_at_eq_nonequal = @_testhelper_unguarded @enzyme_mechanism begin
+        substrates: A, B ; products: P, Q ; oligomeric_state: 1
+        steps: begin
+            (E + A ⇌ EA, EP + A ⇌ EAP, EB + A ⇌ EPQ)          :: OnlyA
+            (E + B <--> EB, EA + B <--> EPQ)                    :: OnlyA
+            (E + P <--> EP, EA + P <--> EAP, EQ + P <--> EPQ) :: EqualAI
+            (E + Q <--> EQ, EB + Q <--> EBQ, EP + Q <--> EPQ) :: NonequalAI
+            EQ + B <--> EBQ                                       :: NonequalAI
+        end
+    end
+    runs = EnzymeRates.Mechanisms.steps_running_in_allosteric_conformations(parent)
+    @test [EnzymeRates.Mechanisms.step_text(parent.catalytic, k)
+           for k in findall(runs.inactive)] == ["E + P <--> EP"]
+    kids = _testhelper_move(EnzymeRates.Enumeration._expand_change_allo_state, parent)
+    @test length(kids) == 3
+    @test Set(kids) == Set([a_nonequal, b_nonequal, p_nonequal])
+    @test _testhelper_param_deltas(parent, kids) == [1, 2, 2]
+    # The count `_expand_change_allo_state` reads, which needs no well-posed law.
+    fitted = EnzymeRates.Derivation.fitted_parameter_count
+    @test fitted(q_nonequal) == fitted(parent) + 2
+    @test fitted(b_at_eq_nonequal) == fitted(parent)
+    D = EnzymeRates.Derivation
+    for x in (q_nonequal, q_b_at_eq_nonequal)
+        v = D._guard(x)
+        @test (v.fault, EnzymeRates.Mechanisms.step_text(x.catalytic, v.edge)) ==
+              (D._FAST_STEP_PINNED, "EB + A ⇌ EPQ")
+    end
+    # candidate_mechanisms' children that keep the parent's catalytic scheme come from this
+    # move alone: the reaction declares no regulator.
+    returned = [c for c in _testhelper_children(rxn, [parent])
+                if c.catalytic == parent.catalytic]
+    @test length(returned) == 3
+    @test Set(returned) == Set([a_nonequal, b_nonequal, p_nonequal])
 end
 
 @testset "change_allo_state on a parent with every group :NonequalAI" begin
