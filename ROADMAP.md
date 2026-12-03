@@ -617,6 +617,17 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
 
 ## Ideas
 
+- **Measure whether the search needs a move that separates a shared regulatory site.**
+  `_expand_merge_regulatory_sites` (`src/Enumeration/expansion_moves.jl`) makes two
+  regulatory sites one, and no move does the reverse. The two arrangements start level:
+  `_expand_add_allosteric_regulator` places a regulator at a new site and at each existing
+  one, so both are children of one parent with the same fitted count, and `seed_mechanisms`
+  uses the same move. The one-way step matters only once the search stops expanding the
+  mechanism with separate sites: its descendants are then out of reach, while a dropped
+  shared-site mechanism can still be reached by a merge. Not measured. A recovery test
+  would decide it: rates generated with two regulators at separate sites, checking that
+  `identify_rate_equation` returns separate sites. A move that separates sites would add
+  children to every parent with a shared site.
 - **Remove the DSL's hints for the notation it no longer reads.**
   `@enzyme_mechanism` answers notation the lean mechanism dropped with a hint of what to
   write instead (`src/DSL/enzyme_mechanism_macro.jl`): a form in call notation such as
