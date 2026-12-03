@@ -6283,6 +6283,10 @@ end
     # and A's alone those of its fused binding; the guard names the group's first step in
     # step order. B's group alone passes the guard but keeps EB, which only the binding it
     # excludes enters (`_kept_forms_keep_a_binding`), and D's alone keeps ED so.
+    # candidate_mechanisms returns 18 of the :OnlyA sets, the three pairs of B's, D's and
+    # Q's groups among them, and the three :NonequalAI children. Of the other 13, the
+    # guard refuses the 11 that tag A's group without P's, or Q's without B's and D's, and
+    # `_kept_forms_keep_a_binding` the two that pass it, B's group alone and D's.
     m = @enzyme_mechanism begin
         substrates: A, B, D
         products: P, Q
@@ -6392,10 +6396,11 @@ end
            "EQ_res_plusB_plusD_minusQ + A ⇌ EAQ_res_plusB_plusD_minusQ"]
     # Each group above :EqualAI or :OnlyA, but not every group :EqualAI.
     two = (:EqualAI, :OnlyA)
-    expected = [[_testhelper_with_states(m, s)
-                 for s in Iterators.product(two, two, two, two, two)
-                 if any(!=(:EqualAI), s)];
-                b_nonequal; d_nonequal; q_a_nonequal]
+    only_a = [_testhelper_with_states(m, s)
+              for s in Iterators.product(two, two, two, two, two)
+              if any(!=(:EqualAI), s)]
+    nonequal = [b_nonequal, d_nonequal, q_a_nonequal]
+    expected = [only_a; nonequal]
     kids = _testhelper_move(EnzymeRates.Enumeration._expand_to_allosteric, m, rxn)
     @test length(kids) == length(expected) == 31 + 3
     @test Set(kids) == Set(expected)
@@ -6415,6 +6420,38 @@ end
     end
     @test !any(x -> EnzymeRates.Enumeration._enumerator_returns(_testhelper_candidate(x)),
                [q_alone, a_alone, b_alone, d_alone])
+    # The :OnlyA sets candidate_mechanisms returns, a state per group in the order above: a
+    # pin, each verdict read by `_enumerator_returns` on the mechanism built here.
+    returned_states = [
+        (:OnlyA, :OnlyA, :EqualAI, :EqualAI, :EqualAI),
+        (:EqualAI, :EqualAI, :OnlyA, :EqualAI, :EqualAI),
+        (:OnlyA, :EqualAI, :OnlyA, :EqualAI, :EqualAI),
+        (:EqualAI, :OnlyA, :OnlyA, :EqualAI, :EqualAI),
+        (:OnlyA, :OnlyA, :OnlyA, :EqualAI, :EqualAI),
+        (:OnlyA, :EqualAI, :EqualAI, :OnlyA, :EqualAI),
+        (:EqualAI, :OnlyA, :EqualAI, :OnlyA, :EqualAI),
+        (:OnlyA, :OnlyA, :EqualAI, :OnlyA, :EqualAI),
+        (:OnlyA, :EqualAI, :OnlyA, :OnlyA, :EqualAI),
+        (:EqualAI, :OnlyA, :OnlyA, :OnlyA, :EqualAI),
+        (:OnlyA, :OnlyA, :OnlyA, :OnlyA, :EqualAI),
+        (:EqualAI, :EqualAI, :OnlyA, :EqualAI, :OnlyA),
+        (:OnlyA, :EqualAI, :OnlyA, :EqualAI, :OnlyA),
+        (:EqualAI, :OnlyA, :OnlyA, :EqualAI, :OnlyA),
+        (:OnlyA, :OnlyA, :OnlyA, :EqualAI, :OnlyA),
+        (:OnlyA, :EqualAI, :OnlyA, :OnlyA, :OnlyA),
+        (:EqualAI, :OnlyA, :OnlyA, :OnlyA, :OnlyA),
+        (:OnlyA, :OnlyA, :OnlyA, :OnlyA, :OnlyA)]
+    expected_returned = [[_testhelper_with_states(m, s) for s in returned_states]; nonequal]
+    returned = [c for c in _testhelper_children(rxn, [m]) if _testhelper_is_allosteric(c)]
+    @test length(returned) == length(expected_returned) == 18 + 3
+    @test Set(returned) == Set(expected_returned)
+    refused = setdiff(only_a, expected_returned)
+    faults = [D._guard(x).fault for x in refused]
+    @test length(refused) == 13
+    @test Dict(f => count(==(f), faults) for f in unique(faults)) ==
+          Dict(D._FAST_STEP_PINNED => 2, D._BRIDGE => 1, D._FILLED => 8, D._NO_FAULT => 2)
+    @test Set(x for (x, f) in zip(refused, faults) if f === D._NO_FAULT) ==
+          Set([b_alone, d_alone])
 end
 
 @testset "Mechanism — enumerates all allowed multiplicities" begin
