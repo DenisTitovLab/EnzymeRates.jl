@@ -6581,6 +6581,27 @@ end
             EQ + B <--> EBQ                                       :: EqualAI
         end
     end
+    # Not children: A's group and B's binding at EQ, each alone :NonequalAI.
+    a_nonequal = @enzyme_mechanism begin
+        substrates: A, B ; products: P, Q ; oligomeric_state: 1
+        steps: begin
+            (E + A ⇌ EA, EP + A ⇌ EAP, EB + A ⇌ EPQ)          :: NonequalAI
+            (E + B <--> EB, EA + B <--> EPQ)                    :: EqualAI
+            (E + P <--> EP, EA + P <--> EAP, EQ + P <--> EPQ) :: EqualAI
+            (E + Q <--> EQ, EB + Q <--> EBQ, EP + Q <--> EPQ) :: EqualAI
+            EQ + B <--> EBQ                                       :: EqualAI
+        end
+    end
+    b_at_eq_nonequal = @enzyme_mechanism begin
+        substrates: A, B ; products: P, Q ; oligomeric_state: 1
+        steps: begin
+            (E + A ⇌ EA, EP + A ⇌ EAP, EB + A ⇌ EPQ)          :: EqualAI
+            (E + B <--> EB, EA + B <--> EPQ)                    :: EqualAI
+            (E + P <--> EP, EA + P <--> EAP, EQ + P <--> EPQ) :: EqualAI
+            (E + Q <--> EQ, EB + Q <--> EBQ, EP + Q <--> EPQ) :: EqualAI
+            EQ + B <--> EBQ                                       :: NonequalAI
+        end
+    end
     # The groups of A, B, P and Q and B's binding at EQ, each by its first step.
     @test [EnzymeRates.Mechanisms.step_text(m.catalytic, first(ks))
            for ks in _testhelper_group_members(m.catalytic)] ==
@@ -6601,11 +6622,8 @@ end
     # The gains of the single groups tagged :NonequalAI, beyond L: none for A's group, one
     # for each other.
     fitted = EnzymeRates.Derivation.fitted_parameter_count
-    @test fitted(_testhelper_with_states(m, (:NonequalAI, :EqualAI, :EqualAI, :EqualAI,
-                                             :EqualAI))) == fitted(m) + 1
-    @test all(x -> fitted(x) == fitted(m) + 2,
-              [nonequal; _testhelper_with_states(m, (:EqualAI, :EqualAI, :EqualAI, :EqualAI,
-                                                     :NonequalAI))])
+    @test fitted(a_nonequal) == fitted(m) + 1
+    @test all(x -> fitted(x) == fitted(m) + 2, [nonequal; b_at_eq_nonequal])
     D = EnzymeRates.Derivation
     v = D._guard(chemistry)
     @test (v.fault, EnzymeRates.Mechanisms.step_text(m.catalytic, v.edge)) ==
@@ -11560,19 +11578,67 @@ end
     # excludes enters (`_kept_forms_keep_a_binding`). No set tagged :NonequalAI is
     # refused as :OnlyA, so there is no :NonequalAI child. Other moves do not produce
     # allosteric mechanism output from a plain mechanism, so exactly 5 exist.
-    @test [EnzymeRates.Mechanisms.step_text(m.catalytic, only(ks))
-           for ks in _testhelper_group_members(m.catalytic)] ==
-          ["E + P ⇌ EP", "E + S ⇌ ES", "ES <--> EP"]
-    # The returned sets, a state per group in the order above: a pin, each verdict read by
-    # `_enumerator_returns` on the mechanism built here.
-    expected = [_testhelper_with_states(m, s; oligomeric_state = 2)
-                for s in [(:OnlyA, :OnlyA, :EqualAI), (:EqualAI, :EqualAI, :OnlyA),
-                          (:OnlyA, :EqualAI, :OnlyA), (:EqualAI, :OnlyA, :OnlyA),
-                          (:OnlyA, :OnlyA, :OnlyA)]]
+    bindings = @enzyme_mechanism begin
+        substrates: S ; products: P ; oligomeric_state: 2
+        steps: begin
+            E + P ⇌ EP :: OnlyA
+            E + S ⇌ ES :: OnlyA
+            ES <--> EP :: EqualAI
+        end
+    end
+    chemistry = @enzyme_mechanism begin
+        substrates: S ; products: P ; oligomeric_state: 2
+        steps: begin
+            E + P ⇌ EP :: EqualAI
+            E + S ⇌ ES :: EqualAI
+            ES <--> EP :: OnlyA
+        end
+    end
+    p_chemistry = @enzyme_mechanism begin
+        substrates: S ; products: P ; oligomeric_state: 2
+        steps: begin
+            E + P ⇌ EP :: OnlyA
+            E + S ⇌ ES :: EqualAI
+            ES <--> EP :: OnlyA
+        end
+    end
+    s_chemistry = @enzyme_mechanism begin
+        substrates: S ; products: P ; oligomeric_state: 2
+        steps: begin
+            E + P ⇌ EP :: EqualAI
+            E + S ⇌ ES :: OnlyA
+            ES <--> EP :: OnlyA
+        end
+    end
+    every = @enzyme_mechanism begin
+        substrates: S ; products: P ; oligomeric_state: 2
+        steps: begin
+            E + P ⇌ EP :: OnlyA
+            E + S ⇌ ES :: OnlyA
+            ES <--> EP :: OnlyA
+        end
+    end
+    p_alone = @_testhelper_unguarded @enzyme_mechanism begin
+        substrates: S ; products: P ; oligomeric_state: 2
+        steps: begin
+            E + P ⇌ EP :: OnlyA
+            E + S ⇌ ES :: EqualAI
+            ES <--> EP :: EqualAI
+        end
+    end
+    s_alone = @_testhelper_unguarded @enzyme_mechanism begin
+        substrates: S ; products: P ; oligomeric_state: 2
+        steps: begin
+            E + P ⇌ EP :: EqualAI
+            E + S ⇌ ES :: OnlyA
+            ES <--> EP :: EqualAI
+        end
+    end
+    # The five returned are a pin: a guard verdict cannot be read off a mechanism.
+    expected = [bindings, chemistry, p_chemistry, s_chemistry, every]
     @test length(allo) == length(expected) == 5
     @test Set(allo) == Set(expected)
-    for s in [(:OnlyA, :EqualAI, :EqualAI), (:EqualAI, :OnlyA, :EqualAI)]
-        refused = _testhelper_with_states(m, s; oligomeric_state = 2)
+    for refused in [p_alone, s_alone]
         @test EnzymeRates.Derivation._guard(refused).fault ===
               EnzymeRates.Derivation._FAST_STEP_PINNED
         @test !EnzymeRates.Enumeration._kept_forms_keep_a_binding(refused)
@@ -16576,20 +16642,68 @@ end
     children = _testhelper_children(rxn, seeds)
     allo = [m for m in [seeds; children] if _testhelper_is_allosteric(m)]
     @test seeds == [seed]
-    @test [EnzymeRates.Mechanisms.step_text(seed.catalytic, only(ks))
-           for ks in _testhelper_group_members(seed.catalytic)] ==
-          ["E + P ⇌ EP", "E + S ⇌ ES", "ES <--> EP"]
-    # The returned :OnlyA sets, a state per group in the order above: a pin, each verdict
-    # read by `_enumerator_returns` on the mechanism built here.
-    expected = [[_testhelper_with_states(seed, s; oligomeric_state = 2)
-                 for s in [(:OnlyA, :OnlyA, :EqualAI), (:EqualAI, :EqualAI, :OnlyA),
-                           (:OnlyA, :EqualAI, :OnlyA), (:EqualAI, :OnlyA, :OnlyA),
-                           (:OnlyA, :OnlyA, :OnlyA)]];
-                r_only_a; r_only_i]
+    bindings = @enzyme_mechanism begin
+        substrates: S ; products: P ; oligomeric_state: 2
+        steps: begin
+            E + P ⇌ EP :: OnlyA
+            E + S ⇌ ES :: OnlyA
+            ES <--> EP :: EqualAI
+        end
+    end
+    chemistry = @enzyme_mechanism begin
+        substrates: S ; products: P ; oligomeric_state: 2
+        steps: begin
+            E + P ⇌ EP :: EqualAI
+            E + S ⇌ ES :: EqualAI
+            ES <--> EP :: OnlyA
+        end
+    end
+    p_chemistry = @enzyme_mechanism begin
+        substrates: S ; products: P ; oligomeric_state: 2
+        steps: begin
+            E + P ⇌ EP :: OnlyA
+            E + S ⇌ ES :: EqualAI
+            ES <--> EP :: OnlyA
+        end
+    end
+    s_chemistry = @enzyme_mechanism begin
+        substrates: S ; products: P ; oligomeric_state: 2
+        steps: begin
+            E + P ⇌ EP :: EqualAI
+            E + S ⇌ ES :: OnlyA
+            ES <--> EP :: OnlyA
+        end
+    end
+    every = @enzyme_mechanism begin
+        substrates: S ; products: P ; oligomeric_state: 2
+        steps: begin
+            E + P ⇌ EP :: OnlyA
+            E + S ⇌ ES :: OnlyA
+            ES <--> EP :: OnlyA
+        end
+    end
+    p_alone = @_testhelper_unguarded @enzyme_mechanism begin
+        substrates: S ; products: P ; oligomeric_state: 2
+        steps: begin
+            E + P ⇌ EP :: OnlyA
+            E + S ⇌ ES :: EqualAI
+            ES <--> EP :: EqualAI
+        end
+    end
+    s_alone = @_testhelper_unguarded @enzyme_mechanism begin
+        substrates: S ; products: P ; oligomeric_state: 2
+        steps: begin
+            E + P ⇌ EP :: EqualAI
+            E + S ⇌ ES :: OnlyA
+            ES <--> EP :: EqualAI
+        end
+    end
+    # The five returned without R are a pin: a guard verdict cannot be read off a
+    # mechanism.
+    expected = [bindings, chemistry, p_chemistry, s_chemistry, every, r_only_a, r_only_i]
     @test length(allo) == length(expected) == 7
     @test Set(allo) == Set(expected)
-    for s in [(:OnlyA, :EqualAI, :EqualAI), (:EqualAI, :OnlyA, :EqualAI)]
-        refused = _testhelper_with_states(seed, s; oligomeric_state = 2)
+    for refused in [p_alone, s_alone]
         @test EnzymeRates.Derivation._guard(refused).fault ===
               EnzymeRates.Derivation._FAST_STEP_PINNED
         @test !EnzymeRates.Enumeration._kept_forms_keep_a_binding(refused)

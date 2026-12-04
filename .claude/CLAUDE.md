@@ -299,11 +299,15 @@ moves live in `test/Enumeration/` (`test_starting_mechanisms.jl`, `test_expansio
 2. **Assert the exact children**: `length(children) == n` and
    `Set(children) == Set(expected)`, the children read as mechanisms (`c.mechanism`,
    `_testhelper_move`, `_testhelper_children`), with every expected child written out.
-   Where every child of a move is the parent's catalytic scheme with one allosteric state
-   per kinetic group, the expected children may be given as state assignments over the
-   mechanism written in the testset (`_testhelper_with_states`), built without the
-   enumerator; the testset still asserts the count and the exact set. Property
-   assertions are welcome in addition, never instead.
+   Property assertions are welcome in addition, never instead. One exception: where a
+   move gives more than 20 children, those with no regulatory site and every kinetic
+   group `:EqualAI`, `:OnlyA` or `:OnlyI` may be given as state assignments over the
+   mechanism written in the testset (`_testhelper_with_states`), under three conditions:
+   - A child with a `:NonequalAI` group or a regulatory site is written out.
+   - An assignment the move drops is left out by a list or a rule on the states written
+     in the testset, with its reason in a comment, and the testset asserts that reason on
+     each mechanism left out. No `Enumeration` function filters the expected list.
+   - The testset still asserts the count and the exact set.
 3. **Write chemistry the enumerator's way.** Name each form as the enumerator does (`EAB`,
    `ESSmod`, `EB_res_plusA_minusP`): `_testhelper_candidate` reads the form's contents from
    its name. Unmerged chemistry is an isomerization to the product-bound form followed by
