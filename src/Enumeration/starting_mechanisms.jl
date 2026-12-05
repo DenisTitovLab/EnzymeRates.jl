@@ -150,8 +150,8 @@ function _catalytic_topologies(reaction::Mechanisms.EnzymeReaction)
     # steps back to an earlier level; every path binds every substrate and
     # releases every product once.
     #
-    # Iterate iso_groups deterministically (smaller iso-step counts first, then by
-    # their iso steps' forms in content order) so topology output order is stable — a
+    # Iterate iso_groups deterministically (smaller isomerization counts first, then by
+    # their isomerizations' forms in content order) so topology output order is stable — a
     # `Set`'s iteration order is not.
     level_of(wo) = Dict{Symbol,Int}(m => i for (i, level) in enumerate(wo) for m in level)
     sub_levels = level_of.(_weak_orderings(sub_names))
@@ -188,7 +188,7 @@ function _catalytic_topologies(reaction::Mechanisms.EnzymeReaction)
             steps = sort!(collect(topo_keys);
                           by = s -> (_is_iso(s), form_pair(s)...))
 
-            # The first iso step is the (single) SS step; every other step is RE.
+            # The first isomerization is the (single) SS step; every other step is RE.
             iso_idx = findfirst(_is_iso, steps)
             push!(result, _trimmed(forms, Mechanisms.Step[
                 Mechanisms.Step(s.from, s.to, s.taken_up, s.given_off, i != iso_idx, 0)
@@ -306,12 +306,14 @@ mechanism: the topology plus a rapid-equilibrium binding step between every two 
 forms with the same conformation and residual that differ by one bound metabolite. A
 step's lists index the reaction's substrates, then its products, as the topologies' do.
 
-Two preconditions hold for the topologies of `_catalytic_topologies`: every binding is
-rapid equilibrium, and every isomerization joins a substrate-only form to a
-product-only form. The first gives a binding between two dead-end forms the flag of the
-topology binding it parallels. The second keeps every dead-end form off the catalytic
-cycle and leaves no isomerization a dead-end parallel, so bindings are the only steps
-the dead-end forms need.
+Two preconditions hold for the topologies of `_catalytic_topologies` and their iso
+versions (`_iso_versions`): every binding is rapid equilibrium, and every chemistry
+isomerization joins a substrate-only form to a product-only form. The first gives a
+binding between two dead-end forms the flag of the topology binding it parallels. The
+second keeps every dead-end form off the catalytic cycle and leaves no chemistry
+isomerization a dead-end parallel. An iso step (`_is_iso_step`) joins two bare forms and a
+dead-end form binds two metabolites or more, so no iso step has one either, and bindings
+are the only steps the dead-end forms need.
 """
 function _expand_substrate_product_dead_ends(
     topos::Vector{@NamedTuple{forms::Vector{_FormRecord}, steps::Vector{Mechanisms.Step}}},
@@ -451,11 +453,13 @@ seed, a plain mechanism `m`: a function of a candidate's rapid-equilibrium flags
 edge of `m`, some turned steady state) that is true when the candidate has no
 rapid-equilibrium turnover cycle (`has_turnover_cycle`), a maximal rate both ways
 (`_has_vmax`) and no chemistry in equilibrium with both sides
-(`_chemistry_equilibrates_both_sides`). Errors when the base holds an isomerization.
+(`_chemistry_equilibrates_both_sides`). An iso step (`_is_iso_step`) takes part as any
+other edge. Errors when the base holds a chemistry isomerization.
 
 It reads each edge once per base, so a candidate costs a few passes over arrays. A base
-holds no isomerization, so each chemistry node is a merged complex or a Theorell–Chance
-step. A set of edges holds a turnover cycle iff it closes a cycle of nonzero weight
+holds no chemistry isomerization, so each chemistry node is a merged complex or a
+Theorell–Chance step; an iso step exchanges no metabolite and is no chemistry node. A set
+of edges holds a turnover cycle iff it closes a cycle of nonzero weight
 (`has_nonzero_weight_cycle`). Each maximal-rate test runs on the candidate's
 rapid-equilibrium edges and more, and adding edges never removes such a cycle, so a
 turnover cycle of the candidate fails both tests.
@@ -463,9 +467,9 @@ turnover cycle of the candidate fails both tests.
 function _seed_candidate_screen(c::CandidateMechanism)
     m = c.mechanism.catalytic
     ks = eachindex(m.steps)
-    any(k -> _is_iso(m.steps[k]), ks) &&
-        error("_seed_candidate_screen: the seed base holds an isomerization; a base " *
-              "has every isomerization merged")
+    any(k -> _is_iso(m.steps[k]) && !_is_iso_step(c.forms, m.steps[k]), ks) &&
+        error("_seed_candidate_screen: the seed base holds a chemistry isomerization; a " *
+              "base has every chemistry isomerization merged")
     subs, prods = m.substrates, m.products
     from = [m.steps[k].from for k in ks]
     to = [m.steps[k].to for k in ks]
@@ -496,19 +500,21 @@ end
 """
 The bases of the variants of the seed candidate `c`, a plain mechanism `m`, each a written
 graph of the records of `c`'s forms (`_trimmed`) with its group labels numbered 1, 2, …
-(`_numbered_groups`). The merged base comes first: every isomerization of `m` merged onto
-its product side (`_merge_isomerization`), every step at rapid equilibrium. Then comes one
-Theorell–Chance base per merged complex that `_eliminate_form` can eliminate, in the order
-of the isomerizations.
+(`_numbered_groups`). The merged base comes first: every chemistry isomerization of `m`
+merged onto its product side (`_merge_isomerization`), every step at rapid equilibrium but
+the iso steps (`_is_iso_step`), which stay steady state. Then comes one Theorell–Chance
+base per merged complex that `_eliminate_form` can eliminate, in the order of the
+chemistry isomerizations.
 """
 function _seed_bases(c::CandidateMechanism)
     m = c.mechanism.catalytic
-    isos = filter(_is_iso, m.steps)
-    joined = foldl(_merge_isomerization, isos; init = m.steps)
-    merged = Mechanisms.Step[Mechanisms.Step(s.from, s.to, s.taken_up, s.given_off, true,
-                                             s.kinetic_group) for s in joined]
+    chemistry = filter(s -> _is_iso(s) && !_is_iso_step(c.forms, s), m.steps)
+    joined = foldl(_merge_isomerization, chemistry; init = m.steps)
+    merged = Mechanisms.Step[Mechanisms.Step(s.from, s.to, s.taken_up, s.given_off,
+                                             !_is_iso_step(c.forms, s), s.kinetic_group)
+                             for s in joined]
     bases = [merged]
-    for s in isos
+    for s in chemistry
         tc = _eliminate_form(merged, s.to, m.substrates)
         tc === nothing || push!(bases, tc)
     end
@@ -752,17 +758,19 @@ metabolites the form binds without a separator (`EAB`, `_form_name`), so two for
 share a name (the `@enzyme_reaction` docstring gives an example). Each substrate and
 product is its own label; a competitive inhibitor that is also a reactant binds as its
 modifier copy, named `Xmod`; an allosteric regulator binds no form, so its name takes no
-part. The Sardinas–Patterson test decides it, and the error spells both splits.
+part. A form on the second conformation is named `Eprime`, then what it binds, so `prime`
+is a label too. The Sardinas–Patterson test decides it, and the error spells both splits.
 """
 function _check_decodable_names(rxn::Mechanisms.EnzymeReaction)
     reactants = Symbol[[r.name for r in rxn.substrates]; [r.name for r in rxn.products]]
-    # Each label and the metabolite it stands for, as the error names it.
+    # Each label and what it stands for, as the error names it.
     written = Dict{String, String}()
     copy_label(n) = n in reactants ? "$(n)mod" => "$(n)mod ($n's modifier copy)" :
                                      String(n) => String(n)
     for (label, text) in [[String(n) => String(n) for n in reactants];
                           [copy_label(r.name) for r in rxn.regulators
-                           if r.kind === :competitive]]
+                           if r.kind === :competitive];
+                          "prime" => "prime (the label of the second conformation)"]
         other = get!(written, label, text)
         other == text || _spelled_twice_error([other], [text], label)
     end
@@ -786,8 +794,8 @@ function _check_decodable_names(rxn::Mechanisms.EnzymeReaction)
     end
 end
 
-"""Error that the label splits `a` and `b`, each a list of the metabolites the labels stand
-for, both spell `spelled`."""
+"""Error that the label splits `a` and `b`, each a list of what the labels stand for, both
+spell `spelled`."""
 function _spelled_twice_error(a::Vector{String}, b::Vector{String}, spelled::String)
     error("candidate_mechanisms: $(join(a, " + ")) and $(join(b, " + ")) both spell " *
           "$spelled: enzyme forms and their constants join the names of the metabolites " *
