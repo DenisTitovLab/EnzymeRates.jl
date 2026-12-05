@@ -203,14 +203,14 @@ function _catalytic_topologies(reaction::Mechanisms.EnzymeReaction)
 end
 
 """
-    _iso_versions(topos, reaction) -> Vector{@NamedTuple{forms, steps}}
+    _iso_versions(topos) -> Vector{@NamedTuple{forms, steps}}
 
-The iso versions of the topologies `topos` of `_catalytic_topologies(reaction)`: one per
+The iso versions of the catalytic topologies `topos` (`_catalytic_topologies`): one per
 topology and non-empty set of its chemistry isomerizations. A version moves the product
 side of each isomerization of its set onto the second conformation, label `:Eprime`: the
 form the isomerization leads to and each form reached from it by releasing products. The
-last release then leaves the bare form that binds nothing (free `E`, or the covalent form
-after a ping-pong's half-reaction) on `:Eprime`, and a steady-state iso step
+last release then leaves the bare form, with nothing bound (free `E`, or the covalent form
+after a ping-pong's first half-reaction), on `:Eprime`, and a steady-state iso step
 (`_is_iso_step`) returns it to that bare form on `:E`. Each step keeps its flag. Each
 version is a written graph (`_trimmed`), its iso steps after the topology's steps, every
 step's group 0. The versions come in the order of `topos`, and a topology's by the number
@@ -218,10 +218,7 @@ of iso steps, then by the order of their isomerizations in its steps.
 """
 function _iso_versions(
     topos::Vector{@NamedTuple{forms::Vector{_FormRecord}, steps::Vector{Mechanisms.Step}}},
-    reaction::Mechanisms.EnzymeReaction,
 )
-    # A step's lists index the reaction's substrates, then its products.
-    ns = length(reaction.substrates)
     result = @NamedTuple{forms::Vector{_FormRecord}, steps::Vector{Mechanisms.Step}}[]
     for topo in topos
         chemistry = findall(_is_iso, topo.steps)
@@ -231,8 +228,9 @@ function _iso_versions(
             # chemistry isomerizations.
             for c in set
                 # The product side: the form `c` leads to and each form reached from it
-                # backwards along the binding of a product, which a release is written as,
-                # up to the one bare form `t`.
+                # backwards along a binding, which a release is written as, up to the one
+                # bare form `t`. The side's forms hold products only (rule C8), so each such
+                # binding is the release of a product.
                 side, bare, todo = Int[], Int[], [steps[c].to]
                 while !isempty(todo)
                     x = pop!(todo)
@@ -243,8 +241,7 @@ function _iso_versions(
                     end
                     push!(side, x)
                     for s in steps
-                        s.to == x && _is_binding(s) && only(s.taken_up) > ns &&
-                            push!(todo, s.from)
+                        s.to == x && _is_binding(s) && push!(todo, s.from)
                     end
                 end
                 t = only(bare)

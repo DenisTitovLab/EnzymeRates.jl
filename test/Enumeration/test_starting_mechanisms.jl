@@ -355,17 +355,25 @@ end
     topos = EN._catalytic_topologies(bi_bi_rxn)
     ordered = only(t for t in topos if _testhelper_step_texts(bi_bi_rxn, t) ==
         Set(["E + A ⇌ EA", "EA + B ⇌ EAB", "EAB <--> EPQ", "EQ + P ⇌ EPQ", "E + Q ⇌ EQ"]))
-    @test [_testhelper_step_texts(bi_bi_rxn, v)
-           for v in EN._iso_versions([ordered], bi_bi_rxn)] ==
+    @test [_testhelper_step_texts(bi_bi_rxn, v) for v in EN._iso_versions([ordered])] ==
           [Set(["E + A ⇌ EA", "EA + B ⇌ EAB", "EAB <--> EprimePQ", "EprimeQ + P ⇌ EprimePQ",
                 "Eprime + Q ⇌ EprimeQ", "Eprime <--> E"])]
+    # A then B, P and Q released in either order: both release routes move onto Eprime
+    # and meet at the one bare form Eprime.
+    random_release = only(t for t in topos if _testhelper_step_texts(bi_bi_rxn, t) ==
+        Set(["E + A ⇌ EA", "EA + B ⇌ EAB", "EAB <--> EPQ", "EQ + P ⇌ EPQ", "EP + Q ⇌ EPQ",
+             "E + Q ⇌ EQ", "E + P ⇌ EP"]))
+    @test [_testhelper_step_texts(bi_bi_rxn, v)
+           for v in EN._iso_versions([random_release])] ==
+          [Set(["E + A ⇌ EA", "EA + B ⇌ EAB", "EAB <--> EprimePQ", "EprimeQ + P ⇌ EprimePQ",
+                "EprimeP + Q ⇌ EprimePQ", "Eprime + Q ⇌ EprimeQ", "Eprime + P ⇌ EprimeP",
+                "Eprime <--> E"])]
 
     # The bi-bi ping-pong: two chemistry steps, so a version with the iso step at the
     # covalent form after the first half-reaction, one with it at E, and one with both.
     pingpong = only(t for t in EN._catalytic_topologies(bi_bi_pp_rxn)
                     if count(EN._is_iso, t.steps) == 2)
-    @test [_testhelper_step_texts(bi_bi_pp_rxn, v)
-           for v in EN._iso_versions([pingpong], bi_bi_pp_rxn)] ==
+    @test [_testhelper_step_texts(bi_bi_pp_rxn, v) for v in EN._iso_versions([pingpong])] ==
           [Set(["E + A ⇌ EA",
                 "EA <--> EprimeP_res_plusA_minusP",
                 "Eprime_res_plusA_minusP + P ⇌ EprimeP_res_plusA_minusP",
@@ -396,9 +404,9 @@ end
     end
     t3 = EN._catalytic_topologies(three_halves)
     @test length(t3) == 234
-    versions = EN._iso_versions(t3, three_halves)
+    versions = EN._iso_versions(t3)
     @test length(versions) == 372    # 169 + 63 × 3 + 2 × 7
-    @test length(EN._iso_versions(EN._catalytic_topologies(uni_uni_rxn), uni_uni_rxn)) == 1
+    @test length(EN._iso_versions(EN._catalytic_topologies(uni_uni_rxn))) == 1
     # Each version keeps its topology's flags and adds steady-state iso steps only.
     @test all(count(!s.rapid_equilibrium for s in v.steps) ==
               1 + count(s -> EN._is_iso_step(v.forms, s), v.steps)
