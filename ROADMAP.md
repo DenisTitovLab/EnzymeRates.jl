@@ -15,9 +15,10 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   collection; outside it, 75 s against 34 s for the 251,107 alone, under a limit of 800 s.
   It allocates 190 GiB against 81 GiB, under a bound of 262 GiB, and leaves 2,529 MiB live
   after a full collection, against 1,488 MiB. A focused run of the test file peaks at
-  3.6 GiB resident under `--heap-size-hint=3000M`, and at 4.74 GiB under the focused
-  command of `.claude/CLAUDE.md`, which sets no hint and where the call takes 104 s, 28 s
-  of it in garbage collection. At 0.11.1, before the iso mechanisms, the 251,107 held
+  4.42 GiB resident under `--heap-size-hint=3000M` (3.5 GiB when this testset ends; later
+  testsets raise it), and at 4.74 GiB under the focused command of `.claude/CLAUDE.md`,
+  which sets no hint and where the call takes 104 s, 28 s of it in garbage collection.
+  At 0.11.1, before the iso mechanisms, the 251,107 held
   723 MiB of live heap (3,019 bytes each), and the call peaked at 1.83 GiB resident
   (1.82-1.83) and took 61.9 s (60.4-62.0), 27.6 s of it in garbage collection;
   `candidate_mechanisms` on the
@@ -589,9 +590,10 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   metabolite of a side of three bound in order, and on ter-bi and bi-ter the side of two
   binds in order too. The 12 other seeds on each of ter-bi and bi-ter whose dead-end
   bindings all take up a middle metabolite bind their side of two in random order, and
-  are at rank. The design's claim that no seed or variant with one iso step is a phantom
-  rested on uni-uni and the two bi-bi reactions (previous entry) and a sample of ter-ter.
-  Measured by scripts for the final review; the suite pins the one seed above. For the
+  are at rank. Before this was measured, seeds and variants with one iso step had been
+  ranked on uni-uni and the two bi-bi reactions (previous entry) and on a sample of
+  ter-ter, and none was a phantom. Measured by probes outside the suite; the suite pins the
+  one seed above. For the
   maintainer: keep these phantoms, as the starting set keeps those of the previous entry,
   or leave them out by a wider structural rule than the one that drops an iso seed with
   one step in every kinetic group (`init_mechanisms`)?

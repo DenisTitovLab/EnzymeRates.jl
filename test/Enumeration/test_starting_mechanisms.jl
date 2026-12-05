@@ -3384,9 +3384,8 @@ end
     # Aggregate check over whole starting sets: the number of constants the data
     # determine (`_testhelper_identifiable_rank`) against the number fitted. A seed or
     # variant with one iso step that is not degenerate is at rank on the three reactions.
-    # On bi_bi_pp_rxn the phantoms are where the design keeps them: the 8 variants with
-    # both iso steps and no dead-end complex, and replacements (`_base_tier`) of
-    # degenerate iso seeds.
+    # On bi_bi_pp_rxn the only phantoms are the 8 variants with both iso steps and no
+    # dead-end complex, and replacements (`_base_tier`) of degenerate iso seeds.
     ER = EnzymeRates.Enumeration
     fitted(c) = length(_testhelper_dependent_param_exprs(c.mechanism)[2])
     determined(c) = _testhelper_identifiable_rank(c.mechanism)
