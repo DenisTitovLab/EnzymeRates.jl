@@ -77,8 +77,8 @@ step, every form on conformation `:E`, the walk's rules) then stay true unchange
 - Produces:
   - `_is_iso_step(forms::Vector{_FormRecord}, s::Mechanisms.Step)::Bool`: `s` takes up
     and gives off nothing and its two forms' records differ only in `label`.
-  - `_iso_versions(topos, reaction) -> Vector{@NamedTuple{forms::Vector{_FormRecord}, steps::Vector{Mechanisms.Step}}}`:
-    the iso versions of the topologies `topos` of `_catalytic_topologies(reaction)`, in
+  - `_iso_versions(topos) -> Vector{@NamedTuple{forms::Vector{_FormRecord}, steps::Vector{Mechanisms.Step}}}`:
+    the iso versions of the topologies `topos` of `_catalytic_topologies`, in
     the order of `topos`; for one topology, by the number of iso steps, then by the
     order of its chemistry isomerizations in `steps`. Each is a written graph
     (`_trimmed`), every step's group 0.
@@ -118,7 +118,7 @@ texts(rxn, t) = (m = _testhelper_topo_mech(rxn, t);
 topos = EN._catalytic_topologies(bi_bi_rxn)
 ordered = only(t for t in topos if texts(bi_bi_rxn, t) ==
     Set(["E + A ⇌ EA", "EA + B ⇌ EAB", "EAB <--> EPQ", "EQ + P ⇌ EPQ", "E + Q ⇌ EQ"]))
-@test [texts(bi_bi_rxn, v) for v in EN._iso_versions([ordered], bi_bi_rxn)] ==
+@test [texts(bi_bi_rxn, v) for v in EN._iso_versions([ordered])] ==
       [Set(["E + A ⇌ EA", "EA + B ⇌ EAB", "EAB <--> EprimePQ", "EprimeQ + P ⇌ EprimePQ",
             "Eprime + Q ⇌ EprimeQ", "Eprime <--> E"])]
 ```
@@ -145,12 +145,12 @@ three_halves = @enzyme_reaction begin
 end
 t3 = EN._catalytic_topologies(three_halves)
 @test length(t3) == 234
-@test length(EN._iso_versions(t3, three_halves)) == 372    # 169 + 63 × 3 + 2 × 7
-@test length(EN._iso_versions(EN._catalytic_topologies(uni_uni_rxn), uni_uni_rxn)) == 1
+@test length(EN._iso_versions(t3)) == 372    # 169 + 63 × 3 + 2 × 7
+@test length(EN._iso_versions(EN._catalytic_topologies(uni_uni_rxn))) == 1
 # Each version keeps its topology's flags and adds steady-state iso steps only.
 @test all(count(!s.rapid_equilibrium for s in v.steps) ==
           1 + count(s -> EN._is_iso_step(v.forms, s), v.steps)
-          for v in EN._iso_versions(t3, three_halves))
+          for v in EN._iso_versions(t3))
 ```
 
 - [ ] **Step 2: Run both files; the new testsets fail with `UndefVarError`**
@@ -205,13 +205,14 @@ collision.
    labels. Assert the count and the exact set.
 2. `"_seed_variants: an iso seed"`: the iso ordered bi-bi seed without a dead-end
    complex (the six steps of Task 1's expected version, chemistry and iso step at steady
-   state). Expected, exactly two variants:
+   state). Expected, exactly three variants, two merged and one Theorell–Chance:
 
    ```
    E + A ⇌ EA, EA + B <--> EprimePQ, EprimeQ + P ⇌ EprimePQ, Eprime + Q ⇌ EprimeQ,
    Eprime <--> E
    E + A ⇌ EA, EA + B ⇌ EprimePQ, EprimeQ + P <--> EprimePQ, Eprime + Q ⇌ EprimeQ,
    Eprime <--> E
+   E + A ⇌ EA, EA + B <--> EprimeQ + P, Eprime + Q ⇌ EprimeQ, Eprime <--> E
    ```
 
    And the same seed with the dead-end complex `EAP` (steps `EA + P ⇌ EAP` added, in
@@ -256,7 +257,7 @@ iso step joins two bare forms and has no dead-end parallel. The docstrings of
   the iso variants. `candidate_mechanisms` and `seed_mechanisms` pick them up through
   `_base_tier`, unchanged.
 
-`init_mechanisms` builds its seeds from `[topos; _iso_versions(topos, r)]` and leaves out:
+`init_mechanisms` builds its seeds from `[topos; _iso_versions(topos)]` and leaves out:
 
 1. an iso seed in which every kinetic group holds one step (its variants are still
    searched);
