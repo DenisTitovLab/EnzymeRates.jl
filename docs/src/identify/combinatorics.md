@@ -88,13 +88,14 @@ doubles that. Each further inhibitor multiplies the count again.
 
 ## Allosteric regulation
 
-Making an enzyme allosteric adds a second conformation. Every kinetic group may
+Making an enzyme allosteric adds an inactive conformation. Every kinetic group may
 then run in both conformations with the same constants, in both with different
 ones, or in the active one only, a competitive inhibitor's binding also in the
-inactive one only, and every regulator takes one of four states. A bi-bi
-promotes to a median of 13 allosteric variants with no regulator declared (7 to
-27), and each regulator adds variants of its own; two regulators may also share a
-site or sit at separate sites.
+inactive one only, and every regulator takes one of four states. With no regulator
+declared, an ordinary bi-bi promotes to a median of 13 allosteric variants (7 to 27)
+and an iso one, which has one more kinetic group, to 27 (12 to 56), counted once over
+the 420 starting mechanisms of `A[C] + B[N] → P[C] + Q[N]`. Each regulator adds
+variants of its own; two regulators may also share a site or sit at separate sites.
 
 ## Putting it together
 

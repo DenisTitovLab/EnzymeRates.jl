@@ -218,11 +218,13 @@ named regulators back to optional, so the beam adds them as refinements rather t
 forcing them into every seed; listing every regulator as optional recovers the
 unregulated starting set of seeds and variants. Requiring a competitive inhibitor and an
 allosteric regulator together multiplies the set: for a bi-bi reaction it holds many times
-the mechanisms that either one alone gives, and takes minutes to build (the repository's
-`ROADMAP.md` gives the numbers). When no mechanism binds every required regulator,
+the mechanisms that either one alone gives (the repository's `ROADMAP.md` gives the counts
+measured at version 0.11.1, which built no iso mechanisms, the time they took to build,
+and an estimate of the count with iso mechanisms, a set that has not been built). When no
+mechanism binds every required regulator,
 `candidate_mechanisms` stops with an error that names the regulators and these two
 keywords. A uni-uni reaction whose substrate is also declared a competitive inhibitor
-still has two starting mechanisms. In its ordinary seed a second `S` at free `E` would
+has two starting mechanisms. In its ordinary seed a second `S` at free `E` would
 duplicate `ES` (move 3), but the two merged variants of its iso version bind it at free `E`
 and at free `Eprime`, which is substrate inhibition. Declaring a regulator's type in the
 reaction — `::Activator` or `::Inhibitor` — pins it to one allosteric state and shrinks
