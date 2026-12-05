@@ -111,11 +111,6 @@ _testhelper_bases(m) =
                                         b.steps).mechanism
      for b in EnzymeRates.Enumeration._seed_bases(_testhelper_candidate(m))]
 
-# The number of iso steps (`_is_iso_step`) of the candidate `c`.
-_testhelper_iso_steps(c) =
-    count(s -> EnzymeRates.Enumeration._is_iso_step(c.forms, s),
-          c.mechanism.catalytic.steps)
-
 # The seed candidate that `init_mechanisms` builds over `rxn`'s names from the written
 # graph `s` of a topology or an iso version with a set of dead-end complexes: its steps
 # grouped by `_seed_groups`.
@@ -989,7 +984,9 @@ end
         p_tc = (k_E_S_to_Eprime_P = k1, k_Eprime_P_to_E_S = km1, k_Eprime_to_E = k2)
         p_seed = (K_ES_to_E_S = (k2 + km2) / k1, K_EP_to_E_P = (k2 + km2) / km1,
                   k_ES_to_EP = k2)
-        @test rate_tc((; S, P), p_tc, Keq) ≈ rate_seed((; S, P), p_seed, Keq)
+        by_hand = (k1 * k2 * S - km1 * km2 * P) / (k2 + km2 + k1 * S + km1 * P)
+        @test rate_tc((; S, P), p_tc, Keq) ≈ by_hand
+        @test rate_seed((; S, P), p_seed, Keq) ≈ by_hand
     end
 end
 

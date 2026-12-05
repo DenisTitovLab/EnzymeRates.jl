@@ -5724,6 +5724,14 @@ _testhelper_holds_chemistry(c::EnzymeRates.Enumeration.CandidateMechanism) =
 _testhelper_holds_chemistry(m::EnzymeRates.Mechanism) =
     _testhelper_holds_chemistry(_testhelper_candidate(m))
 
+# The number of iso steps (`_is_iso_step`) of the candidate `c`, or of the candidate of the
+# mechanism `m` (`_testhelper_candidate`).
+_testhelper_iso_steps(c::EnzymeRates.Enumeration.CandidateMechanism) =
+    count(s -> EnzymeRates.Enumeration._is_iso_step(c.forms, s),
+          c.mechanism.catalytic.steps)
+_testhelper_iso_steps(m::EnzymeRates.Mechanism) =
+    _testhelper_iso_steps(_testhelper_candidate(m))
+
 # The rapid-equilibrium flags of each kinetic group's edges of `m`, group by group.
 _testhelper_group_flags(m) = (cm = m.catalytic;
                               [[cm.steps[k].rapid_equilibrium for k in ks]

@@ -833,11 +833,13 @@ end
 
 @testset "identify_rate_equation selects an iso mechanism" begin
     # S binds at steady state into EprimeP, the product-bound second conformation, P
-    # leaves it at rapid equilibrium, and the iso step returns Eprime to E. With k1 and
-    # km1 the S binding's constants, k2 the iso step's and K_P the P binding's, the
-    # denominator holds S·P with coefficient k1·km1·Keq / (K_P·k2·N), N = k1 + km1·Keq:
-    # 50 at these constants, against 5 for S and 5.5 for P. The ordinary seed's
-    # denominator, 1 + S/K_S + P/K_P, has no such term. The rates are noiseless, on a grid
+    # leaves it at rapid equilibrium, and the iso step returns Eprime to E. With k1 and km1
+    # the S binding's rate constants, K_P the P binding's dissociation constant, and k2
+    # and km2 the iso step's rate constants, mass action gives the rate
+    # (k1·k2·S − km1·km2·P/K_P) / D with D = k2 + km2 + k1·S + (km1 + km2)·P/K_P +
+    # k1·S·P/K_P, and the Haldane relation k1·k2·K_P = km1·km2·Keq sets km2. At the
+    # constants below D/(k2 + km2) = 1 + 9.09·S + 10·P + 90.9·S·P. The ordinary seed's
+    # denominator, 1 + S/K_S + P/K_P, has no S·P term. The rates are noiseless, on a grid
     # of S and P that sets both high together, five groups each holding every S and every
     # P once, and the search runs with the settings of the "mechanism recovery" testset.
     iso = @enzyme_mechanism begin
@@ -849,9 +851,10 @@ end
             Eprime <--> E
         end
     end
-    params = (k_E_S_to_EprimeP = 10.0, k_EprimeP_to_E_S = 1.0, k_Eprime_to_E = 1.0,
-              K_EprimeP_to_Eprime_P = 0.1)
-    Keq = 10.0
+    k1, km1, k2, K_P, Keq = 10.0, 1.0, 1.0, 0.1, 10.0
+    km2 = k1 * k2 * K_P / (km1 * Keq)
+    params = (k_E_S_to_EprimeP = k1, k_EprimeP_to_E_S = km1, k_Eprime_to_E = k2,
+              K_EprimeP_to_Eprime_P = K_P)
     rate = compile_rate_equation(iso)
     s_levels, p_levels = [16.0, 4.0, 1.0, 0.2, 0.05], [0.0, 0.2, 1.0, 4.0, 16.0]
     grid = [(i, j) for i in 1:5 for j in 1:5]
@@ -859,6 +862,9 @@ end
     P = [p_levels[j] for (_, j) in grid]
     data = (group = [mod(i + j, 5) + 1 for (i, j) in grid], S = S, P = P,
             Rate = [rate((S = s, P = p), params, Keq) for (s, p) in zip(S, P)])
+    den = k2 .+ km2 .+ k1 .* S .+ (km1 + km2) .* P ./ K_P .+ k1 .* S .* P ./ K_P
+    @test data.Rate ≈ (k1 * k2 .* S .- km1 * km2 .* P ./ K_P) ./ den
+    @test [k1, (km1 + km2) / K_P, k1 / K_P] ./ (k2 + km2) ≈ [9.0909, 10.0, 90.909] rtol=1e-4
     prob = IdentifyRateEquationProblem(_testhelper_uni_rxn, data, Keq;
                                        reference = _testhelper_row_reference(data))
     Random.seed!(42)
