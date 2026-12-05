@@ -2621,6 +2621,46 @@ function _testhelper_evaluate_law(A::EnzymeRates.Derivation._AlloLaw,
 end
 
 """
+    _testhelper_denominator_terms(m, metabolites) -> Set{String}
+
+The monomials of the denominator of the rate law of the plain mechanism `m`, each written
+over `metabolites` (every metabolite of `m`, in the order a monomial names them) like
+`"A·P^2·Q"`, the constant term as `""`. They are read from the law's values, not from the
+package's printed law: at random constants, `(∏ substrates − ∏ products / Keq) / v` is
+interpolated on the grid `1:3` of each concentration by a polynomial of degree at most 2 in
+each. Errors when the interpolant misses it off the grid, as it does when the denominator
+is no such polynomial or the numerator holds more than the mass-action factor.
+"""
+function _testhelper_denominator_terms(m, metabolites)
+    setprecision(BigFloat, 512) do
+        rng = Random.MersenneTwister(1)
+        params, Keq = _testhelper_random_independent_params(m; rng)
+        law = EnzymeRates.Derivation._memo_law(m)
+        g = _testhelper_graph(m)
+        function _testhelper_denominator(x)
+            env = Dict{Symbol, BigFloat}(k => v for (k, v) in pairs(params))
+            env[:Keq] = Keq
+            merge!(env, Dict(zip(metabolites, x)))
+            (prod(env[s] for s in g.substrates) - prod(env[p] for p in g.products) / Keq) /
+                _testhelper_evaluate_law(law, env)
+        end
+        n = length(metabolites)
+        exponents = vec(collect(Iterators.product(ntuple(_ -> 0:2, n)...)))
+        monomials(x) = [prod(x .^ e) for e in exponents]
+        grid = [BigFloat.(1 .+ collect(e)) for e in exponents]
+        coefficients = permutedims(reduce(hcat, monomials.(grid))) \
+                       _testhelper_denominator.(grid)
+        tol = big(10)^-60 * maximum(abs, coefficients)
+        x = [big(3) / 2 + big(i) / 7 for i in 1:n]
+        abs(monomials(x)' * coefficients - _testhelper_denominator(x)) <= tol ||
+            error("the denominator of $m is no polynomial of degree at most 2 in each " *
+                  "metabolite")
+        Set(join((e == 1 ? "$s" : "$s^$e" for (s, e) in zip(metabolites, ex) if e > 0), "·")
+            for (ex, c) in zip(exponents, coefficients) if abs(c) > tol)
+    end
+end
+
+"""
     _testhelper_name_units(m) -> Dict{Symbol, Tuple{Rational{Int}, Rational{Int}}}
 
 The units, as (concentration, time) exponents, of every name a rate law of `m` reads,
