@@ -5759,7 +5759,7 @@ _testhelper_iso(c::EnzymeRates.Enumeration.CandidateMechanism) =
 # (`_testhelper_candidate`), holds a chemistry isomerization, as a seed does: an
 # isomerization that is not an iso step.
 _testhelper_holds_chemistry(c::EnzymeRates.Enumeration.CandidateMechanism) =
-    any(s -> EnzymeRates.Enumeration._is_iso(s) &&
+    any(s -> EnzymeRates.Enumeration._is_isomerization(s) &&
              !EnzymeRates.Enumeration._is_iso_step(c.forms, s), c.mechanism.catalytic.steps)
 _testhelper_holds_chemistry(m::EnzymeRates.Mechanism) =
     _testhelper_holds_chemistry(_testhelper_candidate(m))

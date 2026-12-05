@@ -133,9 +133,9 @@ function _catalytic_topologies(reaction::Mechanisms.EnzymeReaction)
     walk!(walk!, form(Symbol[], Symbol[], Symbol[], Symbol[]), Symbol[], Symbol[],
           Symbol[], Symbol[], Mechanisms.Step[])
 
-    iso_groups = Dict{Set{Mechanisms.Step}, Vector{Vector{Mechanisms.Step}}}()
+    chemistry_groups = Dict{Set{Mechanisms.Step}, Vector{Vector{Mechanisms.Step}}}()
     for path in paths
-        push!(get!(iso_groups, Set(filter(_is_iso, path)),
+        push!(get!(chemistry_groups, Set(filter(_is_isomerization, path)),
                    Vector{Mechanisms.Step}[]), path)
     end
 
@@ -150,9 +150,9 @@ function _catalytic_topologies(reaction::Mechanisms.EnzymeReaction)
     # steps back to an earlier level; every path binds every substrate and
     # releases every product once.
     #
-    # Iterate iso_groups deterministically (smaller isomerization counts first, then by
-    # their isomerizations' forms in content order) so topology output order is stable — a
-    # `Set`'s iteration order is not.
+    # Iterate chemistry_groups deterministically (smaller isomerization counts first, then
+    # by their isomerizations' forms in content order) so topology output order is stable —
+    # a `Set`'s iteration order is not.
     level_of(wo) = Dict{Symbol,Int}(m => i for (i, level) in enumerate(wo) for m in level)
     sub_levels = level_of.(_weak_orderings(sub_names))
     prod_levels = level_of.(_weak_orderings(prod_names))
@@ -169,12 +169,13 @@ function _catalytic_topologies(reaction::Mechanisms.EnzymeReaction)
                       f.label === :E),
                     f.label, f.productive, f.adds, f.subtracts))
     form_pair(s) = (key(s.from), key(s.to))
-    sorted_iso_pats = sort!(collect(keys(iso_groups));
-                            by = pat -> (length(pat), sort([form_pair(s) for s in pat])))
+    sorted_chemistry_pats = sort!(collect(keys(chemistry_groups));
+                                  by = pat -> (length(pat),
+                                               sort([form_pair(s) for s in pat])))
     result = @NamedTuple{forms::Vector{_FormRecord}, steps::Vector{Mechanisms.Step}}[]
-    for iso_pat in sorted_iso_pats
+    for chemistry_pat in sorted_chemistry_pats
         group = [(path, route_order(path, sub_names), route_order(path, prod_names))
-                 for path in iso_groups[iso_pat]]
+                 for path in chemistry_groups[chemistry_pat]]
         seen_topos = Set{Set{Mechanisms.Step}}()
         for sl in sub_levels, pl in prod_levels
             topo_keys = Set{Mechanisms.Step}()
@@ -186,12 +187,13 @@ function _catalytic_topologies(reaction::Mechanisms.EnzymeReaction)
             push!(seen_topos, topo_keys)
 
             steps = sort!(collect(topo_keys);
-                          by = s -> (_is_iso(s), form_pair(s)...))
+                          by = s -> (_is_isomerization(s), form_pair(s)...))
 
-            # The first isomerization is the (single) SS step; every other step is RE.
-            iso_idx = findfirst(_is_iso, steps)
+            # The first chemistry isomerization is the (single) SS step; every other step
+            # is RE.
+            ss_chemistry = findfirst(_is_isomerization, steps)
             push!(result, _trimmed(forms, Mechanisms.Step[
-                Mechanisms.Step(s.from, s.to, s.taken_up, s.given_off, i != iso_idx, 0)
+                Mechanisms.Step(s.from, s.to, s.taken_up, s.given_off, i != ss_chemistry, 0)
                 for (i, s) in enumerate(steps)]))
         end
     end
@@ -221,7 +223,7 @@ function _iso_versions(
 )
     result = @NamedTuple{forms::Vector{_FormRecord}, steps::Vector{Mechanisms.Step}}[]
     for topo in topos
-        chemistry = findall(_is_iso, topo.steps)
+        chemistry = findall(_is_isomerization, topo.steps)
         for set in sort!(_subsets(chemistry)[2:end]; by = v -> (length(v), v))
             forms, steps = copy(topo.forms), copy(topo.steps)
             # Each rewrite keeps the step order and appends, so `set` keeps indexing the
@@ -407,7 +409,7 @@ is a group of its own.
 function _seed_groups(steps::Vector{Mechanisms.Step})
     label = Dict{Tuple{Vector{Int}, Vector{Int}, Bool, Int}, Int}()
     [get!(label,
-          (s.taken_up, s.given_off, s.rapid_equilibrium, _is_iso(s) ? j : 0),
+          (s.taken_up, s.given_off, s.rapid_equilibrium, _is_isomerization(s) ? j : 0),
           length(label) + 1)
      for (j, s) in enumerate(steps)]
 end
@@ -467,7 +469,7 @@ turnover cycle of the candidate fails both tests.
 function _seed_candidate_screen(c::CandidateMechanism)
     m = c.mechanism.catalytic
     ks = eachindex(m.steps)
-    any(k -> _is_iso(m.steps[k]) && !_is_iso_step(c.forms, m.steps[k]), ks) &&
+    any(k -> _is_isomerization(m.steps[k]) && !_is_iso_step(c.forms, m.steps[k]), ks) &&
         error("_seed_candidate_screen: the seed base holds a chemistry isomerization; a " *
               "base has every chemistry isomerization merged")
     subs, prods = m.substrates, m.products
@@ -508,7 +510,7 @@ chemistry isomerizations.
 """
 function _seed_bases(c::CandidateMechanism)
     m = c.mechanism.catalytic
-    chemistry = filter(s -> _is_iso(s) && !_is_iso_step(c.forms, s), m.steps)
+    chemistry = filter(s -> _is_isomerization(s) && !_is_iso_step(c.forms, s), m.steps)
     joined = foldl(_merge_isomerization, chemistry; init = m.steps)
     merged = Mechanisms.Step[Mechanisms.Step(s.from, s.to, s.taken_up, s.given_off,
                                              !_is_iso_step(c.forms, s), s.kinetic_group)

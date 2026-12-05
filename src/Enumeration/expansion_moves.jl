@@ -251,7 +251,7 @@ function _chain_flank_groups(am::Mechanisms.Mechanism)
     end
     out = Set{Int}()
     for k0 in eachindex(m.steps)
-        lone[k0] != 0 && _is_iso(m.steps[k0]) &&
+        lone[k0] != 0 && _is_isomerization(m.steps[k0]) &&
             !m.steps[k0].rapid_equilibrium || continue
         f1, f2 = flank.(k0, (m.steps[k0].from, m.steps[k0].to))
         f1 == 0 || f2 == 0 || union!(out, (f1, f2))

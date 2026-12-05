@@ -254,7 +254,8 @@ end
     @test all(f.label === :E for t in topos for f in t.forms)
     # Surviving ping-pong topologies each carry a genuine (non-empty)
     # covalent intermediate — no empty-residue ping-pong remains.
-    pingpong = filter(t -> count(EnzymeRates.Enumeration._is_iso, t.steps) >= 2, topos)
+    pingpong = filter(t -> count(EnzymeRates.Enumeration._is_isomerization, t.steps) >= 2,
+                      topos)
     @test !isempty(pingpong)
     @test all(any(_testhelper_has_residual, t.forms) for t in pingpong)
 end
@@ -271,12 +272,14 @@ end
     # ambiguous with the concat form naming convention).
     @test all(any(b -> b ∈ sub_names_set,
                   _testhelper_bound(_testhelper_iso_orient(t, s, sub_names_set)[1]))
-              for t in topos for s in t.steps if EnzymeRates.Enumeration._is_iso(s))
+              for t in topos for s in t.steps
+              if EnzymeRates.Enumeration._is_isomerization(s))
 
     # C8: an iso's product-side (destination) form is built with only
     # products bound, never substrates.
     @test all(b ∉ sub_names_set
-              for t in topos for s in t.steps if EnzymeRates.Enumeration._is_iso(s)
+              for t in topos for s in t.steps
+              if EnzymeRates.Enumeration._is_isomerization(s)
               for b in _testhelper_bound(_testhelper_iso_orient(t, s, sub_names_set)[2]))
 end
 
@@ -288,7 +291,7 @@ _testhelper_form(names, residual) = f ->
 # Whether the written graph `spec` holds an isomerization with one end satisfying `p` and
 # the other `q`, whichever way the step is oriented.
 _testhelper_iso_between(spec, p, q) = any(spec.steps) do s
-    EnzymeRates.Enumeration._is_iso(s) || return false
+    EnzymeRates.Enumeration._is_isomerization(s) || return false
     f, t = spec.forms[s.from], spec.forms[s.to]
     (p(f) && q(t)) || (p(t) && q(f))
 end
@@ -315,7 +318,8 @@ end
     # step — for ping-pong only one of the isomerizations is steady-state, the rest are
     # rapid-equilibrium.
     @test length(topos) == 312
-    seq_count = count(t -> count(EnzymeRates.Enumeration._is_iso, t.steps) == 1, topos)
+    seq_count = count(t -> count(EnzymeRates.Enumeration._is_isomerization, t.steps) == 1,
+                      topos)
     pp_count = length(topos) - seq_count
     @test seq_count == 169
     @test pp_count == 143
@@ -344,7 +348,8 @@ end
     # step — for ping-pong only one of the isomerizations is steady-state, the rest are
     # rapid-equilibrium.
     @test length(topos) == 334
-    seq_count = count(t -> count(EnzymeRates.Enumeration._is_iso, t.steps) == 1, topos)
+    seq_count = count(t -> count(EnzymeRates.Enumeration._is_isomerization, t.steps) == 1,
+                      topos)
     pp_count = length(topos) - seq_count
     @test seq_count == 169
     @test pp_count == 165
@@ -362,7 +367,7 @@ end
     @test all(isempty(_testhelper_connectivity_violations(t)) for t in topos)
     @test length(topos) > 0
     # Every topology must have ≥ 2 isomerizations (no 4→4)
-    @test all(count(EnzymeRates.Enumeration._is_iso, t.steps) >= 2 for t in topos)
+    @test all(count(EnzymeRates.Enumeration._is_isomerization, t.steps) >= 2 for t in topos)
 end
 
 @testset "no admissible catalytic cycle throws" begin
@@ -406,7 +411,7 @@ end
     # The bi-bi ping-pong: two chemistry steps, so a version with the iso step at the
     # covalent form after the first half-reaction, one with it at E, and one with both.
     pingpong = only(t for t in EN._catalytic_topologies(bi_bi_pp_rxn)
-                    if count(EN._is_iso, t.steps) == 2)
+                    if count(EN._is_isomerization, t.steps) == 2)
     @test [_testhelper_step_texts(bi_bi_pp_rxn, v) for v in EN._iso_versions([pingpong])] ==
           [Set(["E + A ⇌ EA",
                 "EA <--> EprimeP_res_plusA_minusP",
@@ -1560,7 +1565,7 @@ end
     end
     # Each name's uptake sign: the names are A, B, P, Q.
     @test ER.Enumeration._name_signs(seed.catalytic) == [1, 1, -1, -1]
-    iso = only(filter(EnzymeRates.Enumeration._is_iso, seed.catalytic.steps))
+    iso = only(filter(EnzymeRates.Enumeration._is_isomerization, seed.catalytic.steps))
     merged = ER.Enumeration._merge_isomerization(seed.catalytic.steps, iso)
     # The isomerization's product side EPQ takes over EAB's steps.
     base = _testhelper_base(seed, merged)
@@ -1684,7 +1689,7 @@ end
             E + P ⇌ EP
         end
     end
-    iso = only(filter(EnzymeRates.Enumeration._is_iso, seed.catalytic.steps))
+    iso = only(filter(EnzymeRates.Enumeration._is_isomerization, seed.catalytic.steps))
     merged = ER.Enumeration._merge_isomerization(seed.catalytic.steps, iso)
     # S binds E into the merged complex EP, and P binds E into it as well.
     # The expected groups turn the reaction over at rapid equilibrium, which the guard
@@ -2045,7 +2050,7 @@ end
         @test !_testhelper_degenerate(v)
     end
     # ELIM refuses the merged complex: it has three steps.
-    iso = only(filter(EnzymeRates.Enumeration._is_iso, seed.catalytic.steps))
+    iso = only(filter(EnzymeRates.Enumeration._is_isomerization, seed.catalytic.steps))
     merged = ER.Enumeration._merge_isomerization(seed.catalytic.steps, iso)
     @test count(s -> s.to == iso.to, merged) == 3
     @test ER.Enumeration._eliminate_form(merged, iso.to,
@@ -3418,7 +3423,7 @@ end
         products: P[X], Q[YG], R[ZH]
     end
     topo = first(t for t in ER._catalytic_topologies(three_halves)
-                 if count(ER._is_iso, t.steps) == 3)
+                 if count(ER._is_isomerization, t.steps) == 3)
     versions = ER._iso_versions([topo])
     @test length(versions) == 7
     for v in versions

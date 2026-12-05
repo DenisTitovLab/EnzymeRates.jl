@@ -710,10 +710,10 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
     kinetic groups: `Mechanisms._groups` and `_kinetic_groups` in `Derivation` and in
     `Enumeration`. Its rapid-equilibrium flags: `Derivation._re_flags`,
     `Enumeration._rapid_equilibrium_flags` and the default argument of
-    `rapid_equilibrium_segments`. An isomerization: `_is_iso` in `Mechanisms` and in
-    `Enumeration`; a binding's shape is written four times in `Derivation` and as
-    `Enumeration._is_binding`. The steps a conformation excludes, those of its groups'
-    excluded allosteric state: `Mechanisms._steps_in_conformation`
+    `rapid_equilibrium_segments`. An isomerization: `Mechanisms._is_iso` and
+    `Enumeration._is_isomerization`; a binding's shape is written four times in
+    `Derivation` and as `Enumeration._is_binding`. The steps a conformation excludes, those
+    of its groups' excluded allosteric state: `Mechanisms._steps_in_conformation`
     (`src/Mechanisms/mechanism_type.jl`) and `Derivation._excluded_steps`
     (`src/Derivation/Derivation.jl`). A mechanism's id, the first 16 hex digits of the
     SHA-256 of its text: identify's `_mechanism_id` and the capped key of `_canonical`
