@@ -29,7 +29,8 @@ never expanded either.
 
 Errors when
 - the reaction's metabolite names spell one string two ways (such as `Ac`, `CoA` and
-  `AcCoA`), so that two forms would share a name (first method);
+  `AcCoA`), so that two forms would share a name; `prime` counts as a name, since a form of
+  the second conformation is named `Eprime`, then what it binds (first method);
 - the reaction has no catalytic cycle: every route needs an isomerization converting more
   than three substrates, or more than three products counting a covalent residue as one
   (first method);

@@ -1,5 +1,5 @@
 # ABOUTME: The starting mechanisms of a reaction, candidate_mechanisms(reaction): catalytic
-# ABOUTME: topologies, dead-end decorations, merged and Theorell–Chance variants, seeds.
+# ABOUTME: topologies, iso versions, dead ends, merged and Theorell–Chance variants, seeds.
 
 # ─── Catalytic topologies ───────────────────────────────────────────────
 
@@ -596,16 +596,19 @@ function init_mechanisms(r::Mechanisms.EnzymeReaction)
                                    for (e, g) in zip(s.steps, _seed_groups(s.steps))])
         for s in seeds]
     foreach(c -> _assert_atom_conserving(c, r), mechs)
-    iso_steps(c) = filter(s -> _is_iso_step(c.forms, s), c.mechanism.catalytic.steps)
     # In an iso seed with one step in every kinetic group, a change of constants can shift
     # the enzyme between its two conformations and leave the rate equation alone: no group
     # has a second step to pin it. Every such seed measured on bi-bi and ter-ter is a
     # phantom.
-    lone_step_iso_seed(c) = !isempty(iso_steps(c)) &&
+    lone_step_iso_seed(c) =
+        any(s -> _is_iso_step(c.forms, s), c.mechanism.catalytic.steps) &&
         all(ks -> length(ks) == 1, _kinetic_groups(c.mechanism.catalytic))
-    iso_step_paralleled(v) = any(iso_steps(v)) do s
-        count(e -> minmax(e.from, e.to) == minmax(s.from, s.to),
-              v.mechanism.catalytic.steps) > 1
+    # A variant in which another step joins the two forms of an iso step repeats the rate
+    # equation of an ordinary seed.
+    iso_step_paralleled(v) = any(v.mechanism.catalytic.steps) do s
+        _is_iso_step(v.forms, s) &&
+            count(e -> minmax(e.from, e.to) == minmax(s.from, s.to),
+                  v.mechanism.catalytic.steps) > 1
     end
     seen = Set(mechs)
     out = filter(c -> !lone_step_iso_seed(c) && _enumerator_keeps(c.mechanism), mechs)
