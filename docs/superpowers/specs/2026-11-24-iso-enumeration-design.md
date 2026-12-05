@@ -74,12 +74,19 @@ metabolite squared, because the two conformations are not at equilibrium.
   half-reaction. A sequential mechanism has one chemistry step and so one version. A
   bi-bi ping-pong has two and so three versions (iso step at `F`, at `E`, at both). A
   ping-pong of three half-reactions has seven.
-- No seed or variant with one iso step in the plain starting set is a phantom. The plain
-  starting set is what `candidate_mechanisms(reaction)` returns when the reaction requires
-  no regulator. A test checks this for uni-uni, bi-bi and ping-pong bi-bi. A probe found
-  none on ter-ter either (under "What the probes established"). With several iso steps
-  some variants are phantoms and stay, on the maintainer's suggestion of 2026-12-04, for
-  the day a rate equation can be fitted by its coefficients.
+- Phantoms among the iso mechanisms of the plain starting set are confined to two
+  places, each pinned by a test. The plain starting set is what
+  `candidate_mechanisms(reaction)` returns when the reaction requires no regulator. It
+  has three parts: seeds, variants (merged and Theorell–Chance), and the replacements of
+  degenerate seeds.
+  - No seed or variant with one iso step is a phantom. A test checks this for uni-uni,
+    bi-bi and ping-pong bi-bi; a probe found none on ter-ter either.
+  - Some variants with several iso steps are phantoms, and they stay. The maintainer
+    decided on 2026-12-04 to keep them for the day a rate equation can be fitted by its
+    coefficients.
+  - Some replacements of degenerate seeds are phantoms, as today: all 5 phantoms among
+    today's 278 plain starting mechanisms of the test reaction are replacements of
+    ping-pong seeds.
 - A degenerate iso seed is replaced by its children with one more steady-state step, as a
   degenerate ordinary seed is today. The maintainer decided this on 2026-12-04: the two
   cases are alike and are treated alike. Some replacements are phantoms, as some of
@@ -196,6 +203,16 @@ for bi-bi only. Two graph rules were tried against these ranks: the number of pa
 forms fall into once the iso steps are removed, with and without counting two parts as
 joined when a kinetic group has a step in each. Neither predicts the phantoms. The design
 therefore leaves out no mechanism for holding several iso steps.
+
+**Quad-quad.** A reaction of four substrates and four products needs no special
+treatment. The enumerator allows no isomerization that converts four substrates, so each
+of the 5,268 topologies of `A[C] + B[N] + D[X] + F[Y] → P[C] + Q[N] + R[X] + S[Y]` is a
+ping-pong: 4,836 with two chemistry steps and 432 with three, which gives 17,532 iso
+versions. The probe built the iso versions of one topology of each kind without dead-end
+complexes: the variants with one iso step are at rank, those with two are phantoms by one
+constant and those with three by two, as on bi-bi and ter-ter. A quad-quad starting set
+is out of reach today, though, before any iso version: one topology has about 30,000 sets
+of dead-end complexes, where a ter-ter topology has 265.
 
 **One iso step on ter-ter.** For the reaction above, all 234 topologies without dead-end
 complexes: the 98 seeds with one step per kinetic group are all phantoms; of the other
@@ -389,7 +406,10 @@ equilibrium an iso step would give the ordinary rate equation with a spare const
 groups:
 
 1. An iso seed in which every kinetic group holds one step: an ordered mechanism, or a
-   ping-pong of ordered halves, without a dead-end complex. Its variants stay. On bi-bi,
+   ping-pong of ordered halves, without a dead-end complex. A seed has its central
+   complexes unmerged (`EA <--> EprimeP_res_plusA_minusP` is a step of its own), so this
+   leaves out no scheme with merged central complexes, as Cleland and Segel draw them.
+   Its variants stay. On bi-bi,
    and on ter-ter where it was measured, every such seed is a phantom and every other
    seed with one iso step is at rank or degenerate. The rule comes before the test for a
    degenerate seed. A ping-pong seed of this kind is degenerate too, and is left out and
@@ -541,8 +561,10 @@ pairs, five typed allosteric regulators all required, four subunits.
     of degenerate iso seeds, with the counts above and the two graph rules that failed to
     predict them; phantoms among the children of iso mechanisms, with the counts above;
     whether identify's handling of `L` phantoms covers an iso step tagged `:OnlyA` at one
-    subunit; and that `rate_equation_dedup_key` gives two keys to the uni-uni pair with
-    one rate equation.
+    subunit; that `rate_equation_dedup_key` gives two keys to the uni-uni pair with one
+    rate equation; and that a quad-quad reaction's starting set is too large to build
+    (about 5,268 topologies of about 30,000 sets of dead-end complexes each, by count and
+    not run).
 - A minor version bump, to 0.12.0, since the search space grows.
 
 ## Left to the builder
@@ -567,9 +589,6 @@ pairs, five typed allosteric regulators all required, four subunits.
   reaction. Replacing them would add up to 6 mechanisms, each a phantom by two constants.
 - Applying the replacement of degenerate seeds to the seeds with two iso steps as well,
   where 12 of the 18 replacements are phantoms.
-- Keeping the variants with several iso steps that are phantoms, read from the
-  maintainer's question of 2026-12-04. It removes the starting set's freedom from
-  phantoms for those variants.
 - No switch for the larger first batch, read from the maintainer's acceptance of the
   larger ter-ter set.
 
