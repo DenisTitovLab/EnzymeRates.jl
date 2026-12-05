@@ -705,16 +705,6 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   So an iso step is alone in its group in the unregulated starting set only. A bound
   inhibitor may well change how fast the enzyme returns to `E`; whether the first child
   should give the mirror a group of its own is a modeling choice for the maintainer.
-- **The Julia 1.11 allocation bounds of the iso enumeration are estimates.**
-  The bytes the bi-bi starting set and the ter-ter `init_mechanisms` call allocate were
-  measured on Julia 1.13.4 alone (70,864,968 bytes and 189.6 GiB). Their bounds, 97,000,000
-  bytes and 262 GiB, assume that Julia 1.11.9 allocates 9.7% and 10% more, as it did for
-  the ordinary mechanisms alone, and sit about 25% above that (testsets "the enumeration
-  holds and allocates a bounded number of bytes" and "init_mechanisms on ter-ter within
-  its time and allocation budgets", `test/Enumeration/test_starting_mechanisms.jl`). The
-  bytes an iso candidate holds, 1,752.4 on 1.13.4, were not measured on 1.11.9 either. The
-  Downgrade CI job, which runs Julia 1.11 on a pull request that changes `Project.toml`, is
-  the first measurement.
 - **Seven testsets leave out an assignment without asserting why.**
   `.claude/CLAUDE.md`'s enumeration-test rule 2 lets a testset give a move's children as
   state assignments if it asserts, on each assignment the move drops, the reason. Seven

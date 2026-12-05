@@ -1283,20 +1283,19 @@ end
     @test length(start) == 420 && count(_testhelper_iso, start) == 181
     @test length(children) == 33
     # The bytes held per candidate, the ordinary and the iso ones apart, so that each bound
-    # is as sharp as one over a single kind. An ordinary candidate holds 1,593.6 bytes, the
-    # same in every process on Julia 1.11.9 and 1.13.4; an iso one, which has one or two
-    # forms and a step more, holds 1,752.4 on 1.13.4. Each bound sits 3.5% above, a margin
-    # that only allows for an untested Julia version. A field derived from the steps and
-    # stored on `Mechanism`, `Step` or the candidate's record of a form raises both: one
-    # `Int` vector on `Mechanism` takes the ordinary mean to 1,700.
+    # is as sharp as one over a single kind. An ordinary candidate holds 1,593.6 bytes and
+    # an iso one, which has one or two forms and a step more, 1,752.4, the same in every
+    # process on Julia 1.11.9 and 1.13.4. Each bound sits 3.5% above, a margin that only
+    # allows for an untested Julia version. A field derived from the steps and stored on
+    # `Mechanism`, `Step` or the candidate's record of a form raises both: one `Int` vector
+    # on `Mechanism` takes the ordinary mean to 1,700.
     @test held_ordinary < 1_650
     @test held_iso < 1_814
-    # More work per candidate raises the bytes allocated. Each bound sits 25% above the
-    # larger of its values on Julia 1.11.9 and 1.13.4. The starting set: 70,864,968 bytes
-    # on 1.13.4. It was not measured on 1.11.9; the bound assumes 9.7% more there, as for
-    # the ordinary starting set alone (42,568,056 bytes on 1.11.9, 38,811,320 on 1.13.4).
+    # More work per candidate raises the bytes allocated. Each bound sits about 25% above
+    # the larger of its values on Julia 1.11.9 and 1.13.4. The starting set: 78,130,592
+    # bytes on 1.11.9, 70,660,296 on 1.13.4.
     @test start_bytes < 97_000_000
-    # One expansion: 28,492,448 bytes on 1.11.9, 30,854,032 on 1.13.4.
+    # One expansion: 28,497,632 bytes on 1.11.9, 30,854,032 on 1.13.4.
     @test expand_bytes < 38_500_000
 end
 
@@ -1319,9 +1318,8 @@ end
           "the process's peak resident memory $(round(Sys.maxrss() / 2^30; digits = 2)) GiB"
     @test length(run.value) == 554113
     @test run.time - run.gctime < 800
-    # 189.6 GiB on Julia 1.13.4. It was not measured on 1.11.9; the bound assumes 10% more
-    # there, as for the ordinary candidates alone (89.3 GiB on 1.11.9, 81.2 GiB on
-    # 1.13.4). More work per candidate raises it.
+    # 208.9 GiB on Julia 1.11.9 and 189.1 GiB on 1.13.4; the bound sits 25% above the
+    # larger. More work per candidate raises it.
     @test run.bytes < 262 * 2^30
 end
 

@@ -818,16 +818,15 @@ move.
 and allocates: the bytes each candidate of the bi-bi starting set holds
 (`Base.summarysize`), those with an iso step and the rest apart, the bytes the bi-bi
 starting set and one expansion allocate, and the bytes the ter-ter `init_mechanisms` call
-allocates, each for a known number of candidates. The bytes a candidate without an iso
-step holds are the same in every process, on Julia 1.11.9 and 1.13.4 and on every CI
-platform, so each bound sits only 3.5% above its mean: one derived `Int` vector stored on
-`Mechanism` trips it, as would any field derived from the steps on `Mechanism`, `Step` or
-a candidate's record. The allocation bounds sit 25% above the larger of the values on the
-two Julia versions, which differ by about 10%; more work per candidate trips them. The
-bytes a candidate with an iso step holds, and those the bi-bi starting set and the ter-ter
-call allocate, were measured on Julia 1.13.4 alone: the bound on the bytes held assumes
-Julia 1.11 holds the same, and the two allocation bounds assume it allocates about 10%
-more. Time and peak resident memory depend on the machine and its collector,
+allocates, each for a known number of candidates. The bytes a candidate holds, with an
+iso step or without, are the same in every process on Julia 1.11.9 and 1.13.4, and those
+of a candidate without an iso step are the same on every CI platform, so each bound sits
+only 3.5% above its mean: one derived `Int` vector stored on `Mechanism` trips it, as
+would any field derived from the steps on `Mechanism`, `Step` or a candidate's record. The
+allocation bounds sit about 25% above the larger of the values on the two Julia versions,
+which differ by about 10% (Julia 1.11.9 allocates 10.6% more than 1.13.4 for the bi-bi
+starting set and 10.5% more for the ter-ter call); more work per candidate trips them.
+Time and peak resident memory depend on the machine and its collector,
 so the ter-ter testset logs both and bounds only the time outside garbage collection. On
 the macOS CI runner the ter-ter call spent 13.9 to 116.1 s in garbage collection in three
 runs of nearly the same code; `ROADMAP.md` lists these runs under the slow macOS tests,
