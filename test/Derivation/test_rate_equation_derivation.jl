@@ -1146,8 +1146,10 @@ end
 
 # ── Iso mechanisms ────────────────────────────────────────────────────────────────────
 # In an iso mechanism the chemistry leaves the enzyme in a second conformation, whose forms
-# are named `Eprime…`, and a steady-state iso step `Eprime <--> E` returns it to the first.
-# To the derivation it is a mechanism with more forms.
+# are named `Eprime…`, and a steady-state iso step returns the form with nothing bound to
+# the first: `Eprime <--> E`, or `Eprime_res_plusA_minusP <--> E_res_plusA_minusP` at the
+# covalent form after a ping-pong's first half-reaction. To the derivation it is a
+# mechanism with more forms.
 
 @testset "iso ordered bi-bi matches its hand-derived rate equation" begin
     m, raw = @_testhelper_with_raw @enzyme_mechanism begin
