@@ -336,6 +336,21 @@ at one and two subunits:
 | Time to build that set | 9 s | 28 s |
 | Starting mechanisms, inhibitor `I` required | 1,548 | 3,269 |
 
+The same probe on the maintainer's PFKP reaction (ordered or ping-pong bi-bi, both
+substrate and product pairs declared `shared_catalytic_site`, five typed allosteric
+regulators all required, four subunits):
+
+| | 0.11.0 | 0.11.1 | With iso |
+|:--|--:|--:|--:|
+| Plain starting mechanisms | | 184 | 412 |
+| Of those, hyperbolic | | 71 | 130 |
+| `candidate_mechanisms(rxn)` | 722 | 1,641 | 3,141 |
+
+PFKP grows 1.9 times, less than the test reaction: at four subunits only a parent with a
+hyperbolic rate equation becomes allosteric, and an iso mechanism with a dead-end complex
+is not hyperbolic. Of the 3,141, 1,125 fit 11 constants, the smallest count, against
+1,077 of today's 1,641.
+
 - An iso parent has one more kinetic group, so `_expand_to_allosteric` gives it about
   twice the children. That is why the set with a required regulator grows 2.6 times while
   the plain set doubles.
