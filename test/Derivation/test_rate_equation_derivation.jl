@@ -432,23 +432,30 @@ end
 function _testhelper_test_reference_qssa(
     spec::_testhelper_MechanismTestSpec; n_trials=20, seed=42
 )
-    m = spec.mechanism
     # Reference QSSA only works for all-SS mechanisms
-    _testhelper_has_re_steps(m) && return
-    met_names = spec.metabolite_names
+    _testhelper_has_re_steps(spec.mechanism) && return
+    _testhelper_test_reference_qssa(spec.mechanism; rtol=spec.reference_rtol, n_trials,
+                                    seed)
+end
+
+"""The compiled rate law of `m`, every step at steady state, against the Laplacian-cofactor
+steady state (`_testhelper_reference_qssa`) at `n_trials` random points, to `rtol`."""
+function _testhelper_test_reference_qssa(
+    m::EnzymeRates.Mechanism; rtol=1e-8, n_trials=20, seed=42
+)
     @testset "Reference QSSA" begin
         rng = Random.MersenneTwister(seed)
         rate = compile_rate_equation(m)
         @test all(1:n_trials) do _
             params, Keq, concs, all_params =
                 _testhelper_random_independent_params_concs(
-                    m, met_names; rng=rng)
+                    m, metabolites(m); rng=rng)
             # _testhelper_reference_qssa reads stored-step k$(i)f/k$(i)r keys
             pos_params = _testhelper_stored_params(m, all_params)
             isapprox(
                 rate(concs, params, Keq),
                 _testhelper_reference_qssa(m, pos_params, concs);
-                rtol=spec.reference_rtol)
+                rtol)
         end
     end
 end
@@ -508,7 +515,7 @@ end
 """The number of terms in the denominator of `m`'s derived rate law after the solve is
 substituted: an MWC law counts both conformations, an inactive conformation that is free E
 alone counting 1."""
-function _testhelper_denominator_terms(m)
+function _testhelper_denominator_term_count(m)
     L = EnzymeRates.Derivation._memo_law(m)
     L isa EnzymeRates.Derivation._Law && return EnzymeRates.Derivation._nterms(L.D)
     EnzymeRates.Derivation._nterms(L.active.D) +
@@ -534,7 +541,7 @@ function _testhelper_test_performance(spec::_testhelper_MechanismTestSpec)
         allocs, _ = _testhelper_test_rate_equation_performance(
             compile_rate_equation(m), params, Keq, concs)
         @test allocs == 0
-        n = _testhelper_denominator_terms(m)
+        n = _testhelper_denominator_term_count(m)
         (; law, per_row, allowed) = _testhelper_gate_readings(m)
         @test law < _testhelper_rate_equation_time_limit(n)
         @test _testhelper_loss_allocations(_testhelper_loss_problem(m)) == 0
@@ -1290,9 +1297,9 @@ _testhelper_generated_rate_return(m) =
 end
 
 @testset "the rate law's time per call grows at most in proportion to its size" begin
-    @test _testhelper_denominator_terms.(_testhelper_largest_enumerated_mechanisms) ==
+    @test _testhelper_denominator_term_count.(_testhelper_largest_enumerated_mechanisms) ==
           [396, 396, 396]
-    @test _testhelper_denominator_terms.(_testhelper_large_ter_bi_mechanisms) ==
+    @test _testhelper_denominator_term_count.(_testhelper_large_ter_bi_mechanisms) ==
           [589, 799, 858]
     for (i, m) in enumerate(vcat(_testhelper_largest_enumerated_mechanisms,
                                  _testhelper_large_ter_bi_mechanisms))
@@ -1300,7 +1307,7 @@ end
             m, collect(metabolites(m)); rng = Random.MersenneTwister(42))
         allocs, _ = _testhelper_test_rate_equation_performance(
             compile_rate_equation(m), params, Keq, concs)
-        n = _testhelper_denominator_terms(m)
+        n = _testhelper_denominator_term_count(m)
         (; law, per_row, allowed) = _testhelper_gate_readings(m)
         @test allocs == 0
         @test law < _testhelper_rate_equation_time_limit(n)
