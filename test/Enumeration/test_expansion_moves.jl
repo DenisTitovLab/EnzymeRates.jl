@@ -14204,57 +14204,87 @@ end
 end
 
 @testset "_expand_split_kinetic_group divides a group by conformation" begin
-    # The iso ordered bi-bi seed with the dead-end complexes EAQ and EprimeAQ, each in the
-    # conformation of the form it extends. A binds free E on the cycle and EprimeQ as a
-    # dead end, in one group; Q binds Eprime on the cycle and EA as a dead end, in one
-    # group. Each of the two groups holds a step on an E form and one on an Eprime form.
-    # The conformation of each step's context form divides such a group between its two
-    # steps, and so does a bound ligand, Q at EprimeQ or A at EA; values that divide a
-    # group alike give one bipartition (`_context_bipartitions`). The other groups hold one
-    # step each. No cycle runs through a dead end, so the split gives its binding a
-    # constant that nothing ties back, and each split gains one alone: two children.
+    # The iso bi-bi seed with random product release and the dead-end complexes EprimeAQ
+    # and EprimeAP. A binds free E on the cycle and EprimeQ and EprimeP as dead ends, in
+    # one group. The conformation of each binding's context form divides the group
+    # {E + A | the two dead ends}; the ligands Q and P each set one dead end apart; no
+    # other value divides it (`_context_bipartitions`). The child `by_conformation` comes
+    # from the conformation alone. Each A split gives a dead-end binding a constant that no
+    # cycle ties back, so it gains one alone. P and Q bind Eprime and each other's
+    # complex, in a group each; the random-release cycle ties a split of either back
+    # unless both split, so they gain one together. No mechanism of the bi-bi starting
+    # sets has a group that only the conformation divides (a probe checked each one), and
+    # none is this parent: its dead ends bind A beside each product, so A competes with no
+    # product, which no competition pattern allows.
     m = @enzyme_mechanism begin
         substrates: A, B
         products: P, Q
         steps: begin
-            (E + A ⇌ EA, EprimeQ + A ⇌ EprimeAQ)
+            (E + A ⇌ EA, EprimeQ + A ⇌ EprimeAQ, EprimeP + A ⇌ EprimeAP)
             EA + B ⇌ EAB
             EAB <--> EprimePQ
-            EprimeQ + P ⇌ EprimePQ
-            (Eprime + Q ⇌ EprimeQ, EA + Q ⇌ EAQ)
+            (EprimeQ + P ⇌ EprimePQ, Eprime + P ⇌ EprimeP)
+            (EprimeP + Q ⇌ EprimePQ, Eprime + Q ⇌ EprimeQ)
             Eprime <--> E
         end
     end
-    a_split = @enzyme_mechanism begin
+    by_conformation = @enzyme_mechanism begin
         substrates: A, B
         products: P, Q
         steps: begin
             E + A ⇌ EA
-            EprimeQ + A ⇌ EprimeAQ
+            (EprimeQ + A ⇌ EprimeAQ, EprimeP + A ⇌ EprimeAP)
             EA + B ⇌ EAB
             EAB <--> EprimePQ
-            EprimeQ + P ⇌ EprimePQ
-            (Eprime + Q ⇌ EprimeQ, EA + Q ⇌ EAQ)
+            (EprimeQ + P ⇌ EprimePQ, Eprime + P ⇌ EprimeP)
+            (EprimeP + Q ⇌ EprimePQ, Eprime + Q ⇌ EprimeQ)
             Eprime <--> E
         end
     end
-    q_split = @enzyme_mechanism begin
+    by_p = @enzyme_mechanism begin
         substrates: A, B
         products: P, Q
         steps: begin
             (E + A ⇌ EA, EprimeQ + A ⇌ EprimeAQ)
+            EprimeP + A ⇌ EprimeAP
+            EA + B ⇌ EAB
+            EAB <--> EprimePQ
+            (EprimeQ + P ⇌ EprimePQ, Eprime + P ⇌ EprimeP)
+            (EprimeP + Q ⇌ EprimePQ, Eprime + Q ⇌ EprimeQ)
+            Eprime <--> E
+        end
+    end
+    by_q = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            (E + A ⇌ EA, EprimeP + A ⇌ EprimeAP)
+            EprimeQ + A ⇌ EprimeAQ
+            EA + B ⇌ EAB
+            EAB <--> EprimePQ
+            (EprimeQ + P ⇌ EprimePQ, Eprime + P ⇌ EprimeP)
+            (EprimeP + Q ⇌ EprimePQ, Eprime + Q ⇌ EprimeQ)
+            Eprime <--> E
+        end
+    end
+    releases_split = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            (E + A ⇌ EA, EprimeQ + A ⇌ EprimeAQ, EprimeP + A ⇌ EprimeAP)
             EA + B ⇌ EAB
             EAB <--> EprimePQ
             EprimeQ + P ⇌ EprimePQ
+            Eprime + P ⇌ EprimeP
+            EprimeP + Q ⇌ EprimePQ
             Eprime + Q ⇌ EprimeQ
-            EA + Q ⇌ EAQ
             Eprime <--> E
         end
     end
     kids = _testhelper_move(EnzymeRates.Enumeration._expand_split_kinetic_group, m)
-    @test length(kids) == 2
-    @test Set(kids) == Set([a_split, q_split])
-    @test _testhelper_param_deltas(m, kids) == [1, 1]
+    @test length(kids) == 4
+    @test Set(kids) == Set([by_conformation, by_p, by_q, releases_split])
+    @test _testhelper_param_deltas(m, kids) == [1, 1, 1, 1]
 end
 
 @testset "_expand_split_kinetic_group: by residual" begin
@@ -15501,6 +15531,7 @@ end
     returns = EnzymeRates.Enumeration._enumerator_returns
     @test all(gs -> returns(_testhelper_candidate(only_a_at(gs))),
               [[2], [3], [1, 4], [1, 5]])
+    @test !returns(_testhelper_candidate(only_a_at([4, 5])))
     v = EnzymeRates.Derivation._guard(only_a_at([4, 5]))
     @test (v.fault, EnzymeRates.Mechanisms.step_text(m.catalytic, v.edge)) ==
           (EnzymeRates.Derivation._BRIDGE, "EprimeQ + P ⇌ EprimePQ")
@@ -15586,6 +15617,7 @@ end
     @test all(gs -> returns(_testhelper_candidate(only_a_at(gs))),
               [[4], [5], [1, 3], [1, 6], [2, 3], [2, 6]])
     for (gs, step) in (([1, 2], "EA + B ⇌ EAB"), ([3, 6], "EprimeQ + P ⇌ EprimePQ"))
+        @test !returns(_testhelper_candidate(only_a_at(gs)))
         v = EnzymeRates.Derivation._guard(only_a_at(gs))
         @test (v.fault, EnzymeRates.Mechanisms.step_text(m.catalytic, v.edge)) ==
               (EnzymeRates.Derivation._BRIDGE, step)
