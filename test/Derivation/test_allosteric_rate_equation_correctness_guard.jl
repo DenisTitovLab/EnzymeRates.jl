@@ -4207,8 +4207,8 @@ end
     built(am) = [D._built_reading(am, r) for r in instances(D._SlowUptakeReading)]
     rng = Random.MersenneTwister(20261120)
     sample = EnzymeRates.Mechanism[]
-    # The 40 take 1,448 draws; the bound only stops a guard that admits fewer from
-    # drawing forever.
+    # The 40 take 188 draws, and 37 of them are iso mechanisms; the bound only stops a
+    # guard that admits fewer from drawing forever.
     for _ in 1:10_000
         length(sample) == 40 && break
         m = rand(rng, plain)

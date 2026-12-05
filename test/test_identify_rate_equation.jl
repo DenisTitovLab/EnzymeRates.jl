@@ -831,6 +831,46 @@ end
     @test all(isfinite, res.cv_results.cv_score)
 end
 
+@testset "identify_rate_equation selects an iso mechanism" begin
+    # S binds at steady state into EprimeP, the product-bound second conformation, P
+    # leaves it at rapid equilibrium, and the iso step returns Eprime to E. With k1 and
+    # km1 the S binding's constants, k2 the iso step's and K_P the P binding's, the
+    # denominator holds S·P with coefficient k1·km1·Keq / (K_P·k2·N), N = k1 + km1·Keq:
+    # 50 at these constants, against 5 for S and 5.5 for P. No ordinary uni-uni mechanism
+    # has that term. The rates are noiseless, on a grid of S and P that sets both high
+    # together, five groups each holding every S and every P once, and the search runs
+    # with the settings of the "mechanism recovery" testset.
+    iso = @enzyme_mechanism begin
+        substrates: S
+        products: P
+        steps: begin
+            E + S <--> EprimeP
+            Eprime + P ⇌ EprimeP
+            Eprime <--> E
+        end
+    end
+    params = (k_E_S_to_EprimeP = 10.0, k_EprimeP_to_E_S = 1.0, k_Eprime_to_E = 1.0,
+              K_EprimeP_to_Eprime_P = 0.1)
+    Keq = 10.0
+    rate = compile_rate_equation(iso)
+    s_levels, p_levels = [16.0, 4.0, 1.0, 0.2, 0.05], [0.0, 0.2, 1.0, 4.0, 16.0]
+    grid = [(i, j) for i in 1:5 for j in 1:5]
+    S = [s_levels[i] for (i, _) in grid]
+    P = [p_levels[j] for (_, j) in grid]
+    data = (group = [mod(i + j, 5) + 1 for (i, j) in grid], S = S, P = P,
+            Rate = [rate((S = s, P = p), params, Keq) for (s, p) in zip(S, P)])
+    prob = IdentifyRateEquationProblem(_testhelper_uni_rxn, data, Keq;
+                                       reference = _testhelper_row_reference(data))
+    Random.seed!(42)
+    res = mktempdir() do tmp
+        identify_rate_equation(prob; optimizer = CMAEvolutionStrategyOpt(),
+            min_beam_width = 1, loss_rel_threshold = 1.0, loss_abs_threshold = 0.0,
+            max_param_count = 8, n_cv_candidates = 1, n_restarts = 1, maxtime = 1.0,
+            save_dir = tmp, show_progress = false)
+    end
+    @test _testhelper_iso(res.best)
+end
+
 # The number of method instances, inferred or compiled, of the methods EnzymeRates and
 # its submodules define, keyword-call methods included.
 function _testhelper_enzymerates_method_instances()
@@ -1418,9 +1458,10 @@ end
 end
 
 @testset "an expansion batch with no child within the cap is reported (M2)" begin
-    # uni-uni base mechanism has 3 params; every child has 4. With
-    # max_param_count=3 the base fits but the enumerator returns no child — no rows, no
-    # CSV — so the batch must still log its header and pre-fit summary.
+    # The uni-uni seed has 3 params; the two iso starting mechanisms and every child of
+    # the seed have 4. With max_param_count=3 the seed alone fits and the enumerator
+    # returns no child — no rows, no CSV — so the batch must still log its header and
+    # pre-fit summary.
     prob = _testhelper_uni_prob(NamedTuple)
     tmp = mktempdir()
     # An explicit non-default loss_parsimony_threshold proves the keyword is accepted
@@ -2493,7 +2534,7 @@ end
         products: P[C]
         competitive_inhibitors: I
     end
-    # The seed's children as parents: their own children overlap, so the
+    # The seeds' children as parents: their own children overlap, so the
     # first-parent dedup and attribution are exercised.
     parents = _testhelper_children(
         rxn, _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(rxn)))
