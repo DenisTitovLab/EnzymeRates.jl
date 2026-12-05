@@ -257,15 +257,17 @@ end
         @test ER.metabolites(m) == [:A, :B, :P, :Q, :I, :J]
         @test ER.metabolites(compile_rate_equation(m)) == (:A, :B, :P, :Q, :I, :J)
         # A reaction's competitive inhibitor that no step binds is no concentration of
-        # its init mechanisms.
+        # its init mechanisms: the ordinary seed and the two merged variants of its iso
+        # version.
         rxn = @enzyme_reaction begin
             substrates: S[C]
             products: P[C]
             competitive_inhibitors: K
         end
-        on_rxn = only(_testhelper_mechanisms(ER.Enumeration.init_mechanisms(rxn)))
-        @test _testhelper_regulators(on_rxn) == Symbol[]
-        @test ER.metabolites(on_rxn) == [:S, :P]
+        on_rxn = _testhelper_mechanisms(ER.Enumeration.init_mechanisms(rxn))
+        @test length(on_rxn) == 3 && !_testhelper_iso(first(on_rxn))
+        @test all(m -> _testhelper_regulators(m) == Symbol[], on_rxn)
+        @test all(m -> ER.metabolites(m) == [:S, :P], on_rxn)
         # An allosteric mechanism lists its site ligands last, site by site; a name that
         # is both a modifier and a ligand is listed once.
         am = @enzyme_mechanism begin
@@ -1893,8 +1895,29 @@ end
         allosteric_regulators: I
         oligomeric_state: 2
     end
-    m_on_rxn = only(_testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(rxn)))
-    @test m_on_rxn == _testhelper_re_mm && hash(m_on_rxn) == hash(_testhelper_re_mm)
+    # The reaction's init mechanisms: the ordinary seed, then the two merged variants of
+    # its iso version.
+    s_slow = @enzyme_mechanism begin
+        substrates: S
+        products: P
+        steps: begin
+            E + S <--> EprimeP
+            Eprime + P ⇌ EprimeP
+            Eprime <--> E
+        end
+    end
+    p_slow = @enzyme_mechanism begin
+        substrates: S
+        products: P
+        steps: begin
+            E + S ⇌ EprimeP
+            Eprime + P <--> EprimeP
+            Eprime <--> E
+        end
+    end
+    on_rxn = _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(rxn))
+    @test on_rxn == [_testhelper_re_mm, s_slow, p_slow]
+    @test hash.(on_rxn) == hash.([_testhelper_re_mm, s_slow, p_slow])
     am = @enzyme_mechanism begin
         substrates: S
         products: P
@@ -1907,7 +1930,7 @@ end
         regulatory_site(2): I::OnlyI
     end
     am_on_rxn = EnzymeRates.Mechanism(
-        m_on_rxn.catalytic,
+        first(on_rxn).catalytic,
         EnzymeRates.Mechanisms.Allostery(am.allosteric.allosteric_states,
                                          am.allosteric.oligomeric_state,
                                          am.allosteric.regulatory_sites))
@@ -2473,7 +2496,7 @@ _testhelper_stored_at_length(am::ER.Mechanism) =
 
 @testset "a mechanism stores each vector at its length" begin
     # A search keeps every mechanism it emits, so memory a vector holds past its length
-    # is paid once per mechanism: the ter-ter init set holds 250,855 of them.
+    # is paid once per mechanism: the ter-ter init set holds 554,113 of them.
     @testset "$(spec.name)" for spec in MECHANISM_TEST_SPECS
         @test _testhelper_stored_at_length(_testhelper_build(spec.raw))
     end
@@ -3004,7 +3027,7 @@ let population = _testhelper_census_population(),
     # The census's first populations: each graph decodes from its Sig and builds again
     # from the forms and steps it writes back. The count: the six reactions' init
     # mechanisms, then the bi-bi reaction's children.
-    @test length(population) == 5508 + 7453
+    @test length(population) == 11162 + 16638
     @test all(_testhelper_decode(ER.Derivation._sig_of(x)) == x for x in population)
     @test all(_testhelper_build(_testhelper_written(x)) == x for x in population)
 end
@@ -3026,7 +3049,7 @@ end
         @test ER.DSL.parse_mechanism(sprint(show, spec.mechanism)) == spec.mechanism
     end
     # The allosteric children of the uni-uni, ping-pong and two-site reactions.
-    @test length(allosteric) == 7 + 1590 + 7
+    @test length(allosteric) == 28 + 3338 + 28
     @test isempty([i for (i, x) in enumerate(population) if !_testhelper_reads_back(x)])
     @test isempty([i for (i, x) in enumerate(allosteric) if !_testhelper_reads_back(x)])
 end
@@ -3158,7 +3181,7 @@ end
         @test _testhelper_round_trips(spec.mechanism)
     end
     init = _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(rxn))
-    @test length(init) == 239
+    @test length(init) == 420
     @test isempty([i for (i, x) in enumerate(init) if !_testhelper_round_trips(x)])
 end
 

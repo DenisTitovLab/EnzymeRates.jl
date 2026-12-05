@@ -2257,9 +2257,9 @@ end
     # Roundtrip through the type-parameter form preserves everything.
     @test ER.Derivation._mechanism_from_sig(typeof(rate).parameters[1]) == m
 
-    # A regulator that no step binds is no part of a mechanism, so the init mechanism
-    # of a reaction that declares one compiles to the law of the reaction's without
-    # it.
+    # A regulator that no step binds is no part of a mechanism, so each init mechanism
+    # of a reaction that declares one compiles to the law of the reaction's without it:
+    # the ordinary seed first, then the two merged variants of its iso version.
     without_u = @enzyme_reaction begin
         substrates: S[C]
         products: P[C]
@@ -2269,10 +2269,13 @@ end
         products: P[C]
         competitive_inhibitors: U
     end
-    @test compile_rate_equation(
-        only(_testhelper_mechanisms(ER.Enumeration.init_mechanisms(with_u)))) ===
-          compile_rate_equation(
-              only(_testhelper_mechanisms(ER.Enumeration.init_mechanisms(without_u))))
+    laws_with = compile_rate_equation.(
+        _testhelper_mechanisms(ER.Enumeration.init_mechanisms(with_u)))
+    laws_without = compile_rate_equation.(
+        _testhelper_mechanisms(ER.Enumeration.init_mechanisms(without_u)))
+    @test length(laws_with) == length(laws_without) == 3
+    @test all(laws_with .=== laws_without)
+    @test !_testhelper_iso(ER.Enumeration.init_mechanisms(with_u)[1])
 end
 
 # ── Polynomials ───────────────────────────────────────────────────────────────────────
