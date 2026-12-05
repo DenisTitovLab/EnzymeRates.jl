@@ -1,7 +1,7 @@
 # Enumerate Cleland iso mechanisms: design
 
-Date: 2026-11-24, revised 2026-12-05 for 0.11.1. Status: awaiting the maintainer's
-approval.
+Date: 2026-11-24, revised 2026-12-05 for 0.11.1. Status: approved by the maintainer on
+2026-12-05; plan in `docs/superpowers/plans/2026-12-05-iso-enumeration.md`.
 
 ## The problem
 
@@ -422,9 +422,10 @@ count stays small.
 
 ### Where they enter
 
-`_catalytic_topologies` returns today's topologies first, unchanged and in today's order,
-then the iso versions: in the order of their topologies and, for one topology, by the
-number of iso steps and then by the order of its chemistry steps.
+`_catalytic_topologies` stays as it is. A function beside it, `_iso_versions`, returns
+the iso versions of its topologies: in the order of their topologies and, for one
+topology, by the number of iso steps and then by the order of its chemistry steps.
+`init_mechanisms` builds its seeds from today's topologies followed by the iso versions.
 `_expand_substrate_product_dead_ends` (adds each set of dead-end complexes to a topology)
 and `_seed_groups` (puts a seed's steps in kinetic groups) then treat an iso version as a
 topology. The probes ran the dead-end function on iso topologies unchanged, and it built
@@ -543,8 +544,8 @@ Following the rules in `CLAUDE.md`. Each mechanism is written out with
     reference built as the file's allosteric testsets build theirs.
 - **Starting set** (`test/Enumeration/test_starting_mechanisms.jl`).
   - Exact sets, each written out:
-    - the three iso versions `_catalytic_topologies` gives the bi-bi ping-pong topology,
-      and the one it gives an ordered bi-bi topology;
+    - the three iso versions `_iso_versions` gives the bi-bi ping-pong topology, and the
+      one it gives an ordered bi-bi topology;
     - the dead-end forms `_expand_substrate_product_dead_ends` adds to the iso ordered
       bi-bi topology, each on the conformation of the form it extends;
     - the variants `_seed_variants` gives an iso ordered bi-bi seed with a dead-end
@@ -560,8 +561,7 @@ Following the rules in `CLAUDE.md`. Each mechanism is written out with
     without its iso candidates is today's 239 in today's order. The same for the test
     reaction, with the mechanisms that hold two iso steps counted apart.
   - For the reaction with three half-reactions, the number of iso versions
-    `_catalytic_topologies` returns: 372 beside the 234 ordinary topologies
-    (169 + 63 × 3 + 2 × 7).
+    `_iso_versions` returns: 372 for the 234 ordinary topologies (169 + 63 × 3 + 2 × 7).
   - Reactions with a metabolite named `prime`, and with `primeA` beside `A`, are refused.
   - Existing testsets of this file that the change makes false are rewritten for iso
     versions; none is weakened. They are "topology counts" and the quad-quad and
@@ -707,6 +707,8 @@ pairs, five typed allosteric regulators all required, four subunits.
 
 - The order of `init_mechanisms`: today's candidates keep their relative order and are no
   longer its first 239.
+- The iso versions come from a function of their own, `_iso_versions`, and
+  `_catalytic_topologies` is unchanged, so its existing testsets stay true as written.
 - Leaving out the uni-uni Theorell–Chance variant as a duplicate.
 - Applying the replacement of degenerate seeds to the seeds with two iso steps as well,
   where 12 of the 18 replacements are phantoms.
