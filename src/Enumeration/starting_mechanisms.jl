@@ -202,6 +202,74 @@ function _catalytic_topologies(reaction::Mechanisms.EnzymeReaction)
     result
 end
 
+"""
+    _iso_versions(topos, reaction) -> Vector{@NamedTuple{forms, steps}}
+
+The iso versions of the topologies `topos` of `_catalytic_topologies(reaction)`: one per
+topology and non-empty set of its chemistry isomerizations. A version moves the product
+side of each isomerization of its set onto the second conformation, label `:Eprime`: the
+form the isomerization leads to and each form reached from it by releasing products. The
+last release then leaves the bare form that binds nothing (free `E`, or the covalent form
+after a ping-pong's half-reaction) on `:Eprime`, and a steady-state iso step
+(`_is_iso_step`) returns it to that bare form on `:E`. Each step keeps its flag. Each
+version is a written graph (`_trimmed`), its iso steps after the topology's steps, every
+step's group 0. The versions come in the order of `topos`, and a topology's by the number
+of iso steps, then by the order of their isomerizations in its steps.
+"""
+function _iso_versions(
+    topos::Vector{@NamedTuple{forms::Vector{_FormRecord}, steps::Vector{Mechanisms.Step}}},
+    reaction::Mechanisms.EnzymeReaction,
+)
+    # A step's lists index the reaction's substrates, then its products.
+    ns = length(reaction.substrates)
+    result = @NamedTuple{forms::Vector{_FormRecord}, steps::Vector{Mechanisms.Step}}[]
+    for topo in topos
+        chemistry = findall(_is_iso, topo.steps)
+        for set in sort!(_subsets(chemistry)[2:end]; by = v -> (length(v), v))
+            forms, steps = copy(topo.forms), copy(topo.steps)
+            # Each rewrite keeps the step order and appends, so `set` keeps indexing the
+            # chemistry isomerizations.
+            for c in set
+                # The product side: the form `c` leads to and each form reached from it
+                # backwards along the binding of a product, which a release is written as,
+                # up to the one bare form `t`.
+                side, bare, todo = Int[], Int[], [steps[c].to]
+                while !isempty(todo)
+                    x = pop!(todo)
+                    (x in side || x in bare) && continue
+                    if isempty(forms[x].productive)
+                        push!(bare, x)
+                        continue
+                    end
+                    push!(side, x)
+                    for s in steps
+                        s.to == x && _is_binding(s) && only(s.taken_up) > ns &&
+                            push!(todo, s.from)
+                    end
+                end
+                t = only(bare)
+                prime = Dict{Int, Int}()
+                for x in [side; t]
+                    f = forms[x]
+                    push!(forms, _FormRecord(:Eprime, f.productive, f.copies, f.adds,
+                                             f.subtracts))
+                    prime[x] = length(forms)
+                end
+                for (k, s) in enumerate(steps)
+                    from_moves = s.from in side || (s.from == t && s.to in side)
+                    steps[k] = Mechanisms.Step(from_moves ? prime[s.from] : s.from,
+                                               s.to in side ? prime[s.to] : s.to,
+                                               s.taken_up, s.given_off,
+                                               s.rapid_equilibrium, 0)
+                end
+                push!(steps, Mechanisms.Step(prime[t], t, Int[], Int[], false, 0))
+            end
+            push!(result, _trimmed(forms, steps))
+        end
+    end
+    result
+end
+
 # ─── Dead-end helpers ───────────────────────────────────────────────────
 
 """

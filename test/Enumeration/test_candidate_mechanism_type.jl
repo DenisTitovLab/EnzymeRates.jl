@@ -169,6 +169,32 @@ end
     @test (plain(c, k), copies(c, k, :S), copies(c, k, :P)) == (false, 0, 0)
 end
 
+@testset "_is_iso_step" begin
+    # Iso ordered bi-bi: the chemistry isomerization leaves the products on Eprime, and
+    # the iso step returns the free enzyme to E. Both take up and give off nothing; only
+    # the iso step joins two forms with the same contents.
+    m = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A ⇌ EA
+            EA + B ⇌ EAB
+            EAB <--> EprimePQ
+            EprimePQ ⇌ EprimeQ + P
+            EprimeQ ⇌ Eprime + Q
+            Eprime <--> E
+        end
+    end
+    c = _testhelper_candidate(m)
+    cm = m.catalytic
+    @test Dict(EnzymeRates.Mechanisms.step_text(cm, k) =>
+                   EnzymeRates.Enumeration._is_iso_step(c.forms, s)
+               for (k, s) in enumerate(cm.steps)) ==
+          Dict("E + A ⇌ EA" => false, "EA + B ⇌ EAB" => false,
+               "EAB <--> EprimePQ" => false, "EprimeQ + P ⇌ EprimePQ" => false,
+               "Eprime + Q ⇌ EprimeQ" => false, "Eprime <--> E" => true)
+end
+
 # ─── _respects_reg_type ──────────────────────────────────────────────────
 @testset "_respects_reg_type" begin
 

@@ -342,6 +342,70 @@ end
 
 end
 
+# ─── _iso_versions ──────────────────────────────────────────────────────
+@testset "_iso_versions" begin
+    EN = EnzymeRates.Enumeration
+    # The texts of the steps of the written graph `t` over `rxn`'s names.
+    function _testhelper_step_texts(rxn, t)
+        m = _testhelper_topo_mech(rxn, t)
+        Set(EnzymeRates.Mechanisms.step_text(m.catalytic, k)
+            for k in eachindex(m.catalytic.steps))
+    end
+    # Ordered bi-bi, A then B, P released before Q: one chemistry step, one version.
+    topos = EN._catalytic_topologies(bi_bi_rxn)
+    ordered = only(t for t in topos if _testhelper_step_texts(bi_bi_rxn, t) ==
+        Set(["E + A ⇌ EA", "EA + B ⇌ EAB", "EAB <--> EPQ", "EQ + P ⇌ EPQ", "E + Q ⇌ EQ"]))
+    @test [_testhelper_step_texts(bi_bi_rxn, v)
+           for v in EN._iso_versions([ordered], bi_bi_rxn)] ==
+          [Set(["E + A ⇌ EA", "EA + B ⇌ EAB", "EAB <--> EprimePQ", "EprimeQ + P ⇌ EprimePQ",
+                "Eprime + Q ⇌ EprimeQ", "Eprime <--> E"])]
+
+    # The bi-bi ping-pong: two chemistry steps, so a version with the iso step at the
+    # covalent form after the first half-reaction, one with it at E, and one with both.
+    pingpong = only(t for t in EN._catalytic_topologies(bi_bi_pp_rxn)
+                    if count(EN._is_iso, t.steps) == 2)
+    @test [_testhelper_step_texts(bi_bi_pp_rxn, v)
+           for v in EN._iso_versions([pingpong], bi_bi_pp_rxn)] ==
+          [Set(["E + A ⇌ EA",
+                "EA <--> EprimeP_res_plusA_minusP",
+                "Eprime_res_plusA_minusP + P ⇌ EprimeP_res_plusA_minusP",
+                "Eprime_res_plusA_minusP <--> E_res_plusA_minusP",
+                "E_res_plusA_minusP + B ⇌ EB_res_plusA_minusP",
+                "EB_res_plusA_minusP ⇌ EQ",
+                "E + Q ⇌ EQ"]),
+           Set(["E + A ⇌ EA",
+                "EA <--> EP_res_plusA_minusP",
+                "E_res_plusA_minusP + P ⇌ EP_res_plusA_minusP",
+                "E_res_plusA_minusP + B ⇌ EB_res_plusA_minusP",
+                "EB_res_plusA_minusP ⇌ EprimeQ",
+                "Eprime + Q ⇌ EprimeQ",
+                "Eprime <--> E"]),
+           Set(["E + A ⇌ EA",
+                "EA <--> EprimeP_res_plusA_minusP",
+                "Eprime_res_plusA_minusP + P ⇌ EprimeP_res_plusA_minusP",
+                "Eprime_res_plusA_minusP <--> E_res_plusA_minusP",
+                "E_res_plusA_minusP + B ⇌ EB_res_plusA_minusP",
+                "EB_res_plusA_minusP ⇌ EprimeQ",
+                "Eprime + Q ⇌ EprimeQ",
+                "Eprime <--> E"])]
+
+    # Aggregate checks over every topology of a reaction of three half-reactions.
+    three_halves = @enzyme_reaction begin
+        substrates: A[XGH], B[Y], C[Z]
+        products: P[X], Q[YG], R[ZH]
+    end
+    t3 = EN._catalytic_topologies(three_halves)
+    @test length(t3) == 234
+    versions = EN._iso_versions(t3, three_halves)
+    @test length(versions) == 372    # 169 + 63 × 3 + 2 × 7
+    @test length(EN._iso_versions(EN._catalytic_topologies(uni_uni_rxn), uni_uni_rxn)) == 1
+    # Each version keeps its topology's flags and adds steady-state iso steps only.
+    @test all(count(!s.rapid_equilibrium for s in v.steps) ==
+              1 + count(s -> EN._is_iso_step(v.forms, s), v.steps)
+              for v in versions)
+    @test all(s.kinetic_group == 0 for v in versions for s in v.steps)
+end
+
 # ─── _competition_patterns ──────────────────────────────────────────────
 @testset "_competition_patterns" begin
 # Uni-uni: 1×1, only 1 pattern (single edge)
