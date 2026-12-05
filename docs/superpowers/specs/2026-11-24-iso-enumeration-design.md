@@ -1,6 +1,6 @@
 # Enumerate Cleland iso mechanisms: design
 
-Date: 2026-11-24, revised 2026-12-04 for 0.11.1. Status: awaiting the maintainer's
+Date: 2026-11-24, revised 2026-12-05 for 0.11.1. Status: awaiting the maintainer's
 approval.
 
 ## The problem
@@ -31,6 +31,17 @@ rate equation the search already has.
 - **Iso version** of a topology: the topology with the product side of one or more of its
   chemistry steps moved onto `Eprime` and an iso step added for each ("An iso version of
   a topology" below).
+- **Seed, variant:** the two kinds of mechanism `init_mechanisms`
+  (`src/Enumeration/starting_mechanisms.jl`) builds, as in
+  `docs/src/identify/enumeration_engine.md`. A seed has every binding at rapid
+  equilibrium and its central complexes unmerged. A variant has merged central complexes,
+  or a Theorell–Chance step, and the fewest steady-state steps that give a valid rate
+  equation.
+- **Degenerate:** a mechanism whose rate ignores a substrate or never saturates, the test
+  of `_degenerate` (`src/Enumeration/candidate_mechanism_type.jl`). Every ping-pong seed
+  is one.
+- **Replacement:** a child that stands in for a degenerate seed in the starting set. It
+  has one more step at steady state and is not degenerate.
 - **Rank:** the number of constants the data determine, computed by
   `_testhelper_identifiable_rank` (`test/testhelpers.jl`) from the rate equation's
   sensitivities at random points.
@@ -89,8 +100,8 @@ metabolite squared, because the two conformations are not at equilibrium.
     ping-pong seeds.
 - A degenerate iso seed is replaced by its children with one more steady-state step, as a
   degenerate ordinary seed is today. The maintainer decided this on 2026-12-04: the two
-  cases are alike and are treated alike. Some replacements are phantoms, as some of
-  today's are.
+  cases are alike and are treated alike. The one exception is a seed the design leaves
+  out for another reason ("Which iso mechanisms are left out").
 - The seven expansion moves expand an iso candidate as they expand any other, with no
   change to a move.
 - No public name, argument or exported function changes.
@@ -108,10 +119,9 @@ metabolite squared, because the two conformations are not at equilibrium.
   coefficient form").
 - Removing phantoms from the variants with several iso steps, from the replacements of
   degenerate seeds, from the children of iso mechanisms, or from the starting set once
-  regulators are required. The maintainer
-  decided on 2026-12-04 to keep phantom children; `ROADMAP.md` already holds that one must
-  not be filtered, since it can lead to rate equations its parent lacks. The numbers are
-  under "What the probes established".
+  regulators are required. The maintainer decided on 2026-12-04 to keep phantom children;
+  `ROADMAP.md` already holds that one must not be filtered, since it can lead to rate
+  equations its parent lacks. The numbers are under "What the probes established".
 
 ## Anti-goals
 
@@ -156,9 +166,8 @@ state. With one iso step per mechanism:
   reached from them by `_expand_re_to_ss` (changes a kinetic group from rapid equilibrium
   to steady state, `src/Enumeration/expansion_moves.jl`), applied until nothing new
   appears.
-- The 12 degenerate seeds are the ping-pong seeds with a dead-end complex. A degenerate
-  mechanism's rate ignores a substrate or never saturates (`_degenerate`,
-  `src/Enumeration/candidate_mechanism_type.jl`). Their 36 replacements fit 9 constants,
+- The 12 degenerate seeds are the ping-pong seeds with a dead-end complex. Their 36
+  replacements fit 9 constants,
   and 8 are phantoms. Today's 7 degenerate ping-pong seeds have 21 replacements, of which
   5 are phantoms (the Known issue "A rapid-equilibrium isomerization of a covalent
   intermediate can be unidentifiable").
@@ -198,7 +207,9 @@ Theorell–Chance variants, of 9 and 8 fitted constants, each a phantom by one c
 all hyperbolic. `_expand_re_to_ss` reaches 7 more mechanisms from them, Segel's Di-Iso
 scheme with every step at steady state among them (11 fitted constants, rank 8); each is
 a phantom. These 8 variants are the only way a ping-pong with both iso steps and no
-dead-end complex enters the search: no move adds an iso step. The seed without a
+dead-end complex enters the search: no move adds an iso step. No other kept seed or
+variant has the denominator terms of any of them, among those whose terms the probe
+could read. The seed without a
 dead-end complex has one step in every kinetic group and is left out as above.
 
 **Several iso steps beyond bi-bi.** A reaction that allows three half-reactions,
@@ -216,12 +227,19 @@ On six sampled topologies with two chemistry steps (a sequential part and a ping
 part), the variants with both iso steps and no dead-end complex are phantoms on three and
 at rank on the other three; with a dead-end complex 10 of about 330 are phantoms, all on
 one topology. In a second sample of three, one topology has 26 phantoms among 134
-variants. So "a
-mechanism with several iso steps is at rank exactly when it has a dead-end complex" holds
-for bi-bi only. Two graph rules were tried against these ranks: the number of parts the
-forms fall into once the iso steps are removed, with and without counting two parts as
-joined when a kinetic group has a step in each. Neither predicts the phantoms. The design
-therefore leaves out no mechanism for holding several iso steps.
+variants. So "a mechanism with several iso steps is at rank exactly when it has a dead-end
+complex" holds for bi-bi only. Two graph rules were tried against these ranks: the number
+of parts the forms fall into once the iso steps are removed, with and without counting two
+parts as joined when a kinetic group has a step in each. Neither predicts the phantoms.
+The design therefore leaves out no mechanism for holding several iso steps.
+
+**One iso step on ter-ter.** For the reaction of three half-reactions above, all 234
+topologies without dead-end complexes: the 98 seeds with one step per kinetic group are
+all phantoms; of the other 203 seeds, 133 are at rank and 70 are degenerate; all 1,365
+variants whose rate equation is under the 5,000-term cap are at rank (26 are over it).
+With dead-end complexes, on 14 sampled topologies and up to 12 sets each, no seed or
+variant is a phantom among the about 870 whose rank was read. The suite does not repeat
+these ter-ter checks.
 
 **Quad-quad.** A reaction of four substrates and four products needs no special
 treatment. The enumerator allows no isomerization that converts four substrates, so each
@@ -232,13 +250,6 @@ complexes: the variants with one iso step are at rank, those with two are phanto
 constant and those with three by two, as on bi-bi and ter-ter. A quad-quad starting set
 is out of reach today, though, before any iso version: one topology has about 30,000 sets
 of dead-end complexes, where a ter-ter topology has 265.
-
-**One iso step on ter-ter.** For the reaction above, all 234 topologies without dead-end
-complexes: the 98 seeds with one step per kinetic group are all phantoms; of the other
-203 seeds, 133 are at rank and 70 are degenerate; all 1,365 variants whose rate equation
-is under the 5,000-term cap are at rank (26 are over it). With dead-end complexes, on 14
-sampled topologies and up to 12 sets each, no seed or variant is a phantom among the
-about 870 whose rank was read. The suite does not repeat these ter-ter checks.
 
 **What leaving out the ordered seeds loses.** The ordered bi-bi iso seed without a
 dead-end complex is the mechanism of the appendix: four bindings at rapid equilibrium,
@@ -256,8 +267,9 @@ is lost is the seed with `k1 < km2` and `km1 < k2`: an iso step faster than the 
 in both directions, which makes the three iso terms small without removing them. About a
 third of randomly drawn rate equations of the seed are of that kind. For such an enzyme
 the search would return the ordinary ordered mechanism, or an iso variant at the edge of
-its range. The maintainer accepted this loss on 2026-11-24 in choosing a starting set
-without phantoms over one that holds the seed.
+its range. The maintainer accepted this loss on 2026-11-24. The seed stays out although
+the variants with both iso steps, phantoms too, are now kept: kept mechanisms have the
+seed's terms and most of its rate equations, and nothing else has those variants'.
 
 **Children by `_expand_re_to_ss`.** Of the mechanisms with one iso step:
 
@@ -373,6 +385,8 @@ EQ ⇌ E + Q
 ```
 
 A version with several iso steps repeats this for each chemistry isomerization of a set.
+Every second conformation carries the one label `Eprime`; forms of different halves
+differ in their contents, so no two forms share a name.
 A topology with `n` chemistry isomerizations has one version per non-empty set of them,
 `2ⁿ − 1` in all: 1 for a sequential mechanism, 3 for a bi-bi ping-pong, 7 for a ping-pong
 of three half-reactions. The enumerator builds at most three chemistry steps for a
@@ -408,8 +422,9 @@ enumerator tells them apart by the forms: an iso step joins two forms whose reco
   steady state and every other step at rapid equilibrium.
 - **The merge.** `_seed_bases` (builds the merged and Theorell–Chance bases of a seed)
   merges chemistry isomerizations only. A base keeps its iso step, at steady state.
-- **The variant screen.** `_seed_candidate_screen` (the cheap tests of a variant's flip
-  set) must accept a base that holds an iso step. It errors today on any isomerization.
+- **The variant screen.** `_seed_candidate_screen` (the cheap tests of the set of steps
+  a variant puts at steady state) must accept a base that holds an iso step. It errors
+  today on any isomerization.
 
 Comments in this file say "iso step" for any isomerization; they are reworded to
 "isomerization".
@@ -425,15 +440,16 @@ equilibrium an iso step would give the ordinary rate equation with a spare const
 groups:
 
 1. An iso seed in which every kinetic group holds one step: an ordered mechanism, or a
-   ping-pong of ordered halves, without a dead-end complex. A seed has its central
-   complexes unmerged (`EA <--> EprimeP_res_plusA_minusP` is a step of its own), so this
-   leaves out no scheme with merged central complexes, as Cleland and Segel draw them.
-   Its variants stay. On bi-bi,
-   and on ter-ter where it was measured, every such seed is a phantom and every other
-   seed with one iso step is at rank or degenerate. The rule comes before the test for a
-   degenerate seed. A ping-pong seed of this kind is degenerate too, and is left out and
-   not replaced: each mechanism `_expand_re_to_ss` reaches from it is a phantom by two
-   constants or more, and its merged variants, which stay, are at rank.
+   ping-pong of ordered halves, without a dead-end complex, with any number of iso steps.
+   A seed has its central complexes unmerged (`EA <--> EprimeP_res_plusA_minusP` is a
+   step of its own), so this leaves out no scheme with merged central complexes, as
+   Cleland and Segel draw them. Its variants stay. On bi-bi, and on ter-ter where it was
+   measured, every such seed is a phantom and every other seed with one iso step is at
+   rank or degenerate. The rule comes before the test for a degenerate seed. A ping-pong
+   seed of this kind is degenerate too, and is left out and not replaced: each mechanism
+   `_expand_re_to_ss` reaches from it is a phantom by two constants or more, and a kept
+   mechanism has the terms of each of its children with as many determined constants.
+   The maintainer confirmed this on 2026-12-05.
 2. A variant in which another step joins the two forms its iso step joins: the uni-uni
    Theorell–Chance variant.
 
@@ -441,6 +457,10 @@ Every other iso seed is treated as an ordinary seed is. `_base_tier` replaces a 
 one by its children by `_expand_re_to_ss` that are not degenerate, and it needs no change.
 No mechanism is left out for holding several iso steps: the variants with both iso steps
 and no dead-end complex are phantoms on bi-bi and are kept.
+
+The two decisions follow one principle. A phantom is left out of the starting set where
+kept mechanisms have its denominator terms with as many determined constants, and kept
+where nothing else brings its terms into the search.
 
 ### The moves
 
@@ -482,10 +502,10 @@ Following the rules in `CLAUDE.md`. Each mechanism is written out with
     mass-action steady state.
 - **Starting set** (`test/Enumeration/test_starting_mechanisms.jl`).
   - The uni-uni iso starting candidates as an exact set: the two merged variants.
-  - For the bi-bi reaction without a ping-pong, the count of iso seeds, merged variants
-    and Theorell–Chance variants (51, 110, 20), and that `init_mechanisms` without its iso
-    candidates is today's 239 in today's order. The same for the test reaction, with the
-    mechanisms that hold two iso steps counted apart.
+  - Aggregate pins, marked as such. For the bi-bi reaction without a ping-pong, the count
+    of iso seeds, merged variants and Theorell–Chance variants (51, 110, 20), and that
+    `init_mechanisms` without its iso candidates is today's 239 in today's order. The same
+    for the test reaction, with the mechanisms that hold two iso steps counted apart.
   - For the reaction with three half-reactions, the number of iso versions
     `_catalytic_topologies` returns: 372 beside the 234 ordinary topologies
     (169 + 63 × 3 + 2 × 7).
