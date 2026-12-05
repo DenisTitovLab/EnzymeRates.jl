@@ -3391,13 +3391,13 @@ end
     # degenerate iso seeds.
     ER = EnzymeRates.Enumeration
     fitted(c) = length(_testhelper_dependent_param_exprs(c.mechanism)[2])
-    rank(c) = _testhelper_identifiable_rank(c.mechanism)
-    phantom(c) = rank(c) < fitted(c)
+    determined(c) = _testhelper_identifiable_rank(c.mechanism)
+    phantom(c) = determined(c) < fitted(c)
     for (rxn, n) in ((uni_uni_rxn, 2), (bi_bi_rxn, 181), (bi_bi_pp_rxn, 253))
         one_iso = [c for c in ER.init_mechanisms(rxn)
                    if _testhelper_iso_steps(c) == 1 && !ER._degenerate(c)]
         @test length(one_iso) == n
-        @test count(c -> rank(c) == fitted(c), one_iso) == n
+        @test count(c -> determined(c) == fitted(c), one_iso) == n
     end
     init = ER.init_mechanisms(bi_bi_pp_rxn)
     # Whether a form of candidate `c` binds a substrate and a product: a dead-end complex.
@@ -3433,6 +3433,30 @@ end
         n = _testhelper_iso_steps(seed)
         variants = ER._seed_variants(seed, three_halves)
         @test length(variants) == 20
-        @test all(c -> fitted(c) - rank(c) == n - 1, variants)
+        @test all(c -> fitted(c) - determined(c) == n - 1, variants)
     end
+end
+
+@testset "a kept ter-bi iso seed fits a constant the data cannot determine" begin
+    # B, A and D bind in order, so A's dissociation constant is already fixed by the ratio
+    # of the coefficients of A·B and of B in the rate equation's denominator. The dead-end
+    # complex EprimeAP, which binds A beside P, then adds nothing that pins the iso step's
+    # two rate constants, and the data determine one constant fewer than the seed fits.
+    m = @enzyme_mechanism begin
+        substrates: A, B, D
+        products: P, Q
+        steps: begin
+            E + B ⇌ EB
+            (EB + A ⇌ EAB, EprimeP + A ⇌ EprimeAP)
+            EAB + D ⇌ EABD
+            EABD <--> EprimePQ
+            EprimeP + Q ⇌ EprimePQ
+            Eprime + P ⇌ EprimeP
+            Eprime <--> E
+        end
+    end
+    @test m in _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(ter_bi_rxn))
+    @test !EnzymeRates.Enumeration._degenerate(_testhelper_candidate(m))
+    @test length(_testhelper_dependent_param_exprs(m)[2]) == 8
+    @test _testhelper_identifiable_rank(m) == 7
 end

@@ -526,13 +526,15 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   An iso mechanism can carry a change of constants that lengthens the enzyme's stay in
   one conformation, shortens its stay in the other and leaves the rate equation
   unchanged; a binding constant that two steps share usually stops it, so random order or
-  a dead-end complex removes it. On `A[CX] + B[N] → P[C] + Q[NX]` the starting set keeps
-  such phantoms in two places: 8 of the 36 variants with both iso steps, those without a
-  dead-end complex, each by one constant; and, among the flip children that replace a
-  degenerate iso ping-pong seed (`_base_tier`, `src/Enumeration/starting_mechanisms.jl`),
-  8 of 36 with one iso step and 12 of 18 with two. Every seed and variant with one iso
-  step that is not degenerate is at rank, there and on uni-uni and
-  `A[C] + B[N] → P[C] + Q[N]` (testset "rank of the iso starting mechanisms", same file).
+  a dead-end complex removes it. On the bi-bi ping-pong `A[CX] + B[N] → P[C] + Q[NX]` the
+  starting set keeps such phantoms in two places: 8 of the 36 variants with both iso
+  steps, those without a dead-end complex, each by one constant; and, among the flip
+  children that replace a degenerate iso ping-pong seed (`_base_tier`,
+  `src/Enumeration/starting_mechanisms.jl`), 8 of 36 with one iso step and 12 of 18 with
+  two. Every seed and variant with one iso step that is not degenerate is at rank, there
+  and on uni-uni and `A[C] + B[N] → P[C] + Q[N]` (testset "rank of the iso starting
+  mechanisms", same file); on a reaction with three substrates or products some seeds
+  with one iso step and a dead-end complex are not (next entry).
   The maintainer decided on 2026-12-04 to keep the variants with several iso steps for the
   day a law can be fitted by its coefficients (Ideas, "Fit a law in its identifiable
   coefficient form"), and to replace a degenerate iso seed by its flip children as an
@@ -549,6 +551,50 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   forms fall into once the iso steps are removed, with and without joining two parts that
   share a kinetic group: neither predicts the phantoms. The counts beyond bi-bi come from
   probes for the design, not the suite.
+- **On a reaction with three substrates or products, some iso seeds with a dead-end
+  complex fit a constant the data cannot determine.**
+  The iso seed below of ter-bi `A[C] + B[N] + D[X] → P[CN] + Q[X]` binds B, A and D in
+  order, releases Q and then P from the second conformation, and has one dead-end complex,
+  `EprimeAP`. It fits 8 constants, of which the data determine 7 (testset "a kept ter-bi
+  iso seed fits a constant the data cannot determine",
+  `test/Enumeration/test_starting_mechanisms.jl`):
+
+  ```
+  E + B ⇌ EB
+  (EB + A ⇌ EAB, EprimeP + A ⇌ EprimeAP)
+  EAB + D ⇌ EABD
+  EABD <--> EprimePQ
+  EprimeP + Q ⇌ EprimePQ
+  Eprime + P ⇌ EprimeP
+  Eprime <--> E
+  ```
+
+  A likely reason, not proven: A binds second of three substrates bound in order, so its
+  dissociation constant is already fixed by the ratio of two denominator coefficients
+  (that of `A·B` over that of `B`); a dead-end complex that binds only A beside a product
+  then adds nothing, and the change of constants that shifts the enzyme between its two
+  conformations (the previous entry) stays invisible. The starting mechanisms with one iso
+  step that are not degenerate, ranked by `_testhelper_identifiable_rank`
+  (`test/testhelpers.jl`, the number of constants the data determine):
+
+  | Reaction | Seeds at rank | Seeds phantom by one | Variants at rank | Over the term cap |
+  |:--|--:|--:|--:|--:|
+  | ter-bi | 699 | 12 | 3,089 | 79 |
+  | bi-ter `A[CN] + B[X] → P[C] + Q[N] + R[X]`, its mirror | 699 | 12 | 3,089 | 79 |
+
+  The 79 variants over the term cap (`Derivation.RateEquationTooLargeError`) were not
+  ranked. On ter-ter `A[C] + B[N] + D[X] → P[C] + Q[N] + R[X]` only four fully ordered
+  topologies were ranked: on each, 6 of the 72 kept iso seeds with dead-end complexes are
+  phantoms. In each of these 48 phantoms, every dead-end binding takes up the middle
+  metabolite of a side of three bound in order, and on ter-bi and bi-ter the side of two
+  binds in order too. The 12 other seeds on each of ter-bi and bi-ter whose dead-end
+  bindings all take up a middle metabolite bind their side of two in random order, and
+  are at rank. The design's claim that no seed or variant with one iso step is a phantom
+  rested on uni-uni and the two bi-bi reactions (previous entry) and a sample of ter-ter.
+  Measured by scripts for the final review; the suite pins the one seed above. For the
+  maintainer: keep these phantoms, as the starting set keeps those of the previous entry,
+  or leave them out by a wider structural rule than the one that drops an iso seed with
+  one step in every kinetic group (`init_mechanisms`)?
 - **Iso mechanisms have more phantom children.**
   On `A[CX] + B[N] → P[C] + Q[NX]`, of the children by `_expand_re_to_ss` (turns kinetic
   groups from rapid equilibrium to steady state, `src/Enumeration/expansion_moves.jl`) of
@@ -595,33 +641,56 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   about 30,000 sets of dead-end complexes on one topology, where a ter-ter topology has
   265, so `init_mechanisms` on such a reaction is out of reach, iso versions or not. Not
   run.
-- **The name check refuses metabolites named `A` and `Aprime`.**
-  The enumerator names a form of the second conformation `Eprime`, then what it binds
-  (`EprimeQ`). `_check_decodable_names` (`src/Enumeration/starting_mechanisms.jl`), which
-  refuses a reaction whose metabolite names spell one string two ways, treats `prime` as
-  one more name that may stand anywhere in a form's name, where it stands only right
-  after `E`. So it refuses a reaction with metabolites `A` and `Aprime`
-  ("A + prime (the label of the second conformation) and Aprime both spell Aprime"),
-  although `EAprime`, E holding `Aprime`, and `EprimeA`, `Eprime` holding `A`, each read
-  one way. It rightly refuses `primeA` beside `A`, since `EprimeA` could then be E holding
-  `primeA`. Renaming the metabolite avoids the refusal; reading `prime` only right after
-  `E` would end it.
+- **A reaction and its mirror start from base tiers of different sizes.**
+  Ter-bi `A[C] + B[N] + D[X] → P[CN] + Q[X]` read backwards is bi-ter
+  `A[CN] + B[X] → P[C] + Q[N] + R[X]`, and `init_mechanisms` gives each 9,912 starting
+  mechanisms, 5,027 of them iso. Their base tiers (`_base_tier`,
+  `src/Enumeration/starting_mechanisms.jl`: the mechanisms that are not degenerate, and
+  the flip children that replace those that are), which the search fits first, differ:
+  5,158 ordinary and 5,818 iso mechanisms on ter-bi, 5,131 and 5,741 on bi-ter. It
+  predates the iso mechanisms: at 3b64a802, `main` before them, each had 4,885 starting
+  mechanisms and base tiers of 5,158 and 5,131. The cause is not traced.
+- **The name check refuses `A` beside `Aprime` and misses `EA` beside `A`.**
+  The enumerator names a form by the names it binds after its conformation: `EA` is free
+  `E` holding A, and `EprimeQ` the second conformation, `Eprime`, holding Q.
+  `_check_decodable_names` (`src/Enumeration/starting_mechanisms.jl`), which refuses a
+  reaction whose metabolite names spell one string two ways, treats `prime` as one more
+  name that may stand anywhere in a form's name, where it stands only right after `E`. So
+  it refuses a reaction with metabolites `A` and `Aprime` ("A + prime (the label of the
+  second conformation) and Aprime both spell Aprime"), although `EAprime`, E holding
+  `Aprime`, and `EprimeA`, `Eprime` holding `A`, each read one way. It refuses `S` beside
+  `Sprime` in the same words, ending "so two forms would share a name", when no two would.
+  It rightly refuses `primeA` beside `A`, since `EprimeA` could then be E holding
+  `primeA`. Renaming the metabolite avoids the refusal. A fix sketched in review: let the
+  Sardinas–Patterson test the check runs extend its dangling suffixes (the ends left over
+  when one spelling runs past another) by metabolite names only, and let `prime` stand
+  only as the first word of a spelling, right after `E`. The check also misses a
+  metabolite named as a form is, such as `EA` beside `A`, `ES` beside `S`, or `Eprime`:
+  `@enzyme_reaction` and the check accept the reaction, and `candidate_mechanisms` then
+  fails inside the `Mechanism` constructor ("EA names both an enzyme form and a
+  metabolite; a text could not tell them apart"), not with a message in the user's terms
+  when the search starts. Only `E` is refused where the reaction is built, by
+  `EnzymeReaction` ("E cannot name a metabolite; it labels the free enzyme form").
 - **No declared reaction is known to reach "no mechanism binds every required
   regulator".**
-  `seed_mechanisms` (the starting mechanisms when a regulator is required,
-  `src/Enumeration/starting_mechanisms.jl`) stops with this error when none binds every
-  required regulator. At 0.11.1 uni-uni with the substrate S declared as its own
-  competitive inhibitor reached it: in the ordinary seed a second S at free E would
-  duplicate ES. The two merged iso variants of that reaction bind the second S at free E
-  and free `Eprime`, so it has two starting mechanisms (testset "seed_mechanisms: a
-  uni-uni substrate inhibits its iso mechanisms", same file). So do uni-uni with P, or S
-  and P, as their own inhibitors, uni-uni with S as its own inhibitor and a catalytic site
-  shared by S and P, uni-bi with S, bi-uni with P, and uni-uni with S as a required
-  allosteric regulator. The testset
-  "seed_mechanisms errors when no mechanism binds every required regulator" reaches the
-  error only by requiring an inhibitor the reaction does not declare, which
-  `candidate_mechanisms` never does. For the maintainer: keep the error for that
-  undeclared case only, or find the declared case that still needs it.
+  At 0.11.1 a uni-uni reaction that declares its substrate S as its own competitive
+  inhibitor got this error from `candidate_mechanisms`, which advised marking S optional
+  with `optional_competitive_inhibitors`: in the ordinary seed a second S at free E would
+  duplicate ES. Now it gets 2 starting mechanisms and no error. Both are iso, the two
+  merged iso variants with the second S at free E and at free `Eprime` (testset
+  "seed_mechanisms: a uni-uni substrate inhibits its iso mechanisms",
+  `test/Enumeration/test_starting_mechanisms.jl`), and no ordinary mechanism is among
+  them. No expansion move removes an iso step, so the search for that reaction considers
+  iso mechanisms only, and no message says so. Uni-uni with P, or S and P, as their own
+  inhibitors, uni-uni with S as its own inhibitor and a catalytic site shared by S and P,
+  uni-bi with S, bi-uni with P, and uni-uni with S as a required allosteric regulator also
+  have starting mechanisms. The error stays in `seed_mechanisms` (the starting mechanisms
+  when a regulator is required, same file). The testset "seed_mechanisms errors when no
+  mechanism binds every required regulator" reaches it by passing `seed_mechanisms` a
+  required inhibitor the reaction does not declare, an argument `candidate_mechanisms`
+  cannot pass, since it requires the declared regulators not marked optional. For the
+  maintainer: is a search confined to iso mechanisms without a message what such a
+  reaction should get, and should the error stay for the undeclared case only?
 - **An inhibitor bound at free `E` and free `Eprime` returns with the iso step's
   constants.**
   When `_expand_add_dead_end_regulator` (binds a competitive inhibitor,

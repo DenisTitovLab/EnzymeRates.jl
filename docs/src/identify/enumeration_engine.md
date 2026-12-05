@@ -94,16 +94,19 @@ chemistry step, and every variant keeps them so, each alone in its kinetic group
 mechanism without an iso step is called *ordinary* below.
 
 The engine leaves out two kinds of iso mechanism. The first is an iso seed in which every
-kinetic group holds one step, such as the ordered bi-bi above: with no second step in any
-group to pin it, a change of constants can shift the enzyme between its two conformations
-and leave the rate equation unchanged. That seed fits 7 constants, of which the data
-determine 6. Its merged and Theorell–Chance variants stay, each with every constant
-determined, and the rate equations they miss are one flip away (the repository's
-`ROADMAP.md` gives the details). The second is a variant in which another step joins the
-two forms of its iso step: the uni-uni `E + S <--> Eprime + P` with `Eprime <--> E` has
-the rate equation of the ordinary uni-uni seed. A degenerate iso seed, such as an iso
-ping-pong seed with a dead-end form, is replaced by its flip children as an ordinary one
-is (below).
+kinetic group holds one step, such as the ordered bi-bi above: a change of constants can
+shift the enzyme between its two conformations and leave the rate equation unchanged. That
+seed fits 7 constants, of which the data determine 6. Its merged and Theorell–Chance
+variants stay, each with every constant determined, and the rate equations they miss are one
+flip away (the repository's `ROADMAP.md` gives the details). The second is a variant in
+which another step joins the two forms of its iso step: the uni-uni `E + S <--> Eprime + P`
+with `Eprime <--> E` has the rate equation of the ordinary uni-uni seed. A degenerate iso
+seed, such as an iso ping-pong seed with a dead-end form, is replaced by its flip children
+as an ordinary one is (below). On the uni-uni and bi-bi reactions tested, every seed and
+variant with one iso step that is not degenerate has every constant determined. On a
+reaction with three substrates or products, some seeds with one iso step and a dead-end
+complex fit one constant the data cannot determine; the engine keeps them, and `ROADMAP.md`
+lists them.
 
 ### Merged and Theorell–Chance variants
 
