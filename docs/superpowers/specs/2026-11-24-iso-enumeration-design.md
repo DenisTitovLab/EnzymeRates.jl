@@ -1,6 +1,7 @@
 # Enumerate Cleland iso mechanisms: design
 
-Date: 2026-11-24, revised 2026-12-04 for 0.11.1. Status: awaiting the maintainer's approval.
+Date: 2026-11-24, revised 2026-12-04 for 0.11.1. Status: awaiting the maintainer's
+approval, with three open decisions.
 
 ## The problem
 
@@ -12,62 +13,114 @@ writes, but its search builds none, so it can never select one.
 
 ## The proposed change
 
-For every mechanism the search starts from, it also starts from the iso versions of that
-mechanism: the same binding order and dead-end complexes, with the products leaving from
-the second conformation and one more step that returns the free enzyme to the first. The
-search then expands these as it expands any mechanism. It leaves out the iso mechanisms
-that fit a constant the data cannot determine.
+For each order of binding and release that the search starts from, it also starts from
+versions in which the products leave from a second conformation and one more step returns
+the enzyme to the first. These versions go through the same construction as today's
+starting mechanisms, dead-end complexes and merged complexes included, and the search
+expands them as it expands any mechanism. It leaves out the versions that fit a constant
+the data cannot determine and the one that repeats a rate equation it already has.
+
+## Open decisions
+
+Each has a recommendation, and the rest of this document is written as if it were taken.
+
+1. **Unmerged iso ping-pong.** Every iso ping-pong seed with a dead-end complex is
+   degenerate, as every ordinary ping-pong seed is. Today the search replaces a degenerate
+   seed by its children with one more steady-state step. For the iso seeds, 8 of those 36
+   children on the test reaction are phantoms, and no rule on the graph separates them.
+   - **Recommended:** leave these seeds out. Their merged and Theorell–Chance variants
+     stay, none a phantom.
+   - **Alternative:** replace them as today. The plain starting set then has 36 more
+     mechanisms, 8 of them phantoms; today's has 5 of the same kind among 278.
+2. **Phantoms among the children.** `_expand_re_to_ss` gives the iso starting mechanisms
+   of the test reaction 568 children, of which 56 are phantoms. Today's starting
+   mechanisms get 482, of which 16 are.
+   - **Recommended:** change no move. `ROADMAP.md` already holds that a phantom child must
+     not be filtered, since it can lead to rate equations its parent lacks.
+   - **Alternative:** drop a child in which some merged complex has exactly two steps,
+     both at steady state. That removes 28 of the 56 and 12 children that are not
+     phantoms. The other 28 are children of unmerged seeds; the one rule tried for them
+     removes 108 children that are not phantoms.
+3. **Both iso steps on a ping-pong** (Segel's Di-Iso).
+   - **Recommended:** build it where the mechanism has a dead-end complex and the topology
+     has exactly two chemistry steps. On the test reaction that is 28 mechanisms of 8 or 9
+     fitted constants, none a phantom.
+   - **Alternative:** do not build it.
+
+The test reaction is `A[CX] + B[N] → P[C] + Q[NX]`, the bi-bi reaction the test suite uses
+for counts; its atoms allow a ping-pong.
+
+## Terms
+
+- **Ordinary mechanism:** one with a single conformation, as every mechanism the search
+  builds today.
+- **Iso step:** the step that returns the enzyme to its first conformation, `Eprime <--> E`
+  in `docs/src/deriving/iso.md`. The second conformation is written `Eprime`.
+- **Iso version** of a topology: the topology with the product side of one chemistry step
+  moved onto `Eprime` and an iso step added ("An iso version of a topology" below).
+- **Rank:** the number of constants the data determine, computed by
+  `_testhelper_identifiable_rank` (`test/testhelpers.jl`) from the rate equation's
+  sensitivities at random points.
+- **Phantom:** a mechanism with more fitted constants than its rank, as in `ROADMAP.md`.
+- **Hyperbolic:** a rate equation with no metabolite at a power above one, the test of
+  `_hyperbolic_catalysis` (`src/Enumeration/candidate_mechanism_type.jl`).
 
 ## What an iso mechanism adds
 
-The second conformation is written `Eprime`, and the step `Eprime <--> E` is the iso step,
-the names of `docs/src/deriving/iso.md`. Denominator terms, read from the package's own
-rate equations and equal to Segel's Table IX-5:
+Denominator terms, read from the package's rate equations. The ordered, random and ter-ter
+rows have every binding at rapid equilibrium; the Theorell–Chance and ping-pong rows have
+every step at steady state, as Segel draws them. The added terms of the ordered,
+Theorell–Chance and ping-pong rows are those of Segel's Table IX-5.
 
 | Mechanism | Ordinary denominator | Iso adds |
 |:--|:--|:--|
 | Ordered bi-bi | `1, A, Q, A·B, P·Q` | `A·B·Q, A·P·Q, A·B·P·Q` |
-| Theorell–Chance | as ordered | `A·P·Q, A·B·Q` |
-| Random bi-bi, rapid equilibrium | `1, A, B, P, Q, A·B, P·Q` | `A·B·P, A·B·Q, A·P·Q, B·P·Q, A·B·P·Q` |
+| Theorell–Chance | not listed here | `A·P·Q, A·B·Q` |
+| Random bi-bi | `1, A, B, P, Q, A·B, P·Q` | `A·B·P, A·B·Q, A·P·Q, B·P·Q, A·B·P·Q` |
 | Ordered with dead end `EAP` | the ordered terms and `A·P` | the three iso terms and `A·P²·Q` |
-| Ping-pong, iso step at free `E` | `A, B, P, Q, A·B, A·P, B·Q, P·Q` | `A·Q, A·B·Q, A·P·Q` |
-| Ping-pong, iso step at the covalent form | as above | `B·P, A·B·P, B·P·Q` |
+| Ping-pong, iso step after the second half | `A, B, P, Q, A·B, A·P, B·Q, P·Q` | `A·Q, A·B·Q, A·P·Q` |
+| Ping-pong, iso step after the first half | as above | `B·P, A·B·P, B·P·Q` |
 | Ping-pong, both iso steps | as above | all six |
 | Ordered ter-ter | `1, A, R, A·B, Q·R, A·B·D, P·Q·R` | `A·B·D·R, A·P·Q·R, A·B·D·Q·R, A·B·P·Q·R, A·B·D·P·Q·R` |
 
 Segel calls the three ping-pong rows Iso Tetra Uni (E isomerizes), Uni Uni Iso Uni Uni
-(F isomerizes) and Di-Iso. With a dead-end complex the iso rate equation carries a squared
-term: the dead-end binding in one conformation multiplies the catalytic binding of the same
-metabolite in the other, because the two conformations are not at equilibrium.
+(F isomerizes) and Di-Iso. An iso step after the second half-reaction is at free `E`; one
+after the first is at the covalent form. Where a dead-end complex binds a metabolite in one
+conformation and the catalytic cycle binds it in the other, the rate equation carries that
+metabolite squared, because the two conformations are not at equilibrium.
 
 ## Goals
 
 - `candidate_mechanisms(reaction)` also returns iso mechanisms, for every reaction:
   - for each catalytic topology and each of its chemistry steps, the version with one iso
     step after that chemistry step;
-  - for each topology with two chemistry steps (ping-pong) and a dead-end complex, the
-    version with an iso step after each.
-- No iso mechanism in the starting set is a phantom: a mechanism whose fitted constants
-  outnumber the constants the data determine (`_testhelper_identifiable_rank`,
-  `test/testhelpers.jl`, computes that number). A test checks this for uni-uni, bi-bi and
-  ping-pong bi-bi.
-- The seven expansion moves expand an iso candidate as they expand any other.
+  - for each topology with exactly two chemistry steps, the version with an iso step after
+    each, where the mechanism has a dead-end complex.
+- No iso mechanism in the plain starting set is a phantom. The plain starting set is what
+  `candidate_mechanisms(reaction)` returns when the reaction requires no regulator. A test
+  checks this for uni-uni, bi-bi and ping-pong bi-bi; the rules that secure it were found
+  on those reactions and are not proved for others.
+- The seven expansion moves expand an iso candidate as they expand any other, with no
+  change to a move.
 - No public name, argument or exported function changes.
 
 ## Non-goals
 
 - Kinetic cooperativity of a monomer (mnemonic and slow-transition mechanisms, where both
-  conformations bind substrate). It stays parked; see `ROADMAP.md`.
+  conformations bind substrate). It stays parked.
 - The Known issue "An allosteric ping-pong whose covalent forms empty only by binding B
   cannot stop both half-reactions". Its fix needs the two allosteric conformations to
   interconvert at the covalent form, a change to the allosteric derivation.
-- A ping-pong with both iso steps and no dead-end complex. Every form of it is a phantom.
+- A ping-pong with both iso steps and no dead-end complex. Each of its 8 variants on the
+  test reaction is a phantom.
+- More than one iso step on a topology with three or more chemistry steps, such as
+  pyruvate dehydrogenase. Nothing was measured there.
 - Fitting fewer constants than a mechanism has. A phantom iso mechanism could be kept if
   one of its constants were computed from the others; the maintainer declined that here
   and asked for it as its own project (`ROADMAP.md`, "Fit a law in its identifiable
   coefficient form").
-- A guarantee that every descendant of an iso candidate is free of phantoms. The guarantee
-  covers the starting set and its children by `_expand_re_to_ss`.
+- A starting set free of phantoms once regulators are required, or children free of
+  phantoms. The numbers are under "What the probes established".
 
 ## Anti-goals
 
@@ -80,55 +133,73 @@ metabolite in the other, because the two conformations are not at equilibrium.
 
 ## What the probes established
 
-All from throwaway probes, using the enumerator's own functions and
-`_testhelper_identifiable_rank`. The counts of the first five paragraphs are from 0.11.0;
-#110 did not change the plain starting set.
+All from throwaway probes on 0.11.1 that built the iso mechanisms with the enumerator's
+own functions. Unless a reaction is named, the counts are for the test reaction.
 
-**The phantom.** An iso mechanism can carry the dwell-time gauge that `ROADMAP.md` names:
-one direction in parameter space that leaves the rate equation unchanged. It lengthens the
-enzyme's stay among the `E` forms and shortens its stay among the `Eprime` forms. It exists
-only when the binding constants on each side can absorb the change, and a binding constant
-shared by two steps cannot. So random order on a side, or a dead-end complex, removes it.
+**Why some iso mechanisms are phantoms.** An iso mechanism can carry the dwell-time gauge
+that `ROADMAP.md` names: a change of constants that lengthens the enzyme's stay among the
+`E` forms, shortens its stay among the `Eprime` forms and leaves the rate equation
+unchanged. It exists when the binding constants on each side can absorb the change. A
+binding constant shared by two steps often cannot, so random order on a side, or a
+dead-end complex, usually removes it.
 
-**Seeds.** A seed is a topology with a set of dead-end complexes, every binding at rapid
-equilibrium and its chemistry step and iso step at steady state. Over the uni-uni and
-bi-bi starting sets, the iso seed is a phantom exactly when every kinetic group holds one
-step: uni-uni and the four ordered bi-bi seeds without dead-end complexes, each one
-constant over its rank. The other 51 bi-bi iso seeds fit 7 constants at rank 7.
+**The starting mechanisms.** A seed is a topology with a set of dead-end complexes, every
+binding at rapid equilibrium, and its first chemistry step and its iso step at steady
+state. A reaction with one iso step per mechanism gives:
 
-**Variants.** The starting set also holds each seed's merged and Theorell–Chance variants
-(the engine page, "Merged and Theorell–Chance variants"). Every smallest such variant of an
-iso seed is free of phantoms: 112 merged and 21 Theorell–Chance for uni-uni and bi-bi, 56
-and 16 for the bi-bi ping-pong with one iso step.
+| | Seeds | Merged variants | Theorell–Chance variants |
+|:--|--:|--:|--:|
+| Built | 69 | 166 | 36 |
+| Left out: every kinetic group holds one step | 6 | | |
+| Left out: degenerate | 12 | | |
+| Kept | 51 | 166 | 36 |
+| Phantoms among kept | 0 | 0 | 0 |
 
-**More steady-state steps.** On one topology per class, a phantom appears among the larger
-steady-state sets only when some merged complex with exactly two steps has both at steady
-state. That pattern is a phantom in every case tested but one, which has the rate equation
-of a seed already in the set.
+- The 6 seeds whose kinetic groups each hold one step are the four ordered bi-bi seeds
+  and the two ping-pong seeds, all without a dead-end complex. Each is a phantom, by one
+  constant or two, and so is every one of its 14 children by `_expand_re_to_ss` (changes a
+  kinetic group from rapid equilibrium to steady state,
+  `src/Enumeration/expansion_moves.jl`).
+- The 12 degenerate seeds are the ping-pong seeds with a dead-end complex. A degenerate
+  mechanism's rate ignores a substrate or never saturates (`_degenerate`,
+  `src/Enumeration/candidate_mechanism_type.jl`). Open decision 1 is about them.
+- For uni-uni the one seed is a phantom and is left out; two merged variants are kept, at
+  rank; the Theorell–Chance variant is the duplicate described next.
 
-**Both iso steps on a ping-pong.** Without a dead-end complex every form is a phantom.
-With each of the six dead-end sets, all 66 forms tested are free of phantoms; the smallest
-fit 8 or 9 constants.
+**One duplicate.** The uni-uni Theorell–Chance variant, `E + S <--> Eprime + P` with
+`Eprime <--> E`, has the ordinary uni-uni seed's denominator terms and its three fitted
+constants: it is the same rate equation. No other iso starting mechanism has the
+denominator terms of an ordinary one, among the 199 of 253 whose terms the probe could
+read. `Derivation.rate_equation_dedup_key` gives the uni-uni pair different keys.
 
-**What the skipped ordered seeds lose.** For the ordered bi-bi without dead-end complexes
-the set holds the two merged variants (the last substrate's binding at steady state, or the
-first product's release) in place of the seed. They reach the seed's rate equations in
-which, with the constant term set to 1, the `A·B·Q` coefficient is at least the `A·B`
+**Both iso steps on a ping-pong.** With a dead-end complex: 24 merged and 4
+Theorell–Chance variants, of 9 and 8 fitted constants, none a phantom, none hyperbolic.
+Without one: 8 variants, all phantoms. The 6 seeds with a dead-end complex are degenerate.
+
+**What leaving out the ordered seeds loses.** For the ordered bi-bi without dead-end
+complexes the set holds two merged variants (the last substrate's binding at steady state,
+or the first product's release) in place of the seed. They reach the seed's rate equations
+in which, with the constant term set to 1, the `A·B·Q` coefficient is at least the `A·B`
 coefficient times the `Q` coefficient, or the same holds for `A·P·Q` against `A` and `P·Q`.
-About a third of randomly drawn rate equations of the seed lie outside both. The maintainer
-accepted this loss. For uni-uni the merged variants reach every rate equation of the seed.
+About a third of randomly drawn rate equations of the seed lie outside both. The
+maintainer accepted this loss.
 
-**Ter-ter.** Ter-ter has 223 topologies, 54 of them with two chemistry steps, so 277
-versions with one iso step; its 35,665 ordinary seeds gain 48,775 iso seeds. Its ordinary
-mechanisms cannot give the iso terms: each pairs the first substrate with the last product,
-which in a one-conformation ordered mechanism both bind only free `E`.
+**Children by `_expand_re_to_ss`.** Of the kept mechanisms with one iso step:
 
-**Allosteric children, on 0.11.1.** `_expand_to_allosteric` (makes a plain mechanism
-allosteric, `src/Enumeration/expansion_moves.jl`) ran on three iso mechanisms free of
-phantoms and on their ordinary versions, at one and two subunits with one declared
-regulator. "Returned" counts the children at two subunits, without a regulatory site, that
-`_enumerator_returns` (the enumerator's last filter,
-`src/Enumeration/candidate_mechanism_type.jl`) accepts.
+| Parents | Children | Phantoms |
+|:--|--:|--:|
+| 51 seeds | 196 | 28 |
+| 166 merged variants | 324 | 24 |
+| 36 Theorell–Chance variants | 48 | 4 |
+| Today's 278 ordinary starting mechanisms | 482 | 16 |
+
+Open decision 2 gives the two rules tried against them.
+
+**Allosteric children.** `_expand_to_allosteric` (makes a plain mechanism allosteric,
+`src/Enumeration/expansion_moves.jl`) ran on three kept iso mechanisms and on their
+ordinary versions, at one and two subunits with one declared regulator. "Returned" counts
+the children at two subunits, without a regulatory site, that `_enumerator_returns`
+(drops a candidate the package would refuse, `candidate_mechanism_type.jl`) accepts.
 
 | Parent (fitted constants) | Children emitted | Returned | Phantoms among returned |
 |:--|--:|--:|--:|
@@ -139,21 +210,25 @@ regulator. "Returned" counts the children at two subunits, without a regulatory 
 | Ping-pong, merged (5) | 44 | 9 | 1 |
 | Its iso version (7) | 92 | 22 | 0 |
 
-The two phantom iso seeds give 36 phantoms of 56 and 87 of 93. At one subunit many
-children are phantoms for ordinary and iso parents alike, the Known issues on `L`; with
-the iso step `:OnlyA`, 54 of 68 are.
+At one subunit many children are phantoms for ordinary and iso parents alike, the Known
+issues on `L`; of the 53 returned children of the three iso parents that tag the iso step
+`:OnlyA`, 40 are. The ordered iso seed that is left out gives 36 phantoms among 56
+returned children at two subunits.
 
-**A finding outside this change.** Today's ordinary ping-pong, merged with all four
-kinetic groups at steady state, fits 7 constants at rank 6. `_expand_re_to_ss` reaches it.
-It goes in `ROADMAP.md` as a Known issue.
+**Hyperbolic.** Of the 210 kept mechanisms with one iso step and a dead-end complex, 2 are
+hyperbolic. Of the 43 without, 37 are.
+
+**Ter-ter.** Ter-ter has 223 topologies, 54 of them with two chemistry steps, so 277
+versions with one iso step. Its ordinary mechanisms cannot give the iso terms: each pairs
+the first substrate with the last product, which in an ordinary ordered mechanism both
+bind only free `E`.
 
 ## Approaches
 
 1. **Build the iso versions with the topologies (chosen).** The dead-end, grouping, merge
    and variant-search code then runs on them as on any topology. The dead-end code already
    keys on the conformation label, so a dead-end complex stays inside one conformation and
-   no equilibrium path joins `E` to `Eprime`. The iso seeds come out of the same pipeline.
-   Cost: see "Search cost".
+   no equilibrium path joins `E` to `Eprime`.
 2. **Relabel each finished merged or Theorell–Chance variant.** Less code changes, but it
    misses the iso seeds, and a dead-end complex such as `EAQ`, which binds to both `EA`
    and `EQ`, would join the two conformations at equilibrium unless a special case splits
@@ -163,17 +238,19 @@ It goes in `ROADMAP.md` as a Known issue.
    ordinary parent, since without the iso step they have no maximal rate, so the move
    would have to rewrite its parent, which no move does.
 
-The maintainer chose approach 1, with phantoms kept out by rules that read the mechanism's
-graph and that a test-time rank check pins.
+The maintainer chose approach 1.
 
 ## Design
 
+Every change is in `src/Enumeration/starting_mechanisms.jl`.
+
 ### An iso version of a topology
 
-`_catalytic_topologies` (`src/Enumeration/starting_mechanisms.jl`) builds each catalytic
-topology of a reaction: its forms and steps, without dead-end complexes. For a topology and
-one of its chemistry isomerizations, the iso version moves that isomerization's product
-side onto `Eprime` and adds an iso step:
+`_catalytic_topologies` builds each catalytic topology of a reaction: its forms and steps,
+without dead-end complexes, the first chemistry isomerization at steady state and every
+other step at rapid equilibrium. For a topology and one of its chemistry isomerizations,
+the iso version moves that isomerization's product side onto `Eprime` and adds an iso
+step:
 
 - The product side is the isomerization's product-bound form and every form reached from
   it by releasing products, down to the bare form `T` that holds no reactant (free `E`, or
@@ -183,7 +260,7 @@ side onto `Eprime` and adds an iso step:
 - The iso step joins that form to `T`. It is at steady state and alone in its kinetic
   group.
 
-Ordered bi-bi, as the seed writes it:
+Ordered bi-bi:
 
 ```
 E + A ⇌ EA
@@ -194,7 +271,7 @@ EprimeQ ⇌ Eprime + Q
 Eprime <--> E
 ```
 
-Bi-bi ping-pong with the iso step after the first half, unmerged:
+Bi-bi ping-pong with the iso step after the first half:
 
 ```
 E + A ⇌ EA
@@ -207,206 +284,213 @@ EQ ⇌ E + Q
 ```
 
 A topology with `n` chemistry isomerizations has `n` versions with one iso step. A
-topology with two also has the version with both, which the starting set keeps only with a
-dead-end complex (rule 3 below).
+topology with exactly two also has the version with both.
 
 ### Where they enter
 
 `_catalytic_topologies` returns today's topologies first, unchanged and in today's order,
 then the iso versions. `_expand_substrate_product_dead_ends` (adds each set of dead-end
-complexes) and `_seed_groups` (groups a seed's steps), both in the same file, then treat
-an iso version as a topology. The dead-end function needs no change: the probes ran it on
-iso topologies and it built each dead-end complex in the conformation of the form it
-extends.
+complexes to a topology) and `_seed_groups` (puts a seed's steps in kinetic groups) then
+treat an iso version as a topology. The probes ran the dead-end function on iso topologies
+unchanged, and it built each dead-end complex in the conformation of the form it extends.
+Its docstring states a precondition, that every isomerization joins a substrate-only form
+to a product-only form, which an iso step breaks; the docstring is reworded.
 
-`init_mechanisms` (the plain starting mechanisms, same file) returns today's candidates
-first, in today's order, then the iso seeds, then their variants. Since 0.11.1 both
-`candidate_mechanisms(reaction)` and `seed_mechanisms` (the starting mechanisms when a
-regulator is required) start from `init_mechanisms`, so iso mechanisms reach both with no
-further code.
+`init_mechanisms` (the seeds and their variants) keeps its shape: every seed, then every
+seed's variants. So its output is today's seeds, the iso seeds, today's variants, the iso
+variants. Taking the iso candidates out of it leaves today's output in today's order.
+Since 0.11.1 both `candidate_mechanisms(reaction)` and `seed_mechanisms` (the starting
+mechanisms when a regulator is required) start from `init_mechanisms` through `_base_tier`
+(replaces each degenerate seed by its children by `_expand_re_to_ss`), so iso mechanisms
+reach both with no further code.
 
 ### Telling the iso step from chemistry
 
 Today a step that takes up and gives off nothing is a chemistry isomerization (`_is_iso`,
 `src/Enumeration/candidate_mechanism_type.jl`). An iso step is such a step too. The
 enumerator tells them apart by the forms: an iso step joins two forms whose records
-(`_FormRecord`) differ only in the label. Three places use the distinction, all in
-`src/Enumeration/starting_mechanisms.jl`:
+(`_FormRecord`, same file) differ only in the label. Three places use the distinction:
 
-- **The seed's flags.** A seed puts its first chemistry isomerization and its iso steps at
+- **The seed's flags.** A seed has its first chemistry isomerization and its iso steps at
   steady state and every other step at rapid equilibrium.
-- **The merge.** `_seed_bases` (builds the merged and Theorell–Chance graphs of a seed)
-  merges chemistry isomerizations only. The graph keeps its iso step, at steady state.
-- **The variant screen.** `_seed_candidate_screen` (the cheap tests of a variant's
-  steady-state set) must accept a graph that holds an iso step. It errors today on any
-  isomerization.
+- **The merge.** `_seed_bases` (builds the merged and Theorell–Chance bases of a seed)
+  merges chemistry isomerizations only. A base keeps its iso step, at steady state.
+- **The variant screen.** `_seed_candidate_screen` (the cheap tests of a variant's flip
+  set) must accept a base that holds an iso step. It errors today on any isomerization.
 
-An iso step is created at steady state and no move turns a step back to rapid equilibrium,
-so it never equilibrates. At rapid equilibrium it would give the one-conformation rate
-equation with a spare constant.
+Comments in this file say "iso step" for any isomerization; they are reworded to
+"isomerization".
 
-### Keeping phantoms out
+An iso step is at steady state, alone in its group and carries flux. No move returns such
+a step to rapid equilibrium: the only one that returns any is
+`_expand_split_kinetic_group`, for a part of a group that carries no flux. At rapid
+equilibrium an iso step would give the ordinary rate equation with a spare constant.
 
-Three rules, each reading the graph and the kinetic groups, with no numerics:
+### Which iso mechanisms are left out
 
-1. An iso seed in which every kinetic group holds one step is not emitted. Its variants
-   are.
-2. A mechanism with an iso step is not emitted when some merged complex has exactly two
-   steps and both are at steady state. The rule applies in the variant search
-   (`_seed_variants`) and in `_expand_re_to_ss` (changes a kinetic group from rapid
-   equilibrium to steady state, `src/Enumeration/expansion_moves.jl`). It lives beside
-   `_merged_complexes` (finds a mechanism's merged complexes) in
-   `candidate_mechanism_type.jl`, since both files use it. Today's `_lumping_twin` rule,
-   which skips an ordinary merged variant with the rate equation of its seed, stays as it
-   is.
-3. A version with two iso steps is built only on a topology with a dead-end complex.
+`init_mechanisms` leaves out four kinds, each by reading the graph and the kinetic groups:
 
-A seed that rule 1 skips is skipped outright. This differs from a degenerate ping-pong
-seed, which `_base_tier` (builds the plain mechanisms the search starts from,
-`starting_mechanisms.jl`) replaces by its children: the skipped iso seed's children by
-`_expand_re_to_ss` would be mechanisms that rule 2 skips as well.
+1. An iso seed in which every kinetic group holds one step. Its variants stay.
+2. An iso seed that is degenerate. Its variants stay. (Open decision 1.)
+3. A seed with two iso steps and no dead-end complex, and its variants. The dead-end
+   function always returns the topology without dead-end complexes too, so this is the one
+   seed per such topology that is dropped after it runs. (Open decision 3.)
+4. A variant in which another step joins the two forms its iso step joins: the uni-uni
+   Theorell–Chance variant.
+
+`_base_tier` therefore meets no degenerate iso seed, and replaces today's degenerate seeds
+as it does now.
 
 ### The moves
 
-No move is written for iso mechanisms, and only `_expand_re_to_ss` changes, by rule 2.
+No move changes.
 
 - `_expand_split_kinetic_group` (gives the steps of one kinetic group constants of their
-  own by binding context) already divides a group by conformation; an iso candidate
-  is the first the engine builds that reaches that code.
+  own by binding context, `src/Enumeration/expansion_moves.jl`) already divides a group by
+  conformation; an iso candidate is the first the engine builds that reaches that code.
 - `_expand_to_allosteric` tags the iso step's kinetic group `:OnlyA` or `:EqualAI` like any
-  other, and `_expand_change_allo_state` (tags groups `:NonequalAI`) can tag it so.
-  `_chemistry_groups` (marks the groups whose `:OnlyA` sets are also emitted with a
-  regulator) counts every step but a plain binding, so it counts the iso step as
-  chemistry. The maintainer agreed
-  to both on 2026-12-04. Neither function changes.
-- Above one catalytic subunit `_expand_to_allosteric` gives no child to a parent whose
-  rate equation is not hyperbolic. That covers every iso mechanism with a dead-end
-  complex, because of the squared term.
+  other, and `_expand_change_allo_state` (tags groups `:NonequalAI`, same file) can tag it
+  so. `_chemistry_groups` (marks the groups whose `:OnlyA` sets are also emitted with a
+  regulator, same file) counts every step but a plain binding, so it counts the iso step
+  as chemistry. The maintainer agreed to both on 2026-12-04.
+- Above one catalytic subunit `_expand_to_allosteric` gives no child to a parent that is
+  not hyperbolic. That covers nearly every iso mechanism with a dead-end complex.
 
 ### Names
 
-`Eprime` is the second label. `_check_decodable_names` (refuses a reaction whose
-metabolite names make two forms spell alike, `starting_mechanisms.jl`) must treat it as it
-treats `E`.
+`_check_decodable_names` (refuses a reaction whose metabolite names let one form name be
+read two ways) reads reactant names and modifier-copy labels only. With two labels, a
+metabolite named `prime` would make `Eprime` spell both the free second conformation and
+`E` holding `prime`. The function must refuse such a reaction with its present error.
 
 ## Tests
 
-Following the rules in `CLAUDE.md`:
+Following the rules in `CLAUDE.md`. Each mechanism is written out with
+`@enzyme_mechanism` unless the bullet says it is an aggregate check.
 
-- **Derivation** (`test/Derivation/`). The iso ordered bi-bi mechanism, merged with the
-  last substrate's binding at steady state, written out with `@enzyme_mechanism` and
-  compared with its hand-derived rate equation at random points (appendix). One more with
-  a dead-end complex, compared with the mass-action steady state
-  (`_testhelper_reference_qssa`), with an assertion that the rate equation is of degree 2
-  in the dead-end metabolite. For Segel's iso ordered bi-bi, iso Theorell–Chance and three
-  iso ping-pong schemes, each written out, the set of denominator terms equals the
-  ordinary scheme's plus the terms Table IX-5 lists.
-- **Topologies and starting set** (`test/Enumeration/test_starting_mechanisms.jl`). The
-  uni-uni iso starting candidates written out in full as an exact set. For bi-bi, the
-  count, the count of each kind (seeds, merged, Theorell–Chance), and that the first 239
-  candidates of `init_mechanisms` are today's in today's order. The same for the bi-bi
-  ping-pong reaction, with the versions that hold both iso steps counted apart.
-- **Moves** (`test/Enumeration/test_expansion_moves.jl`). The exact children of the merged
-  iso ordered bi-bi candidate by `_expand_re_to_ss`, written out, showing that the child
-  with both steps of the merged complex at steady state is absent. The exact children of
-  one iso candidate with a dead-end pair by `_expand_split_kinetic_group`, showing the
-  split by conformation. The exact children of the merged iso ordered bi-bi candidate by
-  `_expand_to_allosteric` at one oligomeric state, given as state assignments
-  (`_testhelper_with_states`) since they exceed 20, and the same parent with one declared
-  regulator, showing the sets that hold the iso step emitted with it. An iso parent with a
-  dead-end complex getting children at one subunit only.
-- **Rank check** (an aggregate check, marked as one). For the uni-uni, bi-bi and bi-bi
-  ping-pong reactions, every iso candidate of the starting set and every child of it by
-  `_expand_re_to_ss` has `_testhelper_identifiable_rank` equal to its fitted-constant
-  count. The probe's check of the three starting sets, 261 mechanisms, ran in 12 s
-  including startup; the children are several times as many. The test runs in the suite in
-  full if it takes under about a minute. If it takes longer the builder asks the
-  maintainer where it should run.
+- **Derivation** (`test/Derivation/test_rate_equation_derivation.jl`).
+  - The iso ordered bi-bi with every binding at rapid equilibrium, compared with the
+    hand-derived rate equation of the appendix at random points.
+  - An iso ordered bi-bi with a dead-end complex, compared with the mass-action steady
+    state (`_testhelper_reference_qssa`, same file), with an assertion that the rate
+    equation is of degree 2 in the dead-end metabolite.
+  - Segel's iso ordered bi-bi, iso Theorell–Chance and three iso ping-pong schemes, every
+    step at steady state. Each is compared with the mass-action steady state, and its
+    denominator terms equal the ordinary scheme's plus the terms Table IX-5 lists.
+- **Starting set** (`test/Enumeration/test_starting_mechanisms.jl`).
+  - The uni-uni iso starting candidates as an exact set: the two merged variants.
+  - For the bi-bi reaction without a ping-pong, the count of iso seeds, merged variants
+    and Theorell–Chance variants (51, 110, 20), and that `init_mechanisms` without its iso
+    candidates is today's 239 in today's order. The same for the test reaction, with the
+    mechanisms that hold two iso steps counted apart.
+  - A reaction with a metabolite named `prime` is refused.
+  - Existing testsets that pin the number of topologies, tell sequential from ping-pong
+    by counting isomerizations, or assert that no variant holds an isomerization are
+    rewritten for iso versions; none is weakened.
+  - **Rank** (an aggregate check, marked as one). Every iso candidate of the plain
+    starting set of the uni-uni, bi-bi and test reactions has
+    `_testhelper_identifiable_rank` equal to its fitted-constant count. The probes
+    computed about 600 ranks in 20 s including startup.
+- **Moves** (`test/Enumeration/test_expansion_moves.jl`), each on a parent written in the
+  testset with its exact children.
+  - `_expand_re_to_ss` on the merged iso ordered bi-bi.
+  - `_expand_split_kinetic_group` on an iso candidate with two dead-end complexes, showing
+    the split by conformation.
+  - `_expand_to_allosteric` on the merged iso ordered bi-bi at one oligomeric state with
+    one declared regulator. The probe counted 38 children. The 31 that tag sets of groups
+    `:OnlyA` without a regulatory site are given as state assignments
+    (`_testhelper_with_states`, `test/testhelpers.jl`). The rest are written out: the 6
+    with a regulatory site, which include the sets that hold the iso step, and the one
+    with a `:NonequalAI` group.
+  - `_expand_to_allosteric` on an iso candidate that is not hyperbolic, at oligomeric
+    states 1 and 2: its exact children, all at one subunit.
 
 ## Search cost
 
-Measured on 0.11.1 with a probe that built the iso starting mechanisms beside the
-ordinary ones (one iso step only), for the bi-bi reaction `A[CX] + B[N] → P[C] + Q[NX]`
-at one and two subunits:
+Measured with a probe that added the iso mechanisms of this design to the starting set.
 
-| | Today | With iso |
+| Test reaction, one or two subunits | Today | With iso |
 |:--|--:|--:|
-| Plain starting mechanisms | 278 | 567 |
-| Starting mechanisms, regulator `R` required | 14,078 | 37,026 |
-| Time to build that set | 9 s | 28 s |
-| Starting mechanisms, inhibitor `I` required | 1,548 | 3,269 |
+| Plain starting mechanisms | 278 | 559 |
+| Starting mechanisms, regulator `R` required | 14,078 | 32,918 |
+| Time to build that set | 10 s | 22 s |
+| Starting mechanisms, inhibitor `I` required | 1,548 | 3,245 |
 
-The same probe on the maintainer's PFKP reaction (ordered or ping-pong bi-bi, both
-substrate and product pairs declared `shared_catalytic_site`, five typed allosteric
-regulators all required, four subunits):
-
-| | 0.11.0 | 0.11.1 | With iso |
+| PFKP | 0.11.0 | 0.11.1 | With iso |
 |:--|--:|--:|--:|
-| Plain starting mechanisms | | 184 | 412 |
-| Of those, hyperbolic | | 71 | 130 |
-| `candidate_mechanisms(rxn)` | 722 | 1,641 | 3,141 |
+| Plain starting mechanisms | | 184 | 404 |
+| `candidate_mechanisms(rxn)` | 722 | 1,641 | 2,836 |
 
-PFKP grows 1.9 times, less than the test reaction: at four subunits only a parent with a
-hyperbolic rate equation becomes allosteric, and an iso mechanism with a dead-end complex
-is not hyperbolic. Of the 3,141, 1,125 fit 11 constants, the smallest count, against
-1,077 of today's 1,641.
+PFKP is the maintainer's reaction: bi-bi with a ping-pong, two `shared_catalytic_site`
+pairs, five typed allosteric regulators all required, four subunits.
 
 - An iso parent has one more kinetic group, so `_expand_to_allosteric` gives it about
-  twice the children. That is why the set with a required regulator grows 2.6 times while
-  the plain set doubles.
+  twice the children. The set with a required regulator therefore grows more than the
+  plain set: 2.3 times on the test reaction.
+- PFKP grows 1.7 times. At four subunits only a hyperbolic parent becomes allosteric, and
+  few iso mechanisms with a dead-end complex are hyperbolic.
 - Every declared regulator is required by default, and `identify_rate_equation` fits the
-  whole starting set in its first batch. So a reaction with one regulator fits 2.6 times
-  as many mechanisms before any selection.
-- With an inhibitor and a regulator both required the set is 236,444 today. At the same
-  ratio it would be about 620,000; this was not built. The builder measures it early and
-  stops to ask if it no longer fits the machine.
-- There is no switch. The maintainer chose on 2026-12-04 to tag the iso step like any
-  group, knowing the first of these figures as an estimate of 2.5 times.
+  whole starting set in its first batch. So these ratios are the growth of the first
+  batch.
+- With an inhibitor and a regulator both required the test reaction's set is 236,444
+  today. At the same ratio it would be about 550,000; this was not built. The builder
+  measures it early and stops to ask if it no longer fits the machine.
 
 ## Guards and docs
 
 - The bi-bi memory bounds in `test/Enumeration/test_starting_mechanisms.jl` are
   re-measured for the larger starting set.
 - The ter-ter budget test pins 251,107 candidates, under 400 s outside garbage collection.
-  With iso versions expect about 600,000 candidates, about 90 s locally where it takes
-  38 s now, about 800 s on the macOS runner, and about 1.7 GiB live where it holds 723 MiB.
-  These are estimates from the seed counts. The maintainer accepted raising the ter-ter
-  bounds. The builder measures early, brings the measured numbers for approval of the new
-  bounds, and stops to ask if the full suite no longer fits beside the 4 GB the 7.7 GB
-  machine allows it.
-- `docs/src/identify/enumeration_engine.md`: the starting set section, its counts, a
-  paragraph on iso versions and the three rules, and move 1. `docs/src/roadmap.md`: the
-  iso entry goes. `docs/src/developer.md` and the module map only if a file's `ABOUTME`
-  lines or the calls between files change.
-- `ROADMAP.md`: the entry "Enumerate Cleland iso mechanisms" goes, and the Known issues
-  that give starting-set counts get the new numbers. New entries: the rate equations of
-  the ordered iso seed that the starting set cannot reach, the ping-pong with both iso
-  steps and no dead-end complex, phantoms among deeper children of iso candidates, the
-  ordinary merged ping-pong with four steady-state groups at rank 6, and whether
-  identify's handling of `L` phantoms covers an iso step tagged `:OnlyA` at one subunit.
+  An estimate made from seed counts before the rules above gave about 600,000 candidates,
+  about 90 s locally where it takes 38 s now, about 800 s on the macOS runner, and about
+  1.7 GiB live where it holds 723 MiB. The maintainer accepted raising the ter-ter bounds.
+  The builder measures early, brings the measured numbers for approval of the new bounds,
+  and stops to ask if the full suite no longer fits beside the 4 GB the 7.7 GB machine
+  allows it.
+- `docs/src/identify/enumeration_engine.md`: the starting set section and its counts, with
+  a paragraph on iso versions and the four kinds left out.
+  `docs/src/identify/combinatorics.md`: its starting-set counts.
+  `docs/src/roadmap.md`: the iso entry goes, and the sentence that the allosteric
+  ping-pong fix "will come with iso mechanisms" is reworded.
+  `docs/src/developer.md` and the module map only if a file's `ABOUTME` lines or the calls
+  between files change.
+- `ROADMAP.md`:
+  - The entry "Enumerate Cleland iso mechanisms" goes. Its note that kinetic cooperativity
+    is parked becomes an entry of its own.
+  - The Known issue on the allosteric ping-pong ends "that belongs with iso mechanisms";
+    it is reworded.
+  - The Known issues that give starting-set counts get the new numbers.
+  - New entries: the rate equations of the ordered iso seed that the starting set cannot
+    reach; the unmerged iso ping-pong; the ping-pong with both iso steps and no dead-end
+    complex; more than one iso step on three or more chemistry steps; phantoms among the
+    children of iso mechanisms, with the counts above; whether identify's handling of `L`
+    phantoms covers an iso step tagged `:OnlyA` at one subunit; and that
+    `rate_equation_dedup_key` gives two keys to the uni-uni pair with one rate equation.
 - A minor version bump, to 0.12.0, since the search space grows.
 
 ## Left to the builder
 
 - Whether an iso version is made inside the topology walk or by rewriting a finished
   topology. The probes rewrote finished topologies.
-- The name and placement of the function that recognises an iso step and of rule 2's
-  function, within the file rules of `CLAUDE.md`.
+- The name of the function that recognises an iso step.
 - How the variant screen treats an iso step internally.
 - How the Table IX-5 test reads a rate equation's denominator terms. The probe
-  interpolated the denominator at integer concentrations in `BigFloat`.
-- The order of work, provided the rank check runs early: if it finds a phantom outside the
-  three rules, the builder extends a rule toward skipping more and reports it, and stops
-  to ask if no simple rule on the graph fits.
+  interpolated the denominator at integer concentrations in `BigFloat`; it could not read
+  the terms of a rate equation whose numerator holds more than the mass-action factor.
+- If the rank test finds a phantom in the plain starting set that the four kinds do not
+  cover, the builder reports it and stops to ask.
 
 ## Calls made without the maintainer
 
-- The version with both iso steps is built on topologies with a dead-end complex and
-  skipped without one. Proposed on 2026-11-24 and not answered.
-- The first-batch cost with a required regulator is accepted without a switch, following
-  the maintainer's earlier choice for ter-ter.
+- The three recommendations under "Open decisions".
+- The order of `init_mechanisms`: today's candidates keep their relative order and are no
+  longer its first 239.
+- Leaving out the uni-uni Theorell–Chance variant as a duplicate.
+- One iso step only on a topology with three or more chemistry steps.
+- No switch for the larger first batch, read from the maintainer's acceptance of the
+  larger ter-ter set.
 
-## Appendix: the hand-derived law
+## Appendix: the hand-derived rate equation
 
 Iso ordered bi-bi with every binding at rapid equilibrium, chemistry `EAB <--> EprimePQ`
 with rate constants `k1` forward and `km1` reverse, and the iso step `Eprime <--> E` with
@@ -419,7 +503,5 @@ den = (k2 + km2) + k2·a + (k1 + k2)·ab + km2·q + (km1 + km2)·pq
       + km1·a·pq + k1·ab·q + (k1 + km1)·ab·pq
 ```
 
-The package's law for this mechanism agreed with it to 2.4e-14. The merged variant with
-the last substrate's binding at steady state is this law at `k1 → ∞` with `k1/K_B` held
-fixed, which gives the law the derivation test compares against; the builder derives that
-limit and checks it against the mass-action steady state before using it.
+The package's rate equation for this mechanism agreed with it to 2.4e-14. The mechanism is
+one of the seeds the starting set leaves out, which does not matter to a derivation test.
