@@ -248,9 +248,10 @@ an approved interface change.
   a compiled rate law and how many method instances each mechanism's fit compiles. Code
   specialized per mechanism trips it.
 - **Enumeration memory.** `test/Enumeration/test_starting_mechanisms.jl` bounds the bytes
-  each bi-bi starting candidate holds, 3.5% above today's, and the bytes the bi-bi starting
-  set, one expansion and the ter-ter `init_mechanisms` call allocate. A field derived from
-  the steps stored on a mechanism or candidate, or more work per candidate, trips it.
+  a bi-bi starting candidate holds, 3.5% above today's mean, for the candidates with an iso
+  step and the rest apart, and the bytes the bi-bi starting set, one expansion and the
+  ter-ter `init_mechanisms` call allocate. A field derived from the steps stored on a
+  mechanism or candidate, or more work per candidate, trips it.
 
 Propose a new guard when the maintainer corrects something a deterministic check could
 have caught, when existing code breaks a rule in this file, or when you are about to add a

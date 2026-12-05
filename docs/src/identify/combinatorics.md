@@ -17,16 +17,24 @@ skeletons. A third substrate raises the substrate side from 3 to 13, and a
 ping-pong enzyme, which releases a product before the next substrate binds, adds
 more skeletons on top.
 
+Each skeleton also comes in an iso version ([Iso mechanisms](@ref)): the chemistry
+leaves the enzyme in a second conformation, the products leave from it, and one more
+step returns the free enzyme to the first conformation. A ping-pong skeleton comes in
+three, with that step after its first half-reaction, after its second, or after both. A
+mechanism without that step is *ordinary*.
+
 ## Dead-end complexes
 
 An enzyme can bind a substrate and a product at the same time and get stuck: a
 dead-end complex that sits off the catalytic cycle. Each pairing of a substrate
 with a product may be allowed or forbidden, and every reactant must be
 forbidden from at least one partner. For a bi-bi that gives 7 patterns of dead ends.
-Together with binding order, that gives 55 bi-bi seeds, the simplest mechanisms
+Together with binding order, that gives 55 ordinary bi-bi seeds, the simplest mechanisms
 of the search, and 35,665 for a ter-ter reaction. The 55 falls short of
 9 × 7 = 63 because patterns that add the same forms to a skeleton give the same
-mechanism, and equivalent mechanisms are counted once.
+mechanism, and equivalent mechanisms are counted once. The iso versions give 51 bi-bi
+seeds more: the 4 ordered ones without a dead-end complex are left out, since each fits
+a constant the data cannot determine ([The enumeration engine](@ref)).
 
 The `shared_catalytic_site` keyword removes patterns a chemist already knows are
 impossible, such as ATP and ADP occupying one site together.
@@ -40,10 +48,14 @@ substrate and gives off the first product. A variant is each smallest set of
 kinetic groups made steady state that gives a mechanism whose rate needs every
 substrate and every product and saturates in both directions. Some textbook
 laws, the steady-state ordered and ping-pong laws among them, exist in the search
-only through these variants. They bring the bi-bi starting set to 239 mechanisms
-(184 variants), 264 when the atoms allow a ping-pong cycle (62 seeds), 7 for a
-uni-bi reaction (3 seeds) and 250,855 for a ter-ter reaction. A uni-uni reaction
-has its one seed and no variant.
+only through these variants. Seeds and variants together number 420 for a bi-bi
+reaction: 239 ordinary (184 of them variants) and 181 iso (130 variants). When the
+atoms allow a ping-pong cycle they number 571, 264 of them ordinary (62 seeds). A
+ping-pong seed's rate at zero products ignores one substrate, so the search fits the
+seed's flip children in its place, and the bi-bi starting set then holds 621
+mechanisms. A uni-bi reaction gives 16 (7 ordinary, 3 of them seeds) and a ter-ter
+reaction 554,113. A uni-uni reaction has its one ordinary seed and the two merged
+variants of its iso version.
 
 ## Which forms share an affinity
 
@@ -86,8 +98,8 @@ site or sit at separate sites.
 
 ## Putting it together
 
-The choices multiply. Binding order times dead ends gives the 55 bi-bi seeds,
-and their variants bring the starting set to 239; sharing structure,
+The choices multiply. Binding order, dead ends and the iso versions give the 106 bi-bi
+seeds, and their variants bring the starting set to 420; sharing structure,
 steady-state detail, inhibitors, and allosteric states each multiply that by tens
 to thousands. Fitting one equation takes about a second (see
 [How long a fit takes](@ref)), but at those counts an exhaustive search of a bi-bi with one

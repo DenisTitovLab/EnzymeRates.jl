@@ -717,7 +717,8 @@ mechanism constructor. The moves that tag a mechanism or change its regulatory s
 the parent's catalytic scheme, so the constructor runs only the state and site checks.
 
 The enumerator refuses a reaction whose names spell one string two ways, such as `NAD`, `P`
-and `NADP` (`_check_decodable_names`, run by `candidate_mechanisms`). Its exits and its
+and `NADP` (`_check_decodable_names`, run by `candidate_mechanisms`); `prime`, which names
+the second conformation, counts as a name. Its exits and its
 flip, split, tagging and relaxing searches drop a mechanism that `_enumerator_keeps`
 refuses. It refuses one the guard rejects (see [Well-posedness guard](@ref)). It also
 refuses an allosteric mechanism in which a conformation keeps a form, other than free E,
@@ -773,11 +774,15 @@ share one fit, an L phantom's key aside: identify fits one mechanism per key
 rank exists only in the test suite, as an oracle for the proofs and the L-phantom
 certificate; nothing in `src/` estimates identifiability numerically.
 
-`init_mechanisms` appends to the seeds their merged and Theorell–Chance variants
-(`_seed_variants`, plain `Mechanism`s only), whose rules [The enumeration engine](@ref)
-states. A candidate's tests run cheapest first. `_seed_candidate_screen` runs three of
-them on index arrays, with a weighted union-find (`has_nonzero_weight_cycle`), and the flux
-test also reads only the flags. Only a candidate that passes those four is built and goes
+`init_mechanisms` builds its seeds from the catalytic topologies (`_catalytic_topologies`)
+and their iso versions (`_iso_versions`), and appends to the seeds their merged and
+Theorell–Chance variants (`_seed_variants`, plain `Mechanism`s only), whose rules
+[The enumeration engine](@ref) states. An iso step (`_is_iso_step`) is an isomerization
+between two forms whose records differ only in their conformation label, such as
+`Eprime <--> E`; the merge leaves it in place, at steady state. A candidate's tests run
+cheapest first. `_seed_candidate_screen` runs three of them on index arrays, with a
+weighted union-find (`has_nonzero_weight_cycle`), and the flux test also reads only the
+flags. Only a candidate that passes those four is built and goes
 through the guard (`_minimal_flips`). `_degenerate`, the failure of condition V or C on the
 active-state graph, marks the starting mechanisms that `candidate_mechanisms`
 (`_base_tier`) replaces by their flip children that are not degenerate, before
@@ -801,23 +806,31 @@ most 1" with reachability checks (`_all_reach`) rather than a max-arborescence s
 testset "_hyperbolic_catalysis matches the derived denominator"
 (`test/Enumeration/test_candidate_mechanism_type.jl`) checks it against the derived
 denominator over the uni-bi enumeration and the ping-pong-capable bi-bi enumeration, which
-contains every bi-bi mechanism. A future conformational type (KNF, mnemonic, slow
-isomerization) adds one `_requires_hyperbolic_catalysis` method and calls
-`_hyperbolic_catalysis` in its promotion move.
+contains every bi-bi mechanism, iso mechanisms included. An iso mechanism needs no
+method of its own: its second conformation, `Eprime`, is part of the catalytic scheme, so
+`_hyperbolic_catalysis` reads the powers it brings, such as the `P²` of a dead-end
+complex `EAP` on `E` beside a cycle that releases `P` from `Eprime`, as it reads any
+scheme's. A future conformational type (KNF, mnemonic) adds one
+`_requires_hyperbolic_catalysis` method and calls `_hyperbolic_catalysis` in its promotion
+move.
 
 `test/Enumeration/test_starting_mechanisms.jl` bounds the memory the enumeration holds
 and allocates: the bytes each candidate of the bi-bi starting set holds
-(`Base.summarysize`), the bytes the bi-bi starting set and one expansion allocate, and the
-bytes the ter-ter `init_mechanisms` call allocates, each for a known number of candidates.
-The bytes held are the same in every process, on Julia 1.11.9 and 1.13.4 and on every CI
-platform, so their bound sits only 3.5% above them: one derived `Int` vector stored on
-`Mechanism` trips it, as would any field derived from the steps on `Mechanism`, `Step` or a
-candidate's record. The allocation bounds sit 25% above the larger of the values on the two
-Julia versions, which differ by about 10%; more work per candidate trips them. Time and
-peak resident memory depend on the machine and its collector, so the ter-ter testset logs
-both and bounds only the time outside garbage collection. On the macOS CI runner the
-ter-ter call spent 13.9 to 116.1 s in garbage collection in three runs of nearly the same
-code; `ROADMAP.md` lists these runs under the slow macOS tests, whose cause is not known.
+(`Base.summarysize`), those with an iso step and the rest apart, the bytes the bi-bi
+starting set and one expansion allocate, and the bytes the ter-ter `init_mechanisms` call
+allocates, each for a known number of candidates. The bytes a candidate without an iso
+step holds are the same in every process, on Julia 1.11.9 and 1.13.4 and on every CI
+platform, so each bound sits only 3.5% above its mean: one derived `Int` vector stored on
+`Mechanism` trips it, as would any field derived from the steps on `Mechanism`, `Step` or
+a candidate's record. The allocation bounds sit 25% above the larger of the values on the
+two Julia versions, which differ by about 10%; more work per candidate trips them. The
+bytes a candidate with an iso step holds, and those the bi-bi starting set and the ter-ter
+call allocate, were measured on Julia 1.13.4 alone, and their 1.11 values are assumed from
+that difference. Time and peak resident memory depend on the machine and its collector,
+so the ter-ter testset logs both and bounds only the time outside garbage collection. On
+the macOS CI runner the ter-ter call spent 13.9 to 116.1 s in garbage collection in three
+runs of nearly the same code; `ROADMAP.md` lists these runs under the slow macOS tests,
+whose cause is not known.
 
 ## Optimization algorithm architecture
 

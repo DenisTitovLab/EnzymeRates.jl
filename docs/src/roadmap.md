@@ -15,22 +15,14 @@ switching conformation in concert. A Koshland–Némethy–Filmer (sequential) m
 would let subunits change conformation individually, capturing a complementary
 class of cooperative behavior.
 
-**Iso mechanisms.** In an iso mechanism the enzyme takes on a different
-conformation as it converts from the substrate-bound to the product-bound
-species, and that conformation relaxes back to the original only through a
-separate, slow steady-state isomerization step ([Iso mechanisms](@ref) works
-through an example). The derivation already handles these, but the enumeration
-does not yet generate iso mechanisms, so `identify_rate_equation` cannot reach
-them.
-
 **Allosteric ping-pong that stops both half-reactions.** An allosteric ping-pong may stop
 both half-reactions in the inactive conformation when its covalent intermediate can lie
 higher in energy there: each half's step into it vanishes while its step out keeps its rate,
 so the intermediate empties ([How an excluded step is switched off](@ref)). Where the
 intermediate empties only by binding the second substrate, no choice of energies gives the
-limit, and `@enzyme_mechanism` rejects the mechanism. Supporting it needs the
-conformations to interconvert at the covalent intermediate as well, which will come with iso
-mechanisms.
+limit, and `@enzyme_mechanism` rejects the mechanism. Supporting it needs the two
+conformations to interconvert at the covalent intermediate as well, a change to how the rate
+equation of an allosteric mechanism is derived.
 
 ## Support more measurement types
 
