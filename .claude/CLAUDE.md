@@ -324,13 +324,13 @@ moves live in `test/Enumeration/` (`test_starting_mechanisms.jl`, `test_expansio
 ```bash
 # Run full test suite (cold — pays precompilation + JIT cost every time). The heap hint
 # keeps the peak under the memory available next to a resident VS Code language server.
-timeout 1200 julia --project -e 'using Pkg; Pkg.test(julia_args=["--heap-size-hint=2500M"])'
+timeout 1800 julia --project -e 'using Pkg; Pkg.test(julia_args=["--heap-size-hint=2500M"])'
 ```
 
 ```bash
 # Focused run of one test file (warm: skips the full suite's precompile and JIT; the
-# longest file takes about 75 s). TestEnv activates the test environment in place. A
-# module's tests live in test/<Module>/; a file directly in test/ is named
+# longest file takes about 4.5 minutes). TestEnv activates the test environment in place.
+# A module's tests live in test/<Module>/; a file directly in test/ is named
 # test/<file>.jl instead.
 julia --project -e 'using TestEnv; TestEnv.activate(); using Test, EnzymeRates, LinearAlgebra, Random; include("test/testhelpers.jl"); include("test/<Module>/<file>.jl")'
 ```
@@ -341,8 +341,8 @@ julia --project -e 'using TestEnv; TestEnv.activate(); using Test, EnzymeRates, 
   file you name. Keep helpers and fixtures that several test files use in
   `test/testhelpers.jl`.
 - Run one Julia process at a time: the machine has 7.7 GB and no swap, and the full suite
-  needs about 4 GB free.
-- Run the full suite in the background under `timeout 1200`, wait for its exit notice and
+  needs about 4.5 GB free.
+- Run the full suite in the background under `timeout 1800`, wait for its exit notice and
   read the result before reporting.
 - `TestEnv` is installed once in the default environment:
   `julia -e 'using Pkg; Pkg.add("TestEnv")'`.
