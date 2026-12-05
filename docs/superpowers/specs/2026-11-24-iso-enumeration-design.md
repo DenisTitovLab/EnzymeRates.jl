@@ -391,10 +391,10 @@ groups:
 1. An iso seed in which every kinetic group holds one step: an ordered mechanism, or a
    ping-pong of ordered halves, without a dead-end complex. Its variants stay. On bi-bi,
    and on ter-ter where it was measured, every such seed is a phantom and every other
-   seed with one iso step is at rank or degenerate. The rule comes before the test for a degenerate seed. A
-   ping-pong seed of this kind is degenerate too, and is left out and not replaced: each
-   mechanism `_expand_re_to_ss` reaches from it is a phantom by two constants or more,
-   and its merged variants, which stay, are at rank.
+   seed with one iso step is at rank or degenerate. The rule comes before the test for a
+   degenerate seed. A ping-pong seed of this kind is degenerate too, and is left out and
+   not replaced: each mechanism `_expand_re_to_ss` reaches from it is a phantom by two
+   constants or more, and its merged variants, which stay, are at rank.
 2. A variant in which another step joins the two forms its iso step joins: the uni-uni
    Theorell–Chance variant.
 
