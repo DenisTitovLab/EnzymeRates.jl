@@ -210,7 +210,7 @@ topology and non-empty set of its chemistry isomerizations. A version moves the 
 side of each isomerization of its set onto the second conformation, label `:Eprime`: the
 form the isomerization leads to and each form reached from it by releasing products. The
 last release then leaves the bare form, with nothing bound (free `E`, or the covalent form
-after a ping-pong's first half-reaction), on `:Eprime`, and a steady-state iso step
+after a ping-pong's half-reaction), on `:Eprime`, and a steady-state iso step
 (`_is_iso_step`) returns it to that bare form on `:E`. Each step keeps its flag. Each
 version is a written graph (`_trimmed`), its iso steps after the topology's steps, every
 step's group 0. The versions come in the order of `topos`, and a topology's by the number
