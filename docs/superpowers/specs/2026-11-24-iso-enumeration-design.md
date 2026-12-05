@@ -165,6 +165,25 @@ state. With one iso step per mechanism:
 - For uni-uni the one seed is a phantom and is left out; two merged variants are kept, at
   rank; the Theorell–Chance variant is the duplicate described next.
 
+**What the replacements and the left-out seeds add.** A probe read each mechanism's
+denominator terms and compared them with those of the kept seeds and variants (it could
+not read the terms of 166 of the 546 kept ones).
+
+| Mechanisms | No kept one has its terms | A kept one has its terms, but fewer determined constants | A kept one has its terms and as many determined constants | Not read |
+|:--|--:|--:|--:|--:|
+| Today's 21 replacements | 8 | 9 | 0 | 4 |
+| 36 replacements, one iso step | 18 | 14 | 0 | 4 |
+| 18 replacements, both iso steps | 10 | 8 | 0 | 0 |
+| 6 children of the two ping-pong seeds left out | 0 | 0 | 6 | 0 |
+| 3 children of the left-out seed with both iso steps | 0 | 0 | 3 | 0 |
+| 4 ordered seeds left out | 0 | 0 | 4 | 0 |
+
+So a replacement gives the search something no kept mechanism gives, and the children of
+a left-out ping-pong seed give it nothing in terms or in determined constants. On this
+the maintainer confirmed on 2026-12-05 that those seeds are left out and that degenerate
+seeds with a dead-end complex are replaced. Equal terms and equal rank do not show that
+every rate equation is covered: the ordered seeds lose about a third, as below.
+
 **One duplicate.** The uni-uni Theorell–Chance variant, `E + S <--> Eprime + P` with
 `Eprime <--> E`, has the ordinary uni-uni seed's denominator terms and its three fitted
 constants: it is the same rate equation. No other iso starting mechanism has the
@@ -584,9 +603,6 @@ pairs, five typed allosteric regulators all required, four subunits.
 - The order of `init_mechanisms`: today's candidates keep their relative order and are no
   longer its first 239.
 - Leaving out the uni-uni Theorell–Chance variant as a duplicate.
-- Leaving out the ping-pong iso seeds whose kinetic groups each hold one step, though
-  they are degenerate and an ordinary degenerate seed is replaced. Two exist on the test
-  reaction. Replacing them would add up to 6 mechanisms, each a phantom by two constants.
 - Applying the replacement of degenerate seeds to the seeds with two iso steps as well,
   where 12 of the 18 replacements are phantoms.
 - No switch for the larger first batch, read from the maintainer's acceptance of the
