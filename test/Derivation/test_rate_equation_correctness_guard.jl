@@ -1819,8 +1819,10 @@ end
 end
 
 @testset "every sampled census mechanism is finite on every face" begin
-    # An aggregate pin over a seed set: 300 mechanisms sampled from init_mechanisms and one
-    # round of expansion (`candidate_mechanisms`) of the bi-bi and ping-pong reactions.
+    # An aggregate pin over a seed set: mechanisms sampled from init_mechanisms and one
+    # round of expansion (`candidate_mechanisms`) of the bi-bi and ping-pong reactions, 300
+    # of the ordinary ones and 150 of the iso ones, sampled separately so that neither kind
+    # crowds out the other.
     bibi = @enzyme_reaction begin
         substrates: A[C], B[N]
         products: P[C], Q[N]
@@ -1834,9 +1836,12 @@ end
         seeds = _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(rxn))
         append!(mechs, seeds, _testhelper_children(rxn, seeds))
     end
-    sample = mechs[randperm(Random.MersenneTwister(6), length(mechs))[1:300]]
-    @test isempty(filter(m -> !_testhelper_finite_on_every_face(
-                             m; rng = Random.MersenneTwister(5)), sample))
+    for (iso, n, seed) in ((false, 300, 6), (true, 150, 7))
+        kind = filter(m -> _testhelper_iso(m) == iso, mechs)
+        sample = kind[randperm(Random.MersenneTwister(seed), length(kind))[1:n]]
+        @test isempty(filter(m -> !_testhelper_finite_on_every_face(
+                                 m; rng = Random.MersenneTwister(5)), sample))
+    end
 end
 
 @testset "a redundant steady-state binding traps S1-bound enzyme at zero substrates" begin

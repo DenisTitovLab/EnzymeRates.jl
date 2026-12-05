@@ -2043,8 +2043,9 @@ end
 
 @testset "Allosteric mechanism — a split keeps its parent's interior verdict" begin
     # An aggregate check over the bi-bi seed set (the exception to writing every fixture
-    # inline): each split child of a seed tagged as below, one parent in
-    # ten. Both parts of a split group inherit its tag, and admission's interior reads
+    # inline): each split child of a seed tagged as below, one parent in ten, the ordinary
+    # parents and the iso ones drawn separately so that neither kind crowds out the
+    # other. Both parts of a split group inherit its tag, and admission's interior reads
     # each edge's tag, so every split the move builds (zero-flux parts at rapid
     # equilibrium) has its parent's interior verdict: the split search's guard rejects
     # every split of a parent the interior refuses.
@@ -2057,13 +2058,16 @@ end
         [(t = copy(vt); t[s] .= :OnlyA; t)
          for s in EnzymeRates.Enumeration._subsets(findall(!, chem))[2:end]]
     end
-    parents = unique(EnzymeRates.Mechanism[
+    tagged = unique(EnzymeRates.Mechanism[
         EnzymeRates.Mechanism(c.catalytic, EnzymeRates.Mechanisms.Allostery(
             t, 1, EnzymeRates.Mechanisms.RegulatorySite[]))
         for m in _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(bi_bi_rxn))
         for c in _testhelper_move(EnzymeRates.Enumeration._expand_split_kinetic_group, m)
-        for t in _testhelper_unfiltered_tags(c)])[1:10:end]
-    accepted = rejected = 0
+        for t in _testhelper_unfiltered_tags(c)])
+    parents = [filter(!_testhelper_iso, tagged)[1:10:end];
+               filter(_testhelper_iso, tagged)[1:10:end]]
+    accepted = Dict(false => 0, true => 0)
+    rejected = Dict(false => 0, true => 0)
     for am in parents
         cm = am.catalytic
         verdict = EnzymeRates.Derivation._admission_interior(
@@ -2085,11 +2089,13 @@ end
             @test EnzymeRates.Derivation._admission_interior(
                 child, EnzymeRates.Derivation._built_reading(child)).fault === verdict
         end
-        verdict === EnzymeRates.Derivation._NO_FAULT ? (accepted += 1) : (rejected += 1)
+        tally = verdict === EnzymeRates.Derivation._NO_FAULT ? accepted : rejected
+        tally[_testhelper_iso(am)] += 1
     end
-    # Aggregate pin over the sampled parents: both verdicts occur, so the agreement
-    # means something.
-    @test (accepted, rejected) == (802, 1096)
+    # Aggregate pin over the sampled parents, ordinary then iso: both verdicts occur in
+    # each, so the agreement means something.
+    @test (accepted[false], rejected[false]) == (761, 227)
+    @test (accepted[true], rejected[true]) == (61, 849)
     @test all(
         am -> _testhelper_move(EnzymeRates.Enumeration._expand_split_kinetic_group, am) isa
               Vector, parents)
@@ -10979,15 +10985,19 @@ end
     # child of the two moves, returned or not, has more fitted constants than its parent,
     # and the enumerator returns every child of `_expand_change_allo_state`; and
     # `_enumerator_keeps` reads the :OnlyA and :OnlyI groups alone, which the argument that
-    # the moves reach every irreducible version assumes. The samples: every 7th of the 621
-    # base-tier mechanisms of the bi-bi reaction (89), every 150th of the 3,755 that bind
-    # a competitive inhibitor I (26), and every 3,200th of the 30,595 of at most seven
-    # groups that bind I and a copy of A (10), iso mechanisms among them. The base-tier
-    # sample runs again at two subunits, on its mechanisms that pass
-    # `_hyperbolic_catalysis` (25): the hyperbolic rule (`_hyperbolic_where_required`),
-    # which the two searches for minimal gaining sets read, can refuse a version only above
-    # one subunit. A group takes 3 states, an inhibitor's 4, so seven groups, two of them
-    # inhibitors', give 3,887 versions; the samples keep the testset to about six minutes.
+    # the moves reach every irreducible version assumes. The ordinary and the iso
+    # mechanisms of each population are sampled separately so that neither kind crowds
+    # out the other. The ordinary samples: every 7th of the 278 base-tier mechanisms of
+    # the bi-bi reaction (40), every 150th of the 1,548 that bind a competitive inhibitor
+    # I (11), and every 3,200th of the 15,852 of at most seven groups that bind I and a
+    # copy of A (5). The iso samples: every 18th of the 343 base-tier ones (20), every
+    # 370th of the 2,207 that bind I (6) and every 5,000th of the 14,743 that bind I and
+    # a copy of A (3). The base-tier samples run again at two subunits, on their
+    # mechanisms that pass `_hyperbolic_catalysis` (10 ordinary, 5 iso): the
+    # hyperbolic rule (`_hyperbolic_where_required`), which the two searches for minimal
+    # gaining sets read, can refuse a version only above one subunit. A group takes 3
+    # states, an inhibitor's 4, so seven groups, two of them inhibitors', give 3,887
+    # versions; the samples keep the testset to about two and a half minutes.
     EN = EnzymeRates.Enumeration
     plain_rxn = @enzyme_reaction begin
         substrates: A[CX], B[N]
@@ -11010,15 +11020,21 @@ end
     end
     at_most_seven_groups(c) = length(EN._kinetic_groups(c.mechanism.catalytic)) <= 7
     populations = [
-        (plain_rxn, EN.candidate_mechanisms(plain_rxn), 7),
-        (inhibitor_rxn, EN.candidate_mechanisms(inhibitor_rxn), 150),
-        (copy_rxn, filter(at_most_seven_groups, EN.candidate_mechanisms(copy_rxn)), 3200)]
-    @test [length(population) for (_, population, _) in populations] == [621, 3755, 30595]
-    samples = [(rxn, population[1:step:end]) for (rxn, population, step) in populations]
-    @test [length(parents) for (_, parents) in samples] == [89, 26, 10]
-    (_, base_sample) = first(samples)
-    hyperbolic = filter(EN._hyperbolic_catalysis, base_sample)
-    @test length(hyperbolic) == 25
+        (plain_rxn, EN.candidate_mechanisms(plain_rxn), 7, 18),
+        (inhibitor_rxn, EN.candidate_mechanisms(inhibitor_rxn), 150, 370),
+        (copy_rxn, filter(at_most_seven_groups, EN.candidate_mechanisms(copy_rxn)), 3200,
+         5000)]
+    ordinary = [filter(!_testhelper_iso, population) for (_, population) in populations]
+    iso = [filter(_testhelper_iso, population) for (_, population) in populations]
+    @test length.(ordinary) == [278, 1548, 15852]
+    @test length.(iso) == [343, 2207, 14743]
+    samples = [[(rxn, o[1:step:end])
+                for ((rxn, _, step, _), o) in zip(populations, ordinary)];
+               [(rxn, i[1:step:end]) for ((rxn, _, _, step), i) in zip(populations, iso)]]
+    @test [length(parents) for (_, parents) in samples] == [40, 11, 5, 20, 6, 3]
+    hyperbolic = filter(EN._hyperbolic_catalysis, [samples[1][2]; samples[4][2]])
+    @test (count(!_testhelper_iso, hyperbolic), count(_testhelper_iso, hyperbolic)) ==
+          (10, 5)
     runs = [[(rxn, 1, parents) for (rxn, parents) in samples];
             (two_subunit_rxn, 2, hyperbolic)]
     for (rxn, oligomeric_state, parents) in runs, c in parents
@@ -11037,9 +11053,11 @@ end
 @testset "change_allo_state gains a constant on mechanisms with two regulators" begin
     # An aggregate check over a sample of starting mechanisms, the exception to writing
     # every mechanism inline, and the only testset that runs the gain check on regulatory
-    # ligands: every 4,000th of the 73,004 starting mechanisms that bind R and S at sites
-    # of their own (19), and the children of `_expand_merge_regulatory_sites` that put the
-    # two at one site and that the enumerator returns. Every child of
+    # ligands: every 4,000th of the 19,456 ordinary starting mechanisms that bind R and S
+    # at sites of their own (5) and every 18,000th of the 53,548 iso ones (3), drawn
+    # separately so that neither kind crowds out the other, and the children of
+    # `_expand_merge_regulatory_sites` that put the two at one site and that the
+    # enumerator returns. Every child of
     # `_expand_change_allo_state`, a kinetic group's or a ligand's, has more fitted
     # constants than its parent. On this sample every ligand not yet :NonequalAI gives a
     # child, which adds one constant, so the check drops no ligand's child.
@@ -11051,11 +11069,13 @@ end
         allosteric_regulators: R, S
     end
     starting = EN.candidate_mechanisms(rxn)
-    @test length(starting) == 73004
-    separate = starting[1:4000:end]
+    ordinary = filter(!_testhelper_iso, starting)
+    iso = filter(_testhelper_iso, starting)
+    @test (length(ordinary), length(iso)) == (19456, 53548)
+    separate = [ordinary[1:4000:end]; iso[1:18000:end]]
     shared = filter(EN._enumerator_returns,
                     [k for p in separate for k in EN._expand_merge_regulatory_sites(p)])
-    @test length(separate) == 19
+    @test (count(!_testhelper_iso, separate), count(_testhelper_iso, separate)) == (5, 3)
     @test all(p -> length(p.mechanism.allosteric.regulatory_sites) == 2, separate)
     @test !isempty(shared)
     @test all(p -> length(p.mechanism.allosteric.regulatory_sites) == 1, shared)
@@ -12004,9 +12024,8 @@ end
         collect(_testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(bi_bi_rxn))))
     @test !isempty(init)
     _testhelper_holds_tc(m) = any(_testhelper_is_tc, m.catalytic.steps)
-    # The steady-state groups but an iso step's: an iso mechanism of bi_bi_rxn holds one
-    # iso step, alone in its group.
-    n_ss(m) = count(fs -> !first(fs), _testhelper_group_flags(m)) - _testhelper_iso(m)
+    # The steady-state groups but those of iso steps, each of which is alone in its group.
+    n_ss(m) = count(fs -> !first(fs), _testhelper_group_flags(m)) - _testhelper_iso_steps(m)
     _testhelper_kind(m) =
         _testhelper_holds_chemistry(m) ? :seed :
         _testhelper_holds_tc(m) ? :theorell_chance :
@@ -14245,11 +14264,14 @@ end
         out = [level]
         for _ in 1:2
             next = EnzymeRates.Mechanism[]
-            for m in level, c in _testhelper_moves(m, rxn)
-                kinds_kept &= _testhelper_iso(c) == _testhelper_iso(m) &&
-                    _testhelper_holds_chemistry(c) == _testhelper_holds_chemistry(m)
-                c in seen && continue
-                push!(seen, c); push!(next, c)
+            for m in level
+                kinds = (_testhelper_iso(m), _testhelper_holds_chemistry(m))
+                for c in _testhelper_moves(m, rxn)
+                    kinds_kept &=
+                        (_testhelper_iso(c), _testhelper_holds_chemistry(c)) == kinds
+                    c in seen && continue
+                    push!(seen, c); push!(next, c)
+                end
             end
             level = next
             push!(out, level)
@@ -14268,13 +14290,12 @@ end
     # The moves neither add nor remove a chemistry isomerization or a form of the second
     # conformation, so the levels part into those grown from the 264 ordinary init
     # mechanisms and those grown from the 307 iso ones. The counts that follow are first
-    # of the ordinary levels grown from the 62 seeds that hold a chemistry
-    # isomerization. Without the copy rule
-    # level 1 would hold 1,749: the 120 seed-level placements whose every complex has
-    # a productive twin and whose dwell gauge is consistent are not emitted, and the
-    # 240 whose gauge fails, the shared-group family of Case 3, are. 8,694 level-2
-    # mechanisms hold a copy group whose every complex has a productive twin and
-    # whose gauge fails. Without the flip rule the levels would hold 62, 1,649 and
+    # of the ordinary levels grown from the 62 seeds that hold a chemistry isomerization.
+    # Without the copy rule level 1 would hold 1,749: the 120 seed-level placements whose
+    # every complex has a productive twin and whose dwell gauge is consistent are not
+    # emitted, and the 240 whose gauge fails, the shared-group family of Case 3, are.
+    # 8,694 level-2 mechanisms hold a copy group whose every complex has a productive twin
+    # and whose gauge fails. Without the flip rule the levels would hold 62, 1,649 and
     # 31,730: it leaves out 20 seed children at level 1 and 348 mechanisms at level 2,
     # each holding a qualifying chain whose isomerization and at least one flank are
     # steady state. The 202 merged and Theorell–Chance variants, which hold none, grow
@@ -14327,9 +14348,14 @@ end
     # keeps a direction, an order or a group number the constructor would change.
     init = _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(bi_bi_rxn))
     kids = _testhelper_children(bi_bi_rxn, init)
-    @test length(init) == 420
-    @test length(kids) == 11976
-    @test count(k -> _testhelper_is_allosteric(k), kids) == 10014
+    # The ordinary init mechanisms and their children, then the iso ones and theirs.
+    for (iso, n_init, n_kids, n_allosteric) in ((false, 239, 4779, 3781),
+                                                (true, 181, 7197, 6233))
+        @test count(m -> _testhelper_iso(m) == iso, init) == n_init
+        @test count(k -> _testhelper_iso(k) == iso, kids) == n_kids
+        @test count(k -> _testhelper_iso(k) == iso && _testhelper_is_allosteric(k), kids) ==
+              n_allosteric
+    end
     @test all(c -> _testhelper_build(_testhelper_written(c)) == c, [init; kids])
 end
 
@@ -16679,9 +16705,7 @@ end
     # :OnlyA and :OnlyI, but those the guard refuses. The guard refuses a
     # rapid-equilibrium binding alone :OnlyA (`_FAST_STEP_PINNED`), and, where S binds
     # at steady state, the iso step and P's binding :OnlyA together: S still binds into
-    # EprimeP in the inactive conformation, and nothing leaves it (`_FILLED`). The seeds'
-    # 28 allosteric children are more than 20, so the iso seeds' children without a site
-    # are given as state assignments (`_testhelper_with_states`).
+    # EprimeP in the inactive conformation, and nothing leaves it (`_FILLED`).
     rxn = @enzyme_reaction begin
         substrates: S[C]
         products: P[C]
@@ -16792,15 +16816,122 @@ end
             ES <--> EP :: EqualAI
         end
     end
-    # The iso seed `m` with the groups `set` :OnlyA, at two subunits.
-    _testhelper_tagged(m, set) = _testhelper_with_states(
-        m, [g in set ? :OnlyA : :EqualAI for g in 1:3]; oligomeric_state = 2)
-    refused = [(s_slow, [3], EnzymeRates.Derivation._FAST_STEP_PINNED),
-               (s_slow, [2, 3], EnzymeRates.Derivation._FILLED),
-               (p_slow, [1], EnzymeRates.Derivation._FAST_STEP_PINNED)]
-    iso_tagged = [_testhelper_tagged(m, set) for m in (s_slow, p_slow)
-                  for set in [[1], [2], [3], [1, 2], [1, 3], [2, 3], [1, 2, 3]]
-                  if !any(((r, s, _),) -> r == m && s == set, refused)]
+    # The iso seeds' children without a site: s_slow's, then p_slow's.
+    iso_tagged = [
+        @enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S <--> EprimeP :: OnlyA
+                Eprime <--> E :: EqualAI
+                Eprime + P ⇌ EprimeP :: EqualAI
+            end
+        end),
+        @enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S <--> EprimeP :: EqualAI
+                Eprime <--> E :: OnlyA
+                Eprime + P ⇌ EprimeP :: EqualAI
+            end
+        end),
+        @enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S <--> EprimeP :: OnlyA
+                Eprime <--> E :: OnlyA
+                Eprime + P ⇌ EprimeP :: EqualAI
+            end
+        end),
+        @enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S <--> EprimeP :: OnlyA
+                Eprime <--> E :: EqualAI
+                Eprime + P ⇌ EprimeP :: OnlyA
+            end
+        end),
+        @enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S <--> EprimeP :: OnlyA
+                Eprime <--> E :: OnlyA
+                Eprime + P ⇌ EprimeP :: OnlyA
+            end
+        end),
+        @enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S ⇌ EprimeP :: EqualAI
+                Eprime <--> E :: OnlyA
+                Eprime + P <--> EprimeP :: EqualAI
+            end
+        end),
+        @enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S ⇌ EprimeP :: OnlyA
+                Eprime <--> E :: OnlyA
+                Eprime + P <--> EprimeP :: EqualAI
+            end
+        end),
+        @enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S ⇌ EprimeP :: EqualAI
+                Eprime <--> E :: EqualAI
+                Eprime + P <--> EprimeP :: OnlyA
+            end
+        end),
+        @enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S ⇌ EprimeP :: OnlyA
+                Eprime <--> E :: EqualAI
+                Eprime + P <--> EprimeP :: OnlyA
+            end
+        end),
+        @enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S ⇌ EprimeP :: EqualAI
+                Eprime <--> E :: OnlyA
+                Eprime + P <--> EprimeP :: OnlyA
+            end
+        end),
+        @enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S ⇌ EprimeP :: OnlyA
+                Eprime <--> E :: OnlyA
+                Eprime + P <--> EprimeP :: OnlyA
+            end
+        end)]
+    # The iso seeds' sets of groups :OnlyA that the guard refuses, each with its fault.
+    refused_iso = [
+        @_testhelper_unguarded(@enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S <--> EprimeP :: EqualAI
+                Eprime <--> E :: EqualAI
+                Eprime + P ⇌ EprimeP :: OnlyA
+            end
+        end)) => EnzymeRates.Derivation._FAST_STEP_PINNED,
+        @_testhelper_unguarded(@enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S <--> EprimeP :: EqualAI
+                Eprime <--> E :: OnlyA
+                Eprime + P ⇌ EprimeP :: OnlyA
+            end
+        end)) => EnzymeRates.Derivation._FILLED,
+        @_testhelper_unguarded(@enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S ⇌ EprimeP :: OnlyA
+                Eprime <--> E :: EqualAI
+                Eprime + P <--> EprimeP :: EqualAI
+            end
+        end)) => EnzymeRates.Derivation._FAST_STEP_PINNED]
     iso_sites = [
         @enzyme_mechanism(begin
             substrates: S ; products: P ; oligomeric_state: 2
@@ -16924,8 +17055,8 @@ end
               EnzymeRates.Derivation._FAST_STEP_PINNED
         @test !EnzymeRates.Enumeration._kept_forms_keep_a_binding(refused)
     end
-    for (m, set, fault) in refused
-        @test EnzymeRates.Derivation._guard(_testhelper_tagged(m, set)).fault === fault
+    for (am, fault) in refused_iso
+        @test EnzymeRates.Derivation._guard(am).fault === fault
     end
     for am in p_slow_s_sites
         @test EnzymeRates.Derivation._guard(am).fault ===

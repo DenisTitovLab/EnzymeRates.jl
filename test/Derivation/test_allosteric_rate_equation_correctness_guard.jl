@@ -4128,13 +4128,16 @@ end
 end
 
 @testset "sampled taggings: the rule agrees with the mass-action oracles" begin
-    # An aggregate check over a population: 60 taggings of the plain init mechanisms of
-    # the bi-bi and ping-pong reactions, sorted by their text so that the sample does not
-    # depend on the enumeration order, each built without the guard. 40 tag one random
-    # nonempty set of groups :OnlyA; 20 draw a state for each group, at least one :OnlyI.
-    # An admitted law agrees with both oracles on every face. A mechanism rejected for a
-    # pinned step has a step that the tests' own statement of the rule cannot switch off,
-    # and the ε-path oracle finds no path to the limit.
+    # An aggregate check over a population: taggings of the plain init mechanisms of the
+    # bi-bi and ping-pong reactions, sorted by their text so that the sample does not
+    # depend on the enumeration order, each built without the guard. The ordinary and the
+    # iso mechanisms are sampled separately, each with its own random stream, so that
+    # neither kind crowds out the other: 60 taggings of the ordinary ones, 30 of the iso
+    # ones. Two in three tag one random nonempty set of groups :OnlyA; the rest draw a
+    # state for each group, at least one :OnlyI. An admitted law agrees with both oracles
+    # on every face. A mechanism rejected for a pinned step has a step that the tests' own
+    # statement of the rule cannot switch off, and the ε-path oracle finds no path to the
+    # limit.
     D = EnzymeRates.Derivation
     bibi = @enzyme_reaction begin
         substrates: A[C], B[N]
@@ -4144,51 +4147,58 @@ end
         substrates: A[CX], B[N]
         products: P[C], Q[NX]
     end
-    plain = sort!(unique([m for rxn in (bibi, pingpong)
-                          for m in _testhelper_mechanisms(
-                              EnzymeRates.Enumeration.init_mechanisms(rxn))
-                          if !_testhelper_is_allosteric(m)]); by = m -> sprint(show, m))
-    rng = Random.MersenneTwister(20261119)
-    function _testhelper_random_tagging(holds_only_i::Bool)
-        m = rand(rng, plain)
-        G = length(_testhelper_group_members(m.catalytic))
-        states = if holds_only_i
-            s = Symbol[]
-            while !(:OnlyI in s)
-                s = rand(rng, [:EqualAI, :OnlyA, :OnlyI], G)
+    every_plain = sort!(unique([m for rxn in (bibi, pingpong)
+                                for m in _testhelper_mechanisms(
+                                    EnzymeRates.Enumeration.init_mechanisms(rxn))
+                                if !_testhelper_is_allosteric(m)]);
+                        by = m -> sprint(show, m))
+    for (iso, n_only_a, n_only_i, seed, n_admitted, n_pinned) in
+            ((false, 40, 20, 20261119, 10, 3), (true, 20, 10, 20261121, 12, 6))
+        plain = filter(m -> _testhelper_iso(m) == iso, every_plain)
+        rng = Random.MersenneTwister(seed)
+        function _testhelper_random_tagging(holds_only_i::Bool)
+            m = rand(rng, plain)
+            G = length(_testhelper_group_members(m.catalytic))
+            states = if holds_only_i
+                s = Symbol[]
+                while !(:OnlyI in s)
+                    s = rand(rng, [:EqualAI, :OnlyA, :OnlyI], G)
+                end
+                s
+            else
+                bits = rand(rng, 1:(2^G - 1))
+                [isodd(bits >> (g - 1)) ? :OnlyA : :EqualAI for g in 1:G]
             end
-            s
-        else
-            bits = rand(rng, 1:(2^G - 1))
-            [isodd(bits >> (g - 1)) ? :OnlyA : :EqualAI for g in 1:G]
+            EnzymeRates.Mechanism(m.catalytic, EnzymeRates.Mechanisms.Allostery(states, 1,
+                                            EnzymeRates.Mechanisms.RegulatorySite[]))
         end
-        EnzymeRates.Mechanism(m.catalytic, EnzymeRates.Mechanisms.Allostery(states, 1,
-                                        EnzymeRates.Mechanisms.RegulatorySite[]))
-    end
-    sample = [[_testhelper_random_tagging(false) for _ in 1:40];
-              [_testhelper_random_tagging(true) for _ in 1:20]]
-    faults = [D._guard(am).fault for am in sample]
-    for (am, fault) in zip(sample, faults)
-        if fault === D._NO_FAULT
-            @test all(_testhelper_admission_agreement(am; rng))
-        elseif fault === D._FAST_STEP_PINNED
-            @test :cannot_switch_off in _testhelper_reading(am, :all_lose_affinity)
-            @test _testhelper_epath_verdict(am; rng) === :no_path
+        sample = [[_testhelper_random_tagging(false) for _ in 1:n_only_a];
+                  [_testhelper_random_tagging(true) for _ in 1:n_only_i]]
+        faults = [D._guard(am).fault for am in sample]
+        for (am, fault) in zip(sample, faults)
+            if fault === D._NO_FAULT
+                @test all(_testhelper_admission_agreement(am; rng))
+            elseif fault === D._FAST_STEP_PINNED
+                @test :cannot_switch_off in _testhelper_reading(am, :all_lose_affinity)
+                @test _testhelper_epath_verdict(am; rng) === :no_path
+            end
         end
+        @test count(==(D._NO_FAULT), faults) >= n_admitted
+        @test count(==(D._FAST_STEP_PINNED), faults) >= n_pinned
     end
-    @test count(==(D._NO_FAULT), faults) >= 10
-    @test count(==(D._FAST_STEP_PINNED), faults) >= 3
 end
 
 @testset "sampled taggings: the energy-level rule agrees with the oracles" begin
     # An aggregate check over a population: the nonempty :OnlyA sets of the plain init
     # mechanisms of 8 steps or fewer of the bi-bi and ping-pong reactions, sorted by their
     # text so that the sample does not depend on the enumeration order, each built without
-    # the guard. 40 random ones that the guard admits only by a reading it searched, none
-    # of its three built readings passing, agree with both oracles on every face, the
-    # ε-path oracle along the corner directions under the reading the guard admitted with.
-    # At least 5 of them are admitted with a step that loses its reverse direction, which
-    # no built reading does.
+    # the guard. Random ones that the guard admits only by a reading it searched, none of
+    # its three built readings passing, agree with both oracles on every face, the ε-path
+    # oracle along the corner directions under the reading the guard admitted with: 40 of
+    # the ordinary mechanisms and 20 of the iso ones, sampled separately, each with its own
+    # random stream, so that neither kind crowds out the other. At least 5 of the ordinary
+    # ones and 19 of the iso ones are admitted with a step that loses its reverse
+    # direction, which no built reading does.
     D = EnzymeRates.Derivation
     bibi = @enzyme_reaction begin
         substrates: A[C], B[N]
@@ -4198,37 +4208,41 @@ end
         substrates: A[CX], B[N]
         products: P[C], Q[NX]
     end
-    plain = sort!(unique([m for rxn in (bibi, pingpong)
-                          for m in _testhelper_mechanisms(
-                              EnzymeRates.Enumeration.init_mechanisms(rxn))
-                          if !_testhelper_is_allosteric(m) &&
-                             length(m.catalytic.steps) <= 8]);
-                  by = m -> sprint(show, m))
+    every_plain = sort!(unique([m for rxn in (bibi, pingpong)
+                                for m in _testhelper_mechanisms(
+                                    EnzymeRates.Enumeration.init_mechanisms(rxn))
+                                if !_testhelper_is_allosteric(m) &&
+                                   length(m.catalytic.steps) <= 8]);
+                        by = m -> sprint(show, m))
     built(am) = [D._built_reading(am, r) for r in instances(D._SlowUptakeReading)]
-    rng = Random.MersenneTwister(20261120)
-    sample = EnzymeRates.Mechanism[]
-    # The 40 take 188 draws, and 37 of them are iso mechanisms; the bound only stops a
-    # guard that admits fewer from drawing forever.
-    for _ in 1:10_000
-        length(sample) == 40 && break
-        m = rand(rng, plain)
-        G = length(_testhelper_group_members(m.catalytic))
-        bits = rand(rng, 1:(2^G - 1))
-        am = EnzymeRates.Mechanism(
-            m.catalytic,
-            EnzymeRates.Mechanisms.Allostery(
-                [isodd(bits >> (g - 1)) ? :OnlyA : :EqualAI for g in 1:G], 1,
-                EnzymeRates.Mechanisms.RegulatorySite[]))
-        g = D._guard_with_reading(am)
-        searched = g.verdict === D._WELL_POSED && !(g.reading in built(am))
-        searched && !(am in sample) && push!(sample, am)
-    end
-    @test length(sample) == 40
-    for am in sample
-        @test all(_testhelper_admission_agreement(am; rng, corners = true))
-    end
     admitting(am) = _testhelper_reading(D._guard_with_reading(am).reading)
-    @test count(am -> :loses_reverse in admitting(am), sample) >= 5
+    for (iso, n, seed, n_loses_reverse) in ((false, 40, 20261120, 5),
+                                            (true, 20, 20261122, 19))
+        plain = filter(m -> _testhelper_iso(m) == iso, every_plain)
+        rng = Random.MersenneTwister(seed)
+        sample = EnzymeRates.Mechanism[]
+        # The ordinary 40 take 1,215 draws and the iso 20 take 51; the bound only stops a
+        # guard that admits fewer from drawing forever.
+        for _ in 1:10_000
+            length(sample) == n && break
+            m = rand(rng, plain)
+            G = length(_testhelper_group_members(m.catalytic))
+            bits = rand(rng, 1:(2^G - 1))
+            am = EnzymeRates.Mechanism(
+                m.catalytic,
+                EnzymeRates.Mechanisms.Allostery(
+                    [isodd(bits >> (g - 1)) ? :OnlyA : :EqualAI for g in 1:G], 1,
+                    EnzymeRates.Mechanisms.RegulatorySite[]))
+            g = D._guard_with_reading(am)
+            searched = g.verdict === D._WELL_POSED && !(g.reading in built(am))
+            searched && !(am in sample) && push!(sample, am)
+        end
+        @test length(sample) == n
+        for am in sample
+            @test all(_testhelper_admission_agreement(am; rng, corners = true))
+        end
+        @test count(am -> :loses_reverse in admitting(am), sample) >= n_loses_reverse
+    end
 end
 
 @testset "joint R1 rejects a mechanism whose bridges cut the tree only together" begin
