@@ -3436,10 +3436,11 @@ end
 end
 
 @testset "a kept ter-bi iso seed fits a constant the data cannot determine" begin
-    # B, A and D bind in order, so A's dissociation constant is already fixed by the ratio
-    # of the coefficients of A·B and of B in the rate equation's denominator. The dead-end
-    # complex EprimeAP, which binds A beside P, then adds nothing that pins the iso step's
-    # two rate constants, and the data determine one constant fewer than the seed fits.
+    # The likely reason: B, A and D bind in order, so A's dissociation constant is already
+    # fixed by the ratio of the coefficients of A·B and of B in the rate equation's
+    # denominator. The dead-end complex EprimeAP, which binds A beside P, then adds nothing
+    # that pins the iso step's two rate constants, and the data determine one constant
+    # fewer than the seed fits (ROADMAP's known issue lists the others).
     m = @enzyme_mechanism begin
         substrates: A, B, D
         products: P, Q
