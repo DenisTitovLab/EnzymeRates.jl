@@ -1231,7 +1231,8 @@ end
 
 @testset "the enumeration holds and allocates a bounded number of bytes" begin
     # Aggregate check over the whole bi-bi starting set. It bounds the bytes a candidate
-    # holds and the bytes the enumeration allocates, measured on Julia 1.11.9 and 1.13.4.
+    # holds and the bytes the enumeration allocates; each number below names the Julia
+    # version it was measured on.
     # On one Julia version the bytes held are the same in every process: on all three CI
     # runners each ordinary candidate held 1,594 bytes, and the bytes allocated agreed
     # within 2.5%. Time and peak memory depend on the machine. On the macOS CI
@@ -1255,33 +1256,39 @@ end
     end
     start, start_bytes = _testhelper_value_and_bytes(
         () -> EnzymeRates.Enumeration.candidate_mechanisms(rxn))
-    held = Base.summarysize(start) / length(start)
+    # The bytes a candidate of `cs` holds on average.
+    held(cs) = Base.summarysize(cs) / length(cs)
+    held_ordinary = held(filter(!_testhelper_iso, start))
+    held_iso = held(filter(_testhelper_iso, start))
     candidate = _testhelper_candidate(parent)
     children, expand_bytes = _testhelper_value_and_bytes(
         () -> EnzymeRates.Enumeration.candidate_mechanisms(rxn, candidate))
-    @info "bi-bi enumeration: $(round(Int, held)) bytes held per candidate; " *
-          "$start_bytes bytes allocated by the starting set, $expand_bytes by one expansion"
+    @info "bi-bi enumeration: $(round(Int, held_ordinary)) bytes held per ordinary " *
+          "candidate, $(round(Int, held_iso)) per iso one; $start_bytes bytes allocated " *
+          "by the starting set, $expand_bytes by one expansion"
     # The bounds hold for a known amount of work: fewer candidates or children would
     # allocate less and pass. The 420 starting mechanisms are the 239 ordinary ones and
     # 181 iso ones, none degenerate. The 33 children are the 6 of the flip and split
     # moves, the 25 sets of the parent's five groups tagged :OnlyA that the enumerator
     # returns, and the pairs of substrate bindings and of product bindings tagged
     # :NonequalAI, which it refuses tagged :OnlyA.
-    @test length(start) == 420
+    @test length(start) == 420 && count(_testhelper_iso, start) == 181
     @test length(children) == 33
-    # 1,659.8 bytes on Julia 1.13.4: 1,593.6 for an ordinary candidate, the same in every
-    # process on Julia 1.11.9 and 1.13.4, and 1,752.4 for an iso one, which has one or two
-    # forms and a step more. So the margin of 3.5% only allows for an untested Julia
-    # version. A field derived from the steps and stored on `Mechanism`, `Step` or the
-    # candidate's record of a form raises it: one `Int` vector on `Mechanism` adds about
-    # 106 bytes.
-    @test held < 1_720
+    # The bytes held per candidate, the ordinary and the iso ones apart, so that each bound
+    # is as sharp as one over a single kind. An ordinary candidate holds 1,593.6 bytes, the
+    # same in every process on Julia 1.11.9 and 1.13.4; an iso one, which has one or two
+    # forms and a step more, holds 1,752.4 on 1.13.4. Each bound sits 3.5% above, a margin
+    # that only allows for an untested Julia version. A field derived from the steps and
+    # stored on `Mechanism`, `Step` or the candidate's record of a form raises both: one
+    # `Int` vector on `Mechanism` takes the ordinary mean to 1,700.
+    @test held_ordinary < 1_650
+    @test held_iso < 1_814
     # More work per candidate raises the bytes allocated. Each bound sits 25% above the
-    # larger of its two values. The starting set: 70,864,968 bytes on 1.13; on 1.11, where
-    # it was not measured, the bound assumes the 9.7% more that 1.11 allocated for the
-    # ordinary starting set.
+    # larger of its values on Julia 1.11.9 and 1.13.4. The starting set: 70,864,968 bytes
+    # on 1.13.4. It was not measured on 1.11.9; the bound assumes 9.7% more there, as for
+    # the ordinary starting set alone (42,568,056 bytes on 1.11.9, 38,811,320 on 1.13.4).
     @test start_bytes < 97_000_000
-    # One expansion: 28,492,448 bytes on 1.11, 30,854,032 on 1.13.
+    # One expansion: 28,492,448 bytes on 1.11.9, 30,854,032 on 1.13.4.
     @test expand_bytes < 38_500_000
 end
 
@@ -1291,11 +1298,11 @@ end
     # are left out), and their 456,671 merged and Theorell–Chance variants that the guard
     # admits. Garbage collection varies with the heap, from about 23% of the call on CI to
     # about 70% under a local heap-size hint, so the budget excludes it. Without it the
-    # call took 75 s alone on a local machine, where CI runners have taken 1.6 to 2.9 times
-    # as long and a macOS runner 8.7 times. The bytes the call allocates do not depend on
-    # garbage collection and were the same in every process on a Julia version; peak
-    # resident memory depends on how the collector sizes the heap, so it is logged and not
-    # bounded.
+    # call took 75 s alone on a local machine on Julia 1.13.4, where CI runners have taken
+    # 1.6 to 2.9 times as long and a macOS runner 8.7 times. The bytes the call allocates
+    # do not depend on garbage collection and were the same in every process on a Julia
+    # version; peak resident memory depends on how the collector sizes the heap, so it is
+    # logged and not bounded.
     run = @timed _testhelper_mechanisms(
         EnzymeRates.Enumeration.init_mechanisms(ter_ter_rxn))
     @info "init_mechanisms on ter-ter: $(round(run.time; digits = 1)) s, " *
@@ -1304,9 +1311,9 @@ end
           "the process's peak resident memory $(round(Sys.maxrss() / 2^30; digits = 2)) GiB"
     @test length(run.value) == 554113
     @test run.time - run.gctime < 800
-    # 189.6 GiB on Julia 1.13.4. On 1.11.9 it was not measured; the bound assumes the 10%
-    # more that 1.11 allocated for the ordinary candidates alone. More work per candidate
-    # raises it.
+    # 189.6 GiB on Julia 1.13.4. It was not measured on 1.11.9; the bound assumes 10% more
+    # there, as for the ordinary candidates alone (89.3 GiB on 1.11.9, 81.2 GiB on
+    # 1.13.4). More work per candidate raises it.
     @test run.bytes < 262 * 2^30
 end
 
@@ -2711,17 +2718,16 @@ end
 end
 
 @testset "seed_mechanisms errors when no mechanism binds every required regulator" begin
-    # Uni-uni with S as its own competitive inhibitor: the only site that carries
-    # neither S nor P is free E, where the copy duplicates ES. No seed exists,
-    # and the beam must say so rather than return nothing.
-    rxn = @enzyme_reaction begin
-        substrates: S[C]
-        products: P[C]
-        competitive_inhibitors: S
-    end
+    # No reaction that declares its regulators is known to reach this error since iso
+    # mechanisms joined the starting set: uni-uni with S, with P, or with S and P as their
+    # own competitive inhibitors; uni-uni with S as its own inhibitor and S and P sharing
+    # the catalytic site; uni-bi with S; bi-uni with P; and uni-uni with S as a required
+    # allosteric regulator all have seeds. So the test requires a competitive inhibitor
+    # that the reaction does not declare, which no move binds, and the beam must say so
+    # rather than return nothing.
     err = try
-        _testhelper_mechanisms(
-            EnzymeRates.Enumeration.seed_mechanisms(rxn, Set{Symbol}(), Set([:S]))); nothing
+        _testhelper_mechanisms(EnzymeRates.Enumeration.seed_mechanisms(
+            uni_uni_rxn, Set{Symbol}(), Set([:I]))); nothing
     catch e
         e
     end
@@ -2730,10 +2736,56 @@ end
     @test startswith(err.msg, "candidate_mechanisms: no mechanism binds every required " *
                               "regulator")
     @test occursin("required regulator", err.msg)
-    @test occursin("competitive inhibitors: S", err.msg)
+    @test occursin("competitive inhibitors: I", err.msg)
     @test occursin("allosteric regulators: none", err.msg)
-    @test occursin("a uni-uni seed has no such site", err.msg)
+    @test occursin("binds only where its complex is not redundant. Mark a regulator " *
+                   "optional", err.msg)
     @test occursin("optional_competitive_inhibitors", err.msg)
+end
+
+@testset "seed_mechanisms: a uni-uni substrate inhibits its iso mechanisms" begin
+    # Uni-uni with S as its own competitive inhibitor. In the ordinary seed a second S at
+    # free E would duplicate ES, so the seed binds no copy. In the two merged iso variants
+    # S's productive binding at E leads straight to the merged complex EprimeP, at steady
+    # state in one, and S binds no Eprime form productively, so S bound at a second site
+    # of free E or free Eprime is a complex of its own: substrate inhibition. The two
+    # complexes interconvert with the iso step's constants, and each mechanism fits 5
+    # constants, all determined by the data.
+    rxn = @enzyme_reaction begin
+        substrates: S[C]
+        products: P[C]
+        competitive_inhibitors: S
+    end
+    s_slow = @enzyme_mechanism begin
+        substrates: S
+        products: P
+        steps: begin
+            (E + S ⇌ ESmod, Eprime + S ⇌ EprimeSmod)
+            E + S <--> EprimeP
+            (Eprime <--> E, EprimeSmod <--> ESmod)
+            Eprime + P ⇌ EprimeP
+        end
+    end
+    p_slow = @enzyme_mechanism begin
+        substrates: S
+        products: P
+        steps: begin
+            (E + S ⇌ ESmod, Eprime + S ⇌ EprimeSmod)
+            E + S ⇌ EprimeP
+            (Eprime <--> E, EprimeSmod <--> ESmod)
+            Eprime + P <--> EprimeP
+        end
+    end
+    seeds = _testhelper_mechanisms(
+        EnzymeRates.Enumeration.seed_mechanisms(rxn, Set{Symbol}(), Set([:S])))
+    @test length(seeds) == 2
+    @test Set(seeds) == Set([s_slow, p_slow])
+    for m in (s_slow, p_slow)
+        @test (_testhelper_fitted(m), _testhelper_identifiable_rank(m)) == (5, 5)
+    end
+end
+
+@testset "seed_mechanisms binds a bi-bi substrate as its own inhibitor" begin
     # Bi-bi with A as its own inhibitor has placements that create a new complex.
     bibi = @enzyme_reaction begin
         substrates: A[C], B[N]

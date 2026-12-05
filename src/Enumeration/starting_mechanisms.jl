@@ -677,9 +677,9 @@ function seed_mechanisms(rxn::Mechanisms.EnzymeReaction, required_allo::Set{Symb
               "(competitive inhibitors: " * list(required_comp) *
               "; allosteric regulators: " * list(required_allo) * "). A substrate or " *
               "product declared as a competitive inhibitor binds only where its complex " *
-              "is not redundant; a uni-uni seed has no such site. Mark a regulator " *
-              "optional with `optional_competitive_inhibitors` or " *
-              "`optional_allosteric_regulators`, or remove its declaration")
+              "is not redundant. Mark a regulator optional with " *
+              "`optional_competitive_inhibitors` or `optional_allosteric_regulators`, " *
+              "or remove its declaration")
     end
     filter!(_enumerator_returns, seeds)
 end
