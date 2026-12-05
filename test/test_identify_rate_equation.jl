@@ -836,10 +836,10 @@ end
     # leaves it at rapid equilibrium, and the iso step returns Eprime to E. With k1 and
     # km1 the S binding's constants, k2 the iso step's and K_P the P binding's, the
     # denominator holds S·P with coefficient k1·km1·Keq / (K_P·k2·N), N = k1 + km1·Keq:
-    # 50 at these constants, against 5 for S and 5.5 for P. No ordinary uni-uni mechanism
-    # has that term. The rates are noiseless, on a grid of S and P that sets both high
-    # together, five groups each holding every S and every P once, and the search runs
-    # with the settings of the "mechanism recovery" testset.
+    # 50 at these constants, against 5 for S and 5.5 for P. The ordinary seed's
+    # denominator, 1 + S/K_S + P/K_P, has no such term. The rates are noiseless, on a grid
+    # of S and P that sets both high together, five groups each holding every S and every
+    # P once, and the search runs with the settings of the "mechanism recovery" testset.
     iso = @enzyme_mechanism begin
         substrates: S
         products: P

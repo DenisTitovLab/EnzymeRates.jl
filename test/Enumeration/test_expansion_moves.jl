@@ -12860,8 +12860,8 @@ end
         # Theorell–Chance variants; then the 51 iso seeds and their 130 variants.
         # 8 of the 55 seeds hold a qualifying chain whose isomerization is steady state;
         # its two flanks never flip (`_chain_flank_groups`), and with them the seeds
-        # would have 220 flip children. The variants hold no isomerization, so no chain,
-        # and each flip child of a variant flips one group: each of the 108 two-group
+        # would have 220 flip children. The ordinary variants hold no isomerization, so
+        # no chain, and each flip child of one flips one group: each of the 108 two-group
         # merged variants holds two flip units, each of the 56 three-group ones one, and
         # the 20 Theorell–Chance ones none, so the variants have 2 × 108 + 56 = 272.
         # 4 of the 51 iso seeds hold such a chain and no iso variant does. The iso

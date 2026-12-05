@@ -1316,7 +1316,8 @@ let children = [c
                 for m in _testhelper_mechanisms(
                     EnzymeRates.Enumeration.init_mechanisms(_testhelper_inhibitor_rxn))
                 for c in _testhelper_plain_moves(m, _testhelper_inhibitor_rxn)]
-@testset "the guard rejects some children; only an inhibitor's group is :OnlyI" begin
+@testset "754 of 8551 ordinary and 1180 of 10491 iso children fail the guard; only an \
+          inhibitor's group is :OnlyI" begin
     # The moves give the census bi-bi seeds with inhibitors A and I 8551 children of the
     # ordinary seeds and 10491 of the iso ones. The guard rejects 754 and 1180 of them,
     # which candidate_mechanisms drops: the tagging move emits every set of :OnlyA groups
