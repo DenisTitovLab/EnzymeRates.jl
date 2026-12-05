@@ -942,9 +942,10 @@ end
     # it out. Its merged base holds S (E + S → EprimeP), P (Eprime + P ⇌ EprimeP) and the
     # iso step, steady state, which stops the turnover cycle: C fails exactly when S and P,
     # the exits of the merged complex EprimeP, both stay RE, so {S} and {P} are the
-    # variants. Its Theorell–Chance base holds E + S → Eprime + P, whose variant joins E and
-    # Eprime, the two forms of the iso step: it gives the rate equation of the ordinary
-    # seed, and `init_mechanisms` leaves it out.
+    # variants. {S, P} passes too, but a variant flips an inclusion-minimal set of groups
+    # (`_minimal_flips`), and {S, P} holds {S}. Its Theorell–Chance base holds
+    # E + S → Eprime + P, whose variant joins E and Eprime, the two forms of the iso step:
+    # it gives the rate equation of the ordinary seed, and `init_mechanisms` leaves it out.
     seed = @enzyme_mechanism begin
         substrates: S; products: P
         steps: begin
@@ -980,11 +981,28 @@ end
     iso = filter(_testhelper_iso, uu)
     @test length(iso) == 2
     @test Set(iso) == Set([s_slow, p_slow])
-    @test Set(_testhelper_move(ER._seed_variants, seed, uni_uni_rxn)) ==
-          Set([s_slow, p_slow, tc])
+    variants = _testhelper_move(ER._seed_variants, seed, uni_uni_rxn)
+    @test length(variants) == 3
+    @test Set(variants) == Set([s_slow, p_slow, tc])
     @test seed ∉ uu && tc ∉ uu
-    # The left-out variant fits as many constants as the ordinary seed.
+    # The left-out variant gives the ordinary seed's rate equation. By mass action its rate
+    # is (k1·k2·S − km1·km2·P) / (k2 + km2 + k1·S + km1·P), with k1 and km1 the constants
+    # of E + S <--> Eprime + P and k2 and km2 those of Eprime <--> E: reversible
+    # Michaelis–Menten with kcat = k2, K_S = (k2 + km2)/k1 and K_P = (k2 + km2)/km1. So the
+    # seed's law with those constants gives the variant's rates; km2 follows from the
+    # Haldane relation k1·k2 = km1·km2·Keq.
     @test _testhelper_fitted(tc) == _testhelper_fitted(_testhelper_uni_seed) == 3
+    rate_tc = compile_rate_equation(tc)
+    rate_seed = compile_rate_equation(_testhelper_uni_seed)
+    rng = Random.MersenneTwister(938)
+    for _ in 1:20
+        k1, km1, k2, Keq, S, P = exp.(2 .* randn(rng, 6))
+        km2 = k1 * k2 / (km1 * Keq)
+        p_tc = (k_E_S_to_Eprime_P = k1, k_Eprime_P_to_E_S = km1, k_Eprime_to_E = k2)
+        p_seed = (K_ES_to_E_S = (k2 + km2) / k1, K_EP_to_E_P = (k2 + km2) / km1,
+                  k_ES_to_EP = k2)
+        @test rate_tc((; S, P), p_tc, Keq) ≈ rate_seed((; S, P), p_seed, Keq)
+    end
 end
 
 @testset "init_mechanisms leaves out an iso seed with one step in every kinetic group" begin
@@ -2718,13 +2736,12 @@ end
 end
 
 @testset "seed_mechanisms errors when no mechanism binds every required regulator" begin
-    # No reaction that declares its regulators is known to reach this error since iso
-    # mechanisms joined the starting set: uni-uni with S, with P, or with S and P as their
-    # own competitive inhibitors; uni-uni with S as its own inhibitor and S and P sharing
-    # the catalytic site; uni-bi with S; bi-uni with P; and uni-uni with S as a required
-    # allosteric regulator all have seeds. So the test requires a competitive inhibitor
-    # that the reaction does not declare, which no move binds, and the beam must say so
-    # rather than return nothing.
+    # No reaction that declares its regulators is known to reach this error: uni-uni with
+    # S, with P, or with S and P as their own competitive inhibitors; uni-uni with S as its
+    # own inhibitor and S and P sharing the catalytic site; uni-bi with S; bi-uni with P;
+    # and uni-uni with S as a required allosteric regulator all have seeds. So the test
+    # requires a competitive inhibitor that the reaction does not declare, which no move
+    # binds, and the beam must say so rather than return nothing.
     err = try
         _testhelper_mechanisms(EnzymeRates.Enumeration.seed_mechanisms(
             uni_uni_rxn, Set{Symbol}(), Set([:I]))); nothing
@@ -3388,20 +3405,20 @@ end
     rank(c) = _testhelper_identifiable_rank(c.mechanism)
     phantom(c) = rank(c) < fitted(c)
     for (rxn, n) in ((uni_uni_rxn, 2), (bi_bi_rxn, 181), (bi_bi_pp_rxn, 253))
-        one = [c for c in ER.init_mechanisms(rxn)
-               if _testhelper_iso_steps(c) == 1 && !ER._degenerate(c)]
-        @test length(one) == n
-        @test count(c -> rank(c) == fitted(c), one) == n
+        one_iso = [c for c in ER.init_mechanisms(rxn)
+                   if _testhelper_iso_steps(c) == 1 && !ER._degenerate(c)]
+        @test length(one_iso) == n
+        @test count(c -> rank(c) == fitted(c), one_iso) == n
     end
     init = ER.init_mechanisms(bi_bi_pp_rxn)
     # Whether a form of candidate `c` binds a substrate and a product: a dead-end complex.
-    dead_end(c) = any(f -> any(in((:A, :B)), f.productive) &&
-                           any(in((:P, :Q)), f.productive), c.forms)
-    two = [c for c in init
-           if _testhelper_iso_steps(c) == 2 && !_testhelper_holds_chemistry(c)]
-    @test length(two) == 36
-    @test filter(phantom, two) == filter(!dead_end, two)
-    @test count(!dead_end, two) == 8
+    _testhelper_dead_end(c) = any(f -> any(in((:A, :B)), f.productive) &&
+                                       any(in((:P, :Q)), f.productive), c.forms)
+    two_iso = [c for c in init
+               if _testhelper_iso_steps(c) == 2 && !_testhelper_holds_chemistry(c)]
+    @test length(two_iso) == 36
+    @test filter(phantom, two_iso) == filter(!_testhelper_dead_end, two_iso)
+    @test count(!_testhelper_dead_end, two_iso) == 8
     for (n, replacements, phantoms) in ((1, 36, 8), (2, 18, 12))
         degenerate = [c for c in init if _testhelper_iso_steps(c) == n && ER._degenerate(c)]
         base = ER._base_tier(degenerate, bi_bi_pp_rxn)
