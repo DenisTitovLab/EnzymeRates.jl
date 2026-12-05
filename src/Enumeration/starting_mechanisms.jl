@@ -570,16 +570,23 @@ The unregulated starting mechanisms of `reaction`, as candidates of plain mechan
 come the seeds that `_enumerator_keeps` accepts. Then come the merged and Theorell–Chance
 variants of every seed (`_seed_variants`), in the seeds' order, each once; the flip search
 has run the same test on each of them. A seed is a catalytic topology
-(`_catalytic_topologies`) with a set of dead-end forms
-(`_expand_substrate_product_dead_ends`), its one steady-state step a chemistry
-isomerization, and its steps grouped by `_seed_groups`. Errors when the reaction has no
-catalytic topology.
+(`_catalytic_topologies`) or an iso version of one (`_iso_versions`) with a set of
+dead-end forms (`_expand_substrate_product_dead_ends`), its first chemistry isomerization
+and its iso steps at steady state, and its steps grouped by `_seed_groups`. The seeds of
+the topologies come before those of the iso versions, and so do their variants.
+
+Two kinds of iso mechanism are left out. An iso seed in which every kinetic group holds
+one step, such as the iso ordered bi-bi without a dead-end complex, fits a constant the
+data cannot determine; its variants stay. A variant in which another step joins the two
+forms of an iso step, the uni-uni `E + S <--> Eprime + P` beside `Eprime <--> E`, repeats
+the rate equation of an ordinary seed. Errors when the reaction has no catalytic topology.
 """
 function init_mechanisms(r::Mechanisms.EnzymeReaction)
     # A seed's steps index the reactants, substrates first (`_catalytic_topologies`).
     reactants = Symbol[[s.name for s in r.substrates]; [p.name for p in r.products]]
     ns = length(r.substrates)
-    seeds = _expand_substrate_product_dead_ends(_catalytic_topologies(r), r)
+    topos = _catalytic_topologies(r)
+    seeds = _expand_substrate_product_dead_ends([topos; _iso_versions(topos)], r)
     mechs = CandidateMechanism[
         _candidate(reactants, s.forms, collect(1:ns), collect((ns + 1):length(reactants)),
                    Mechanisms.Step[Mechanisms.Step(e.from, e.to, e.taken_up, e.given_off,
@@ -587,10 +594,21 @@ function init_mechanisms(r::Mechanisms.EnzymeReaction)
                                    for (e, g) in zip(s.steps, _seed_groups(s.steps))])
         for s in seeds]
     foreach(c -> _assert_atom_conserving(c, r), mechs)
+    iso_steps(c) = filter(s -> _is_iso_step(c.forms, s), c.mechanism.catalytic.steps)
+    # In an iso seed with one step in every kinetic group, a change of constants can shift
+    # the enzyme between its two conformations and leave the rate equation alone: no group
+    # has a second step to pin it. Every such seed measured on bi-bi and ter-ter is a
+    # phantom.
+    lone_step_iso_seed(c) = !isempty(iso_steps(c)) &&
+        all(ks -> length(ks) == 1, _kinetic_groups(c.mechanism.catalytic))
+    iso_step_paralleled(v) = any(iso_steps(v)) do s
+        count(e -> minmax(e.from, e.to) == minmax(s.from, s.to),
+              v.mechanism.catalytic.steps) > 1
+    end
     seen = Set(mechs)
-    out = filter(c -> _enumerator_keeps(c.mechanism), mechs)
+    out = filter(c -> !lone_step_iso_seed(c) && _enumerator_keeps(c.mechanism), mechs)
     for c in unique(mechs), v in _seed_variants(c, r)
-        v in seen && continue
+        (v in seen || iso_step_paralleled(v)) && continue
         push!(seen, v)
         push!(out, v)
     end
