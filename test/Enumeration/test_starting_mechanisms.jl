@@ -111,23 +111,10 @@ _testhelper_bases(m) =
                                         b.steps).mechanism
      for b in EnzymeRates.Enumeration._seed_bases(_testhelper_candidate(m))]
 
-# Whether the mechanism `m`, or that of the candidate `c`, is an iso mechanism: some form
-# of it is on the second conformation, Eprime.
-_testhelper_iso(m::EnzymeRates.Mechanism) =
-    any(f -> startswith(String(f), "Eprime"), m.catalytic.enzyme_forms)
-_testhelper_iso(c::EnzymeRates.Enumeration.CandidateMechanism) =
-    _testhelper_iso(c.mechanism)
-
 # The number of iso steps (`_is_iso_step`) of the candidate `c`.
 _testhelper_iso_steps(c) =
     count(s -> EnzymeRates.Enumeration._is_iso_step(c.forms, s),
           c.mechanism.catalytic.steps)
-
-# Whether the candidate `c` holds a chemistry isomerization, as a seed does: an
-# isomerization that is not an iso step.
-_testhelper_holds_chemistry(c) =
-    any(s -> EnzymeRates.Enumeration._is_iso(s) &&
-             !EnzymeRates.Enumeration._is_iso_step(c.forms, s), c.mechanism.catalytic.steps)
 
 # The seed candidate that `init_mechanisms` builds over `rxn`'s names from the written
 # graph `s` of a topology or an iso version with a set of dead-end complexes: its steps
@@ -878,7 +865,6 @@ end
         end
         Dict(k => count(==(k), kinds) for k in unique(kinds))
     end
-    holds_chemistry(m) = _testhelper_holds_chemistry(_testhelper_candidate(m))
     # Aggregate pins over the whole seed sets. bi_bi_pp_rxn: 62 ordinary seeds (55
     # sequential, 7 ping-pong), then 69 iso seeds, each holding its chemistry
     # isomerization, then 202 ordinary variants and 238 iso variants, none holding one.
@@ -898,7 +884,8 @@ end
     # ping-pong seeds are degenerate, and so are the 18 iso ping-pong seeds; no variant is.
     @test length(pp) == 571 && allunique(pp)
     @test _testhelper_iso.(pp) == [falses(62); trues(69); falses(202); trues(238)]
-    @test all(holds_chemistry, pp[1:131]) && !any(holds_chemistry, pp[132:end])
+    @test all(_testhelper_holds_chemistry, pp[1:131]) &&
+          !any(_testhelper_holds_chemistry, pp[132:end])
     @test _testhelper_tally(pp[132:333]) == Dict((:merged, 2) => 122, (:merged, 3) => 56,
                                                  (:tc, 3) => 20, (:half_tc, 3) => 4)
     @test _testhelper_iso_tally(pp) == Dict((:seed, 1) => 63, (:merged, 1) => 166,
@@ -914,7 +901,8 @@ end
     # the 184 ordinary variants and the 130 iso variants.
     @test length(bb) == 420 && allunique(bb)
     @test _testhelper_iso.(bb) == [falses(55); trues(51); falses(184); trues(130)]
-    @test all(holds_chemistry, bb[1:106]) && !any(holds_chemistry, bb[107:end])
+    @test all(_testhelper_holds_chemistry, bb[1:106]) &&
+          !any(_testhelper_holds_chemistry, bb[107:end])
     @test _testhelper_tally(bb[107:290]) ==
           Dict((:merged, 2) => 108, (:merged, 3) => 56, (:tc, 3) => 20)
     @test _testhelper_iso_tally(bb) ==
@@ -1219,7 +1207,7 @@ end
         end
     end
     @test length(ub) == 16
-    @test all(_testhelper_holds_iso, ub[1:3]) && ub[4] == iso_seed
+    @test all(_testhelper_holds_chemistry, ub[1:3]) && ub[4] == iso_seed
     @test Set(ub[5:8]) == Set([ordered_p, ordered_q, random_p, random_q])
     @test Set(ub[9:16]) == Set([iso_ordered_p_s, iso_ordered_p_p, iso_ordered_p_tc,
                                 iso_ordered_q_s, iso_ordered_q_q, iso_ordered_q_tc,
@@ -2451,8 +2439,7 @@ end
     # form into one, and leaves that merged complex with three steps. The 35 merged bases
     # of the seeds with a random-order side hold a merged complex of three or four steps.
     pp_init = _testhelper_mechanisms(ER.Enumeration.init_mechanisms(bi_bi_pp_rxn))
-    holds_chemistry(m) = _testhelper_holds_chemistry(_testhelper_candidate(m))
-    pp_seeds = filter(m -> holds_chemistry(m) && !_testhelper_iso(m), pp_init)
+    pp_seeds = filter(m -> _testhelper_holds_chemistry(m) && !_testhelper_iso(m), pp_init)
     pp_bases = [b for seed in pp_seeds for b in _testhelper_bases(seed)]
     # The fused bindings of base `b` that bind one of the metabolites `ms`, not as a
     # modifier copy.
@@ -2481,7 +2468,7 @@ end
     # its group, which no flip search does. 24 bases of the decorated ping-pong seeds hold
     # a fused binding of a product into a merged complex of three steps, and 35 merged
     # bases of seeds with a random-order side hold one of three or four steps.
-    iso_seeds = filter(m -> holds_chemistry(m) && _testhelper_iso(m), pp_init)
+    iso_seeds = filter(m -> _testhelper_holds_chemistry(m) && _testhelper_iso(m), pp_init)
     iso_bases = [b for seed in iso_seeds for b in _testhelper_bases(seed)]
     @test (length(iso_seeds), length(iso_bases)) == (69, 91)
     @test count(b -> !isempty(_testhelper_fused(b, b.catalytic.products)), iso_bases) == 24

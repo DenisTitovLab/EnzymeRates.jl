@@ -5708,11 +5708,21 @@ function _testhelper_is_fused(c, e)
       sort!([_testhelper_bound(f); x]) == sort!(_testhelper_bound(t)))
 end
 
-# Whether `m` holds an isomerization step. It reads the graph's steps, not
-# `_testhelper_graph`: the population tests call it on every child of two expansion
-# levels, where building the test reader each time would dominate their run time.
-_testhelper_holds_iso(m) =
-    any(EnzymeRates.Mechanisms._is_iso, m.catalytic.steps)
+# Whether the mechanism `m`, or that of the candidate `c`, is an iso mechanism: some form
+# of it is on the second conformation, Eprime.
+_testhelper_iso(m::EnzymeRates.Mechanism) =
+    any(f -> startswith(String(f), "Eprime"), m.catalytic.enzyme_forms)
+_testhelper_iso(c::EnzymeRates.Enumeration.CandidateMechanism) =
+    _testhelper_iso(c.mechanism)
+
+# Whether the candidate `c`, or the candidate of the mechanism `m`
+# (`_testhelper_candidate`), holds a chemistry isomerization, as a seed does: an
+# isomerization that is not an iso step.
+_testhelper_holds_chemistry(c::EnzymeRates.Enumeration.CandidateMechanism) =
+    any(s -> EnzymeRates.Enumeration._is_iso(s) &&
+             !EnzymeRates.Enumeration._is_iso_step(c.forms, s), c.mechanism.catalytic.steps)
+_testhelper_holds_chemistry(m::EnzymeRates.Mechanism) =
+    _testhelper_holds_chemistry(_testhelper_candidate(m))
 
 # The rapid-equilibrium flags of each kinetic group's edges of `m`, group by group.
 _testhelper_group_flags(m) = (cm = m.catalytic;
