@@ -962,6 +962,22 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
 
 ## Ideas
 
+- **Ping-pong mechanisms whose two sites act independently.**
+  A substrate–product dead-end complex of a ping-pong mechanism, such as `EAQ`, only
+  binds and releases (`_expand_substrate_product_dead_ends`,
+  `src/Enumeration/starting_mechanisms.jl`). An enzyme with two catalytic sites, such as
+  a biotin-dependent carboxylase, can run the chemistry of one site while the other
+  holds a ligand: `EAQ` would react to the modified enzyme holding P and Q. The search
+  builds neither that form, which holds every product, nor the modified enzyme holding Q
+  alone, a product on the form that does not release it. A competitive inhibitor's
+  complex would follow the same rule and react where the complex of the metabolite it
+  competes with reacts: the maintainer decided on 2026-12-07 that the two go together,
+  so that an inhibitor is never more permissive than a product at the same site. Not
+  designed and not measured; it changes the ordinary ping-pong starting sets. A scratch
+  copy that let an inhibitor's complexes alone react (every step copied but the iso step
+  and a step with a competed metabolite) gave 1,922 + 873 ordinary and iso starting
+  mechanisms on the ping-pong bi-bi with an inhibitor, against 1,898 + 857 with bindings
+  alone.
 - **Measure whether the search needs a move that separates a shared regulatory site.**
   `_expand_merge_regulatory_sites` (`src/Enumeration/expansion_moves.jl`) makes two
   regulatory sites one, and no move does the reverse. The two arrangements start level:

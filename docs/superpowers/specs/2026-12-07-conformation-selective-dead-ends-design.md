@@ -145,8 +145,9 @@ does what that metabolite's dead-end complex does. Rule 2 already places it by t
 principle: I sits on `EA` where Q, which it competes with, binds `EA` to give `EAQ`. A
 dead-end complex of a substrate and a product only binds and releases
 (`_expand_substrate_product_dead_ends` gives it no other step), so the inhibitor's
-complex does the same. Proposed by the assistant on the maintainer's requirement above,
-and awaiting his confirmation against the alternatives under "Approaches considered".
+complex does the same. Proposed by the assistant on the maintainer's requirement above
+and confirmed by him on 2026-12-07 against the alternatives under "Approaches
+considered".
 
 `_dead_end_graph` copies a step between two complexes only if it is a plain binding
 (`_is_plain_binding`, `src/Enumeration/candidate_mechanism_type.jl`: it takes up one
@@ -162,6 +163,15 @@ with it:
   (`docs/src/identify/enumeration_engine.md`, "In a ping-pong mechanism it can carry out
   the one half-reaction whose ligands the inhibitor does not compete with"), whether the
   half-reaction is a chemistry isomerization or a Theorell–Chance step.
+
+A consequence, not a rule of its own: no step between two of the inhibitor's complexes
+takes up or gives off a metabolite the inhibitor competes with. A plain binding of such a
+metabolite would end at a complex that holds it, and the placement leaves out every form
+that holds a competed metabolite; the steps that take one up without a form holding it,
+a fused binding and a Theorell–Chance step, are not plain bindings. So the enzyme never
+turns over with the inhibitor bound. A child does not record what its inhibitor competes
+with, so the tests assert the first fact, that every step between two complexes is a
+plain binding, and the exact child sets show the second placement by placement.
 
 The scratch copy that gave the counts below copied every step that takes up or gives off
 exactly one metabolite, so it still copied a fused binding between two sites. The counts
@@ -359,7 +369,7 @@ ordinary and 50 iso mechanisms):
   (`EBI_res_plusA_minusP <--> EIQ`), and it has the fewest undetermined constants in the
   samples. Rejected: `EAI` reacts where `EAQ`, the product Q at the same site, is a dead
   end, so I can raise the rate by displacing Q.
-- **Bindings only (proposed).** Rule 3. An inhibitor at one site that leaves the other
+- **Bindings only (chosen).** Rule 3. An inhibitor at one site that leaves the other
   half-reaction alone is still enumerated as I on the forms of its own half-reaction (I
   competing with A alone binds `E` alone, and no form of the second half-reaction holds
   it). What is lost is I staying bound while the other site reacts, which differs in the
@@ -441,15 +451,15 @@ and its mirror steps, the counts), `docs/src/identify/combinatorics.md` (counts)
 `docs/src/developer.md` where it describes the dead-end move, and any tutorial output that
 changes.
 
-`ROADMAP.md`: add the idea of a ping-pong mechanism whose two sites act independently
-("Both react" above); retire "A competitive inhibitor of an iso mechanism always binds
-both conformations" and "An inhibitor bound at free `E` and free `Eprime` returns with
-the iso step's constants"; update "No declared reaction is known to reach "no mechanism
-binds every required regulator""; re-measure and then update or retire the entries on
-iso phantoms ("Some iso mechanisms of the starting set fit a constant the data cannot
-determine", the entry on reactions with three substrates or products, "Iso mechanisms
-have more phantom children", "The starting set lacks some rate equations of the iso
-ordered bi-bi seed"), the ter-ter entry and the suite-time entry.
+`ROADMAP.md`, where the idea "Ping-pong mechanisms whose two sites act independently"
+("Both react" above) is already recorded: retire "A competitive inhibitor of an iso
+mechanism always binds both conformations" and "An inhibitor bound at free `E` and free
+`Eprime` returns with the iso step's constants"; update "No declared reaction is known to
+reach "no mechanism binds every required regulator""; re-measure and then update or retire
+the entries on iso phantoms ("Some iso mechanisms of the starting set fit a constant the
+data cannot determine", the entry on reactions with three substrates or products, "Iso
+mechanisms have more phantom children", "The starting set lacks some rate equations of the
+iso ordered bi-bi seed"), the ter-ter entry and the suite-time entry.
 
 ## Left to the builder
 
