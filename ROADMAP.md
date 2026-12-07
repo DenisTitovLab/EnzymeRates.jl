@@ -44,7 +44,11 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   mechanisms as stored: keep already-sorted input vectors instead of
   copying them, so that a mechanism shares the caller's vectors; and reuse the variants the
   flip search in `_seed_variants` already builds.
-  - **The full suite peaks above 4 GB.**
+  - **The full suite peaks at about 3.4 GB, and peaked above 4 GB in one process.**
+    Under the full-suite command of `.claude/CLAUDE.md`, with the three oracle test files
+    in a process of their own (`test/runtests.jl`), the larger of the two processes peaked
+    at 3.39 GB (3.16 GiB) in one run on 2026-12-07, Julia 1.13.4; the other process ran
+    while the first held little. The figures that follow are of the suite in one process.
     With every test file run in one process under TestEnv with `--check-bounds=yes
     --heap-size-hint=2500M`, Julia 1.13.4 peaked at 4.38 GB (4.08 GiB) on 2026-12-07; by
     the end of the ter-ter testset with shared sites the process had peaked at 2.39 GiB,
@@ -84,15 +88,43 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
     allocated agreed to within 2.5%, so these bytes do not explain a slow macOS run. In that
     run the ter-ter call spent 170 s outside garbage collection and 116 s in it on macOS,
     against 83 s and 21 s on Ubuntu, and macOS peaked at 2.8 GiB resident against
-    3.0-3.6 GiB elsewhere. The cause of the slow macOS runs is not known. On `main` on
+    3.0-3.6 GiB elsewhere. The cause of the slow macOS runs is not known. One candidate,
+    not tested on macOS: BigFloat and BigInt arithmetic raises the collector's count of
+    the heap without raising the memory held (the next entry), and in the instrumented
+    run above the heap was counted at 5.5 GiB with 3.0 GiB resident. On `main` on
     2026-12-04 macOS took less time than Ubuntu and Windows (the next entry gives the
     times). For the maintainer: does this entry still describe a macOS problem?
-- **The full suite takes about 16 minutes, against about 11 without the iso mechanisms.**
-  With every test file run in one process under TestEnv with `--check-bounds=yes
-  --heap-size-hint=2500M`, the suite ran 112,237 tests in 15m49s on 2026-12-07, Julia
-  1.13.4, and peaked at 4.38 GB (4.08 GiB). `main` without the iso mechanisms (3b64a802)
-  took 10m54s of tests under the same harness and peaked at 4.24 GB (3.95 GiB). With the
-  ter-ter reaction without shared sites (the first entry) the suite took 18m19s. The
+- **The full suite takes about 12 minutes, against about 11 without the iso mechanisms.**
+  Under the full-suite command of `.claude/CLAUDE.md` the suite ran 112,238 tests in
+  11m46s in one run on 2026-12-07, Julia 1.13.4, 2m26s of it for the three oracle test
+  files in a process of their own. Before that day's changes to the tests it took 15m49s
+  (every test file in one process under TestEnv with `--check-bounds=yes
+  --heap-size-hint=2500M`, 112,237 tests, peak 4.38 GB), and `main` without the iso
+  mechanisms (3b64a802) took 10m54s of tests under that harness and peaked at 4.24 GB
+  (3.95 GiB). With the ter-ter reaction without shared sites (the first entry) the suite
+  took 18m19s. Two things brought the 15m49s down, neither dropping a test:
+  - *A process for the oracle files.* On Julia 1.13.4 BigFloat and BigInt arithmetic
+    raises the garbage collector's count of the heap and not the memory the process
+    holds: per operation by 40 bytes for `BigFloat ^ BigFloat`, 24 for `exp` of a BigFloat
+    and for a BigInt product or remainder, and none for BigFloat `+ - * /`. After
+    `test/Derivation/test_allosteric_rate_equation_correctness_guard.jl` the count stood
+    at 1,753 MiB after a full collection, from 400 MiB, with the peak resident memory
+    unchanged. Under `--heap-size-hint=2500M` the files that followed then collected
+    almost constantly: `init_mechanisms` on the ter-ter reaction with shared sites took
+    20.0 s (4.5 s collecting) in a fresh process and 34.7 s (19.0 s) after a BigInt loop
+    had raised the count, and 20.5 s either way without the hint. Collection was 270 of
+    the suite's 945 s. `test/runtests.jl` now runs that file,
+    `test/Derivation/test_rate_equation_correctness_guard.jl` and `test/test_oracles.jl`
+    in a second process. Which calls of the oracles raise the count most is not found.
+  - *Test helpers that repeated work.* `_testhelper_candidate` (`test/testhelpers.jl`)
+    read each form's name again on each of its 2.5 million calls and now remembers the
+    record of a name; `_testhelper_epath_verdict` (same file) built each network of an
+    oracle path once per order of the two limits and now builds it once; and
+    `_testhelper_reached_versions` (`test/Enumeration/test_expansion_moves.jl`) asked the
+    guard about each of 131,271 children, 36,628 of them distinct, and now asks once per
+    mechanism.
+
+  The seconds per testset below were measured before these changes. The
   extra time goes to the testsets that build or sample whole starting sets. A starting
   set with a regulator grows more than the unregulated one, which the iso mechanisms
   about double: an iso mechanism has a kinetic group or two more, and the tagging move

@@ -342,7 +342,8 @@ julia --project -e 'using TestEnv; TestEnv.activate(); using Test, EnzymeRates, 
   file you name. Keep helpers and fixtures that several test files use in
   `test/testhelpers.jl`.
 - Run one Julia process at a time: the machine has 7.7 GB and no swap, and the full suite
-  needs about 4.6 GB free.
+  needs about 4.6 GB free. The suite itself starts a second process for the three test
+  files that run the BigFloat oracles (`test/runtests.jl`).
 - Run the full suite in the background under `timeout 1800`, wait for its exit notice and
   read the result before reporting.
 - `TestEnv` is installed once in the default environment:
