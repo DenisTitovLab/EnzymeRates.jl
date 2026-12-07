@@ -628,6 +628,28 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   of the seeds and 108 that are not. Neither is adopted, and a phantom child is not
   filtered (Ideas, "Count identifiable parameters with an exact modular rank"). Measured
   by probes for the design, not by the suite.
+- **A competitive inhibitor of an iso mechanism always binds both conformations.**
+  `_expand_add_dead_end_regulator` (adds an inhibitor's dead-end complexes,
+  `src/Enumeration/expansion_moves.jl`) places an inhibitor where a substrate and a
+  product it competes with are free, and it competes with at least one of each. Where the
+  substrates bind `E` forms and the products `Eprime` forms, every placement holds a form
+  of each conformation: all 997 iso starting mechanisms of `A[C] + B[N] → P[C] + Q[N]`
+  with an inhibitor I bind I on both. With I at free `E` and free `Eprime` the move also
+  mirrors the iso step between the complexes, `EprimeI <--> EI`, in the iso step's group,
+  so the enzyme isomerizes at the same rate with I bound. The search therefore lacks the
+  inhibitor that binds one conformation alone. For a uni-uni reaction that declares S its
+  own competitive inhibitor it holds two merged iso mechanisms, with `ESmod` and
+  `EprimeSmod`, whose rate at zero P is a hyperbola in S that hides `K_ESmod_to_E_S`;
+  data with S and P together determine it. The mechanism with S on `Eprime` alone,
+  `Eprime + S ⇌ EprimeSmod` beside `E + S <--> EprimeP`, `Eprime + P ⇌ EprimeP` and
+  `Eprime <--> E`, has an S² term in its denominator, the substrate inhibition of an iso
+  mechanism; written by hand it fits 5 constants that the data determine, and no move
+  builds it. A dead-end complex of a substrate and a product can sit on one conformation
+  (28 of the 181 iso bi-bi starting mechanisms hold such complexes on `E` alone and 28 on
+  `Eprime` alone), but only where the catalytic forms put it: an allowed pair binds
+  every form that can take it. Whether to place an inhibitor on one conformation, and
+  whether its complexes should isomerize, are the maintainer's calls. Measured by probes
+  outside the suite on 2026-12-07.
 - **Whether identify reads the fit of an L phantom whose inactive conformation lacks the
   iso step is not known.**
   At one catalytic subunit an allosteric child whose iso step's group is `:OnlyA` turns
