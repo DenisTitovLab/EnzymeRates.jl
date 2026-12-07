@@ -153,9 +153,10 @@ same file) can part the `E` and the `Eprime` binding afterwards.
 
 ### Rule 4: a reactant that is its own inhibitor binds where it does not bind productively
 
-Proposed by the assistant, not yet approved. For an inhibitor that is a substrate or
-product M of the reaction, `_expand_add_dead_end_regulator` skips each pattern in which M
-competes with M, and places the copy at no form where M is free on a productive step.
+Proposed by the assistant and approved by the maintainer. For an inhibitor that is a
+substrate or product M of the reaction, `_expand_add_dead_end_regulator` skips each
+pattern in which M competes with M, and places the copy at no form where M is free on a
+productive step.
 
 Reason: with rules 1 to 3 alone, the uni-uni reaction that declares S its own inhibitor
 gets five starting mechanisms, and one of them, `E + S ⇌ ESmod` beside the merged
@@ -180,10 +181,6 @@ complex of the same composition (A's copy at `EQ` beside `EAQ`), and the split, 
 and relaxing moves still call it. Those testsets are rewritten so that each property they
 assert of `_redundant_copy_groups` stays asserted, on a placement the move still makes or
 on a candidate written by hand.
-
-If the maintainer declines rule 4, rules 1 to 3 stand alone: the uni-uni testset pins
-the five mechanisms, and `ROADMAP.md` records the one that fits an undetermined
-constant.
 
 Measured on the bi-bi reaction with A, and with P, as its own inhibitor (scratch copy,
 rank of the sensitivity matrix by `_testhelper_identifiable_rank`, `test/testhelpers.jl`):
@@ -321,7 +318,3 @@ entry and the suite-time entry.
 - After the change: the suite's time and peak memory against `main`, and a count of
   undetermined constants in samples of the new starting sets, the allosteric ones
   included.
-
-## Open for the maintainer
-
-1. Rule 4, as proposed above.
