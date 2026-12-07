@@ -10967,6 +10967,10 @@ function _testhelper_reached_versions(c, rxn)
     no_gain = Pair{EnzymeRates.Mechanism, EnzymeRates.Mechanism}[]
     not_returned = Pair{EnzymeRates.Mechanism, EnzymeRates.Mechanism}[]
     reached = Dict{EnzymeRates.Mechanism, EN.CandidateMechanism}()
+    # Several parents give the same child, so the guard is asked once per mechanism: of
+    # the testset's 131,271 children 36,628 are distinct.
+    returned = Dict{EnzymeRates.Mechanism, Bool}()
+    returns(k) = get!(() -> EN._enumerator_returns(k), returned, k.mechanism)
     level = [c]
     while !isempty(level)
         next = EN.CandidateMechanism[]
@@ -10976,7 +10980,7 @@ function _testhelper_reached_versions(c, rxn)
             for k in children
                 fitted_of(k.mechanism) > fitted_of(p.mechanism) ||
                     push!(no_gain, p.mechanism => k.mechanism)
-                if !EN._enumerator_returns(k)
+                if !returns(k)
                     p === c || push!(not_returned, p.mechanism => k.mechanism)
                     continue
                 end
