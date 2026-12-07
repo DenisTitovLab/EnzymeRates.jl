@@ -41,6 +41,11 @@ The maintainer's reasoning, 2026-12-07:
   dead-end inhibition.
 - A second molecule of S1 at a site that overlaps the sites of both S1 and S2 must stay
   possible, so a substrate's copy may compete with the substrate itself.
+- Whatever a complex of substrates and products may do, an inhibitor's complex may do,
+  and no more: an inhibitor must not be more permissive than a product at the same site.
+  `EAI` must not react while `EAQ` is a dead end. A step copied onto inhibitor-bound
+  forms starts with the constants of the step it copies and may get its own later, as a
+  substrate's or a product's does.
 
 ## Goals, non-goals, anti-goals
 
@@ -134,6 +139,14 @@ unchanged. So:
   comes with `E` or `EQ`.
 
 ### Rule 3: an inhibitor's complexes only bind and release
+
+The principle: an inhibitor stands in for a metabolite it competes with, and its complex
+does what that metabolite's dead-end complex does. Rule 2 already places it by this
+principle: I sits on `EA` where Q, which it competes with, binds `EA` to give `EAQ`. A
+dead-end complex of a substrate and a product only binds and releases
+(`_expand_substrate_product_dead_ends` gives it no other step), so the inhibitor's
+complex does the same. Proposed by the assistant on the maintainer's requirement above,
+and awaiting his confirmation against the alternatives under "Approaches considered".
 
 `_dead_end_graph` copies a step between two complexes only if it is a plain binding
 (`_is_plain_binding`, `src/Enumeration/candidate_mechanism_type.jl`: it takes up one
@@ -325,6 +338,39 @@ A reactant as its own inhibitor:
   that overlaps S1's own, which the maintainer wants kept, and the 72 mechanisms it would
   drop all fit constants the data determine.
 
+What an inhibitor's complexes do, measured on the ping-pong bi-bi with I (scratch copy,
+rules 1, 2 and 4 in the last two rows; undetermined constants in samples of about 50
+ordinary and 50 iso mechanisms):
+
+| Version | Starting mechanisms, ordinary + iso | Undetermined, ordinary | Undetermined, iso |
+|:--|--:|--:|--:|
+| today | 1,548 + 2,207 | 0 of 52 | 4 of 51 |
+| bindings only | 1,898 + 857 | 1 of 52 | 6 of 51 |
+| all but conformation and competed steps | 1,922 + 873 | 0 of 51 | 3 of 52 |
+
+- **As today.** Every step between two complexes is copied. The enzyme can then turn
+  over with I bound across Theorell–Chance steps: on `E + A <--> E_res_plusA_minusP + P`,
+  `E_res_plusA_minusP + B <--> E + Q` with I on both forms, both steps are copied, I has
+  no effect, and the child fits 4 constants of which the data determine 3.
+- **All but conformation and competed steps.** A complex does what the free form does,
+  but changes no conformation and runs no step that takes up or gives off a metabolite
+  the inhibitor competes with. It gives the inhibitor at one site of a two-site ping-pong
+  enzyme, such as a biotin-dependent carboxylase, with the other site still turning over
+  (`EBI_res_plusA_minusP <--> EIQ`), and it has the fewest undetermined constants in the
+  samples. Rejected: `EAI` reacts where `EAQ`, the product Q at the same site, is a dead
+  end, so I can raise the rate by displacing Q.
+- **Bindings only (proposed).** Rule 3. An inhibitor at one site that leaves the other
+  half-reaction alone is still enumerated as I on the forms of its own half-reaction (I
+  competing with A alone binds `E` alone, and no form of the second half-reaction holds
+  it). What is lost is I staying bound while the other site reacts, which differs in the
+  rate equation by terms in I and a product together.
+- **Both react.** Let a substrate–product complex run the chemistry of the site it
+  leaves free (`EAQ` to a form of `E_res_plusA_minusP` that holds P and Q), and the
+  inhibitor's complex with it. This is a ping-pong mechanism whose two sites act
+  independently. It needs forms the search does not build (a product on the form that
+  does not release it, a form that holds every product) and changes the ordinary
+  ping-pong starting sets, so it is a change of its own, recorded in `ROADMAP.md`.
+
 An inhibitor on both conformations:
 
 - **Locked (chosen).** No step joins `EI` and `EprimeI`.
@@ -395,15 +441,15 @@ and its mirror steps, the counts), `docs/src/identify/combinatorics.md` (counts)
 `docs/src/developer.md` where it describes the dead-end move, and any tutorial output that
 changes.
 
-`ROADMAP.md`: retire "A competitive inhibitor of an iso mechanism always binds both
-conformations" and "An inhibitor bound at free `E` and free `Eprime` returns with the iso
-step's constants"; update "No declared reaction is known to reach "no mechanism binds
-every required regulator""; re-measure and then update or retire the entries on iso
-phantoms ("Some iso mechanisms of the starting set fit a constant the data cannot
-determine", the entry on
-reactions with three substrates or products, "Iso mechanisms have more phantom children",
-"The starting set lacks some rate equations of the iso ordered bi-bi seed"), the ter-ter
-entry and the suite-time entry.
+`ROADMAP.md`: add the idea of a ping-pong mechanism whose two sites act independently
+("Both react" above); retire "A competitive inhibitor of an iso mechanism always binds
+both conformations" and "An inhibitor bound at free `E` and free `Eprime` returns with
+the iso step's constants"; update "No declared reaction is known to reach "no mechanism
+binds every required regulator""; re-measure and then update or retire the entries on
+iso phantoms ("Some iso mechanisms of the starting set fit a constant the data cannot
+determine", the entry on reactions with three substrates or products, "Iso mechanisms
+have more phantom children", "The starting set lacks some rate equations of the iso
+ordered bi-bi seed"), the ter-ter entry and the suite-time entry.
 
 ## Left to the builder
 
