@@ -1244,9 +1244,9 @@ end
     # On one Julia version the bytes held are the same in every process: on all three CI
     # runners each ordinary candidate held 1,594 bytes, and the bytes allocated agreed
     # within 2.5%. Time and peak memory depend on the machine. On the macOS CI
-    # runner the next testset's ter-ter `init_mechanisms` call spent 13.9-116.1 s in garbage
-    # collection in three runs of nearly the same code; ROADMAP's known issue on the slow
-    # macOS tests says their cause is not known.
+    # runner the `init_mechanisms` call on a ter-ter reaction without shared sites spent
+    # 13.9-116.1 s in garbage collection in three runs of nearly the same code; ROADMAP's
+    # known issue on the slow macOS tests says their cause is not known.
     rxn = @enzyme_reaction begin
         substrates: A[C], B[N]
         products: P[C], Q[N]
@@ -1299,28 +1299,37 @@ end
     @test expand_bytes < 38_500_000
 end
 
-@testset "init_mechanisms on ter-ter within its time and allocation budgets" begin
-    # Aggregate pin over the whole ter-ter seed set: 35,665 seeds of the 223 topologies,
-    # 61,777 of their 331 iso versions (108 more hold one step in every kinetic group and
-    # are left out), and their 456,671 merged and Theorell–Chance variants that the guard
-    # admits. Garbage collection varies with the heap, from about 23% of the call on CI to
-    # about 70% under a local heap-size hint, so the budget excludes it. Without it the
-    # call took 75 s alone on a local machine on Julia 1.13.4, where CI runners have taken
-    # 1.6 to 2.9 times as long and a macOS runner 8.7 times. The bytes the call allocates
-    # do not depend on garbage collection and were the same in every process on a Julia
-    # version; peak resident memory depends on how the collector sizes the heap, so it is
-    # logged and not bounded.
-    run = @timed _testhelper_mechanisms(
-        EnzymeRates.Enumeration.init_mechanisms(ter_ter_rxn))
-    @info "init_mechanisms on ter-ter: $(round(run.time; digits = 1)) s, " *
-          "$(round(run.gctime; digits = 1)) s of it in garbage collection; " *
+@testset "init_mechanisms on ter-ter with shared sites within its budgets" begin
+    # Aggregate pin over the whole seed set of a ter-ter reaction in which each substrate
+    # shares its catalytic site with one product, as a user who knows the chemistry declares
+    # it: 8,827 seeds of the 223 topologies, 15,151 of their 331 iso versions (108 more hold
+    # one step in every kinetic group and are left out), and their 112,566 merged and
+    # Theorell–Chance variants that the guard admits; 73,621 of the 136,544 hold an iso
+    # step. The same reaction without shared sites gives 554,113 mechanisms and takes ten
+    # times as long, so the suite does not run it; ROADMAP's known issue on the ter-ter
+    # starting set has its measurements.
+    # Garbage collection varies with the heap, so the time budget excludes it. Without it
+    # the call took 16 s alone on a local machine on Julia 1.13.4; on the reaction without
+    # shared sites CI runners have taken 1.6 to 2.9 times as long as that machine and a
+    # macOS runner 8.7 times. The bytes the call allocates do not depend on garbage
+    # collection; peak resident memory depends on how the collector sizes the heap, so it
+    # is logged and not bounded.
+    rxn = @enzyme_reaction begin
+        substrates: A[C], B[N], D[X]
+        products: P[C], Q[N], R[X]
+        shared_catalytic_site: (A, P), (B, Q), (D, R)
+    end
+    run = @timed EnzymeRates.Enumeration.init_mechanisms(rxn)
+    @info "init_mechanisms on ter-ter with shared sites: $(round(run.time; digits = 1)) " *
+          "s, $(round(run.gctime; digits = 1)) s of it in garbage collection; " *
           "$(round(run.bytes / 2^30; digits = 2)) GiB allocated; " *
           "the process's peak resident memory $(round(Sys.maxrss() / 2^30; digits = 2)) GiB"
-    @test length(run.value) == 554113
-    @test run.time - run.gctime < 800
-    # 208.9 GiB on Julia 1.11.9 and 189.1 GiB on 1.13.4; the bound sits 25% above the
-    # larger. More work per candidate raises it.
-    @test run.bytes < 262 * 2^30
+    @test length(run.value) == 136544
+    @test count(_testhelper_iso, run.value) == 73621
+    @test run.time - run.gctime < 170
+    # 46.1 GiB on Julia 1.11.9 and 41.6 GiB on 1.13.4; the bound sits 25% above the larger.
+    # More work per candidate raises it.
+    @test run.bytes < 58 * 2^30
 end
 
 @testset "Drops unbound regulators from init Mechanism" begin

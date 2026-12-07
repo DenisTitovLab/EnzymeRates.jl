@@ -249,8 +249,8 @@ an approved interface change.
   specialized per mechanism trips it.
 - **Enumeration memory.** `test/Enumeration/test_starting_mechanisms.jl` bounds the bytes
   a bi-bi starting candidate holds, 3.5% above today's mean, for the candidates with an iso
-  step and the rest apart, and the bytes the bi-bi starting set, one expansion and the
-  ter-ter `init_mechanisms` call allocate. A field derived from the steps stored on a
+  step and the rest apart, and the bytes the bi-bi starting set, one expansion and
+  `init_mechanisms` on a ter-ter reaction with shared catalytic sites allocate. A field derived from the steps stored on a
   mechanism or candidate, or more work per candidate, trips it.
 
 Propose a new guard when the maintainer corrects something a deterministic check could

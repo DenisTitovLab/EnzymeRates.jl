@@ -54,8 +54,9 @@ atoms allow a ping-pong cycle they number 571, 264 of them ordinary (62 seeds). 
 ping-pong seed's rate at zero products ignores one substrate, so the search fits the
 seed's flip children in its place, and the bi-bi starting set then holds 621
 mechanisms. A uni-bi reaction gives 16 (7 ordinary, 3 of them seeds) and a ter-ter
-reaction 554,113. A uni-uni reaction has its one ordinary seed and the two merged
-variants of its iso version.
+reaction 554,113, or 136,544 when `shared_catalytic_site` pairs each substrate with one
+product. A uni-uni reaction has its one ordinary seed and the two merged variants of its
+iso version.
 
 ## Which forms share an affinity
 

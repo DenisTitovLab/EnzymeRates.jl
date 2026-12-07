@@ -8,16 +8,24 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
 ## Known issues
 
 - **The ter-ter starting set is large to hold.**
-  The testset "init_mechanisms on ter-ter within its time and allocation budgets"
-  (`test/Enumeration/test_starting_mechanisms.jl`) keeps 554,113 mechanisms: 251,107
-  ordinary ones, without an iso step, and 303,006 iso mechanisms. Run alone after a warm-up
-  (Julia 1.13.4, `--heap-size-hint=3000M`), its call takes 235 s, 160 s of it in garbage
-  collection; outside it, 75 s against 34 s for the 251,107 alone, under a limit of 800 s.
-  It allocates 190 GiB against 81 GiB, under a bound of 262 GiB, and leaves 2,529 MiB live
-  after a full collection, against 1,488 MiB. A focused run of the test file peaks at
-  4.42 GiB resident under `--heap-size-hint=3000M` (3.5 GiB when this testset ends; later
-  testsets raise it), and at 4.74 GiB under the focused command of `.claude/CLAUDE.md`,
-  which sets no hint and where the call takes 104 s, 28 s of it in garbage collection.
+  `init_mechanisms` on the ter-ter reaction `A[C] + B[N] + D[X] → P[C] + Q[N] + R[X]`
+  returns 554,113 mechanisms: 251,107 ordinary ones, without an iso step, and 303,006 iso
+  mechanisms. Run alone after a warm-up (Julia 1.13.4, `--heap-size-hint=3000M`), the call
+  takes 235 s, 160 s of it in garbage collection; outside it, 75 s against 34 s for the
+  251,107 alone. It allocates 190 GiB against 81 GiB and leaves 2,529 MiB live after a
+  full collection, against 1,488 MiB. The suite ran this call until 2026-12-07, when it
+  took 225 s of the suite's 18 minutes, and a focused run of the test file peaked at
+  4.42 GiB resident under `--heap-size-hint=3000M` and at 4.74 GiB under the focused
+  command of `.claude/CLAUDE.md`, which sets no hint. No test pins the 554,113 now, which
+  `docs/src/identify/combinatorics.md` quotes.
+  The testset "init_mechanisms on ter-ter with shared sites within its budgets"
+  (`test/Enumeration/test_starting_mechanisms.jl`) runs in its place the same reaction
+  with `shared_catalytic_site: (A, P), (B, Q), (D, R)`, as a user who knows the chemistry
+  declares it: 136,544 mechanisms, 73,621 of them iso. Alone its call takes 21 s, 5 s of it
+  in garbage collection, under a limit of 170 s outside garbage collection; it allocates
+  41.6 GiB on Julia 1.13.4 and 46.1 GiB on 1.11.9, under a bound of 58 GiB, and its result
+  holds 372 MiB. A focused run of the test file takes 2m43s and peaks at 2.11 GiB
+  resident under `--heap-size-hint=2500M`.
   At 0.11.1, before the iso mechanisms, the 251,107 held
   723 MiB of live heap (3,019 bytes each), and the call peaked at 1.83 GiB resident
   (1.82-1.83) and took 61.9 s (60.4-62.0), 27.6 s of it in garbage collection;
@@ -37,12 +45,16 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   copying them, so that a mechanism shares the caller's vectors; and reuse the variants the
   flip search in `_seed_variants` already builds.
   - **The full suite peaks above 4 GB.**
-    With the full-suite command in `.claude/CLAUDE.md`, Julia 1.13.4 peaked at 4.61 GB
-    (4.29 GiB) on 2026-12-05, with the iso mechanisms; by the end of the ter-ter testset the
-    process had peaked at 4.32 GB (4.02 GiB). Before the iso mechanisms, Julia 1.11.9
-    peaked at 4.12-4.15 GB (3.84-3.86 GiB) in two runs; Julia 1.12 and 1.13 peaked at 4.0
-    and 3.8 GB in one run each, when the stored facts grew the retained mechanisms (2.6-3.0
-    and 2.6-2.7 GB before them). The ter-ter `init_mechanisms` testset
+    With every test file run in one process under TestEnv with `--check-bounds=yes
+    --heap-size-hint=2500M`, Julia 1.13.4 peaked at 4.38 GB (4.08 GiB) on 2026-12-07; by
+    the end of the ter-ter testset with shared sites the process had peaked at 2.39 GiB,
+    so later test files set the peak. With the ter-ter reaction without shared sites the
+    full-suite command in `.claude/CLAUDE.md` peaked at 4.61 GB (4.29 GiB) on 2026-12-05,
+    and the process had peaked at 4.32 GB (4.02 GiB) by the end of that testset; `main`
+    without the iso mechanisms (3b64a802) peaked at 4.24 GB (3.95 GiB). Earlier, Julia
+    1.11.9 peaked at 4.12-4.15 GB (3.84-3.86 GiB) in two runs; Julia 1.12 and 1.13 peaked
+    at 4.0 and 3.8 GB in one run each, when the stored facts grew the retained mechanisms
+    (2.6-3.0 and 2.6-2.7 GB before them). The ter-ter `init_mechanisms` testset
     (`test/Enumeration/test_starting_mechanisms.jl`) then left about 1 GB of garbage. No
     test value retained the garbage: a full collection after the testset freed it (live
     bytes fell from 0.94 to 0.055 GiB). CI runs Julia 1.11 only in the lower-bound job, on
@@ -75,32 +87,36 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
     3.0-3.6 GiB elsewhere. The cause of the slow macOS runs is not known. On `main` on
     2026-12-04 macOS took less time than Ubuntu and Windows (the next entry gives the
     times). For the maintainer: does this entry still describe a macOS problem?
-- **The full suite takes about 19 minutes, against about 11 without the iso mechanisms.**
-  With the full-suite command of `.claude/CLAUDE.md` the suite ran 112,229 tests in
-  18m32s (18m40s wall) on 2026-12-05, Julia 1.13.4, and peaked at 4.61 GB (4.29 GiB).
-  `main` without the iso mechanisms (3b64a802), with every test file run in one process
-  under TestEnv with `--check-bounds=yes --heap-size-hint=2500M`, took 10m54s of tests
-  (11m11s wall) and peaked at 4.24 GB (3.95 GiB). The time goes to the testsets that
-  build or sample whole starting sets, which the iso mechanisms more than double. In
-  seconds on `main` and on this branch, from that harness (at 02a57c86 on this branch)
-  but for the two testsets of `test/Enumeration/test_expansion_moves.jl`, whose branch
-  times come from a focused run of the file at 7f050cae: there, "to_allosteric and
-  change_allo_state reach every irreducible version" 55 and 140, and "catalytic moves on
-  bi-bi to depth 2: counts and both rules on every child" 15 and 51; in
-  `test/Enumeration/test_starting_mechanisms.jl`,
-  "init_mechanisms", mostly its ter-ter call, 91 and 259, "seed_mechanisms starts from the
-  base tier", which builds the 43,776 starting mechanisms with a required regulator, 9
-  and 43, and "starting mechanisms hold one half-reaction :OnlyA and a :NonequalAI pair"
-  6 and 37; in `test/test_oracles.jl`, "ping-pong seeds' tagging children are admitted,
-  distinct and oracle-checked" 6 and 30. On CI without the iso mechanisms (`main`,
+- **The full suite takes about 16 minutes, against about 11 without the iso mechanisms.**
+  With every test file run in one process under TestEnv with `--check-bounds=yes
+  --heap-size-hint=2500M`, the suite ran 112,237 tests in 15m49s on 2026-12-07, Julia
+  1.13.4, and peaked at 4.38 GB (4.08 GiB). `main` without the iso mechanisms (3b64a802)
+  took 10m54s of tests under the same harness and peaked at 4.24 GB (3.95 GiB). With the
+  ter-ter reaction without shared sites (the first entry) the suite took 18m19s. The
+  extra time goes to the testsets that build or sample whole starting sets. A starting
+  set with a regulator grows more than the unregulated one, which the iso mechanisms
+  about double: an iso mechanism has a kinetic group or two more, and the tagging move
+  gives a version for each set of groups, so the 14,078 starting mechanisms of the
+  ping-pong bi-bi with a required regulator became 43,776. In seconds on `main` and on
+  this branch, from that harness: in `test/Enumeration/test_expansion_moves.jl`,
+  "to_allosteric and change_allo_state reach every irreducible version" 55 and 147,
+  "catalytic moves on bi-bi to depth 2: counts and both rules on every child" 15 and 52,
+  and "change_allo_state gains a constant on mechanisms with two regulators", which
+  builds 73,004 starting mechanisms to sample 8, 4 and 25; in
+  `test/Enumeration/test_starting_mechanisms.jl`, "init_mechanisms" 91 and 35, and
+  "starting mechanisms of the ping-pong bi-bi with R required", which builds the 43,776
+  once for its two testsets, 14 for the two on `main` and 45, though it takes 14 s in a
+  focused run of the file; in
+  `test/Derivation/test_allosteric_rate_equation_correctness_guard.jl`, "sampled
+  taggings: the energy-level rule agrees with the oracles" 46 and 79; in
+  `test/test_oracles.jl`, "ping-pong seeds' tagging children are admitted, distinct and
+  oracle-checked" 6 and 32. On CI without the iso mechanisms (`main`,
   2026-12-04) the test step took 20 minutes on macOS, 27 on Ubuntu and 44 on Windows,
   against a job limit of 60. CI runners have taken 1.6 to 2.9 times as long as the local
-  machine on the ter-ter call, and a macOS runner 8.7 times, so the test and Downgrade
-  jobs have a limit of 180 minutes. Two options were not taken and are the maintainer's:
-  run the ter-ter budget test and the testsets that build a whole starting set in a
-  scheduled CI job rather than on every pull request (the scheduled runs under Decided
-  against served another purpose, catching dependency releases); or draw smaller samples
-  in the sampled testsets, which check fewer mechanisms.
+  machine on the ter-ter call without shared sites, and a macOS runner 8.7 times, so the
+  test and Downgrade jobs have a limit of 180 minutes; CI has not run with the iso
+  mechanisms. One option was not taken and is the maintainer's: draw smaller samples of
+  iso mechanisms in the sampled testsets, which check fewer mechanisms.
 - **A steady-state step that only reaches dead-end forms fits both rate constants.**
   When a steady-state step's only role is to reach forms that lead nowhere else, as
   `EI + J <--> EJ + I` does when `EJ` binds nothing more, no net flux crosses it, so
@@ -722,7 +738,7 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   `_testhelper_all_equal_ai_cancels_l` in that file asserts the reason, as the iso
   testsets there do, and could be called in each.
 - **Time and memory guards print `@info` lines in a passing run.**
-  "init_mechanisms on ter-ter within its time and allocation budgets"
+  "init_mechanisms on ter-ter with shared sites within its budgets"
   (`test/Enumeration/test_starting_mechanisms.jl`) and "expansion moves: ter-ter
   random-order seed within budget" (`test/Enumeration/test_expansion_moves.jl`) log their
   times with `@info`, against `.claude/CLAUDE.md`'s rule that test output is pristine. The
