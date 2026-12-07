@@ -10,18 +10,18 @@ though A never binds `Eprime`. It is equally blind when it adds a competitive in
 the inhibitor always binds both conformations, and the enzyme isomerizes with the
 inhibitor bound as fast as without it. So the search holds complexes with no biophysical
 basis, lacks the inhibitor that binds one conformation alone, and its starting sets are
-about twice as large as they need be, which is most of why the test suite grew from 11 to
-18 minutes when the iso mechanisms arrived.
+about twice as large as they need be.
 
 ## Proposed change
 
 A metabolite joins a dead-end complex on a conformation only if it binds that conformation
 in the catalytic cycle. A competitive inhibitor mimics what it competes with: it competes
 with at least one substrate or product, no longer with at least one of each, and binds
-where those bind, so it lands on `E`, on `Eprime` or on both as they do. An enzyme form
-with an inhibitor bound can bind and release other ligands, and does nothing else: no
-chemistry and no change of conformation. A substrate or product that is its own inhibitor
-binds only the forms that do not bind it productively.
+where those bind, so it lands on `E`, on `Eprime` or on both as they do. An ordinary
+mechanism gains the inhibitor that binds one enzyme form alone. An enzyme form with an
+inhibitor bound can bind and release other ligands, and does nothing else: no chemistry
+and no change of conformation. A substrate or product that is its own inhibitor binds only
+the forms that do not bind it productively.
 
 ## Why
 
@@ -33,6 +33,14 @@ The maintainer's reasoning, 2026-12-07:
 - The search does not allow `EprimeP <--> EP`, so it should not allow `EprimeI <--> EI`.
 - `EAI + B <--> EIQ + P` would let I act as an activator; that waits until activators of
   the catalytic mechanism are added on purpose.
+- An inhibitor may compete with a substrate alone or a product alone in ordinary
+  mechanisms too, not only in iso ones. The maintainer first expected an inhibitor to
+  compete with at least one of each and chose this after the counts under "Approaches
+  considered": textbook iso mechanisms let S bind `E` alone and P bind `Eprime` alone,
+  and a dead-end inhibitor that binds one enzyme form is the standard case of
+  dead-end inhibition.
+- A second molecule of S1 at a site that overlaps the sites of both S1 and S2 must stay
+  possible, so a substrate's copy may compete with the substrate itself.
 
 ## Goals, non-goals, anti-goals
 
@@ -50,9 +58,9 @@ Non-goals:
   may still hold any complex or step; only the enumerator stops building some.
 - No activators of the catalytic mechanism.
 - No change to the allosteric moves, to `_redundant_copy_groups` (drops an inhibitor copy
-  the data cannot tell from a productive complex) or to `_inhibitors_bind` (requires an
-  inhibitor to bind in some allosteric conformation), both in
-  `src/Enumeration/candidate_mechanism_type.jl`.
+  the data cannot tell from a productive complex,
+  `src/Enumeration/candidate_mechanism_type.jl`) or to `_inhibitors_bind` (requires an
+  inhibitor to bind in some allosteric conformation, `src/Enumeration/expansion_moves.jl`).
 
 Anti-goals:
 
@@ -154,33 +162,56 @@ same file) can part the `E` and the `Eprime` binding afterwards.
 ### Rule 4: a reactant that is its own inhibitor binds where it does not bind productively
 
 Proposed by the assistant and approved by the maintainer. For an inhibitor that is a
-substrate or product M of the reaction, `_expand_add_dead_end_regulator` skips each
-pattern in which M competes with M, and places the copy at no form where M is free on a
-productive step.
+substrate or product M of the reaction, `_expand_add_dead_end_regulator` places the copy
+at no form where M itself is free on a step of the candidate, as
+`_forms_where_free(c, M, false)` reads it: the form a step takes M up from, and the form
+a step gives M off to, since the step run backwards takes M up there. So on the
+Theorell–Chance step `EA + B <--> EQ + P` a copy of P is not placed at `EQ`. A binding
+into a substrate–product dead-end complex counts: in a mechanism with `EQ + A ⇌ EAQ` a
+copy of A is not placed at `EQ`. The competition patterns are those of rule 2, and the
+rule only removes forms from a pattern's placement: the copy may compete with M.
 
-Reason: with rules 1 to 3 alone, the uni-uni reaction that declares S its own inhibitor
-gets five starting mechanisms, and one of them, `E + S ⇌ ESmod` beside the merged
-`E + S <--> EprimeP`, fits 5 constants of which the data determine 4. The merged step
-already stands for S bound at `E`, so the copy adds no term to the rate equation.
-`_redundant_copy_groups` does not catch it, because the mechanism has no `ES` form to
-compare with. With rule 4 the reaction gets exactly two starting mechanisms, the two
-merged iso variants with `Eprime + S ⇌ EprimeSmod`, whose rate equation has the S² term of
-substrate inhibition and whose 5 constants the data determine. This is the maintainer's own
-statement of where such a complex comes from: S on the conformation that does not bind
-it.
+Reason: a copy of M on a form that also binds M makes a complex of the composition of
+one the mechanism already holds, or of one that a fused step stands for (`ES` in
+`E + S <--> EprimeP`, `EPQ` in `EA + B <--> EQ + P`). So it changes the coefficient of a
+term of the rate equation and adds none. Three measurements:
 
-What rule 4 gives up: the copy of M at a form that also binds M productively, a second,
-non-productive orientation of a complex the mechanism has. Today's search keeps such a
-copy where `_redundant_copy_groups` finds the data can tell it from the productive
-complex, as beside a steady-state binding of M. About a dozen testsets of
-`test/Enumeration/test_expansion_moves.jl` (roughly lines 2577 to 4340, for example
-"Mechanism — ordered bi-bi with A as its own inhibitor: three placements") reach
-`_redundant_copy_groups` through such a placement. Under rule 4 the move no longer makes
-those placements; the function still decides a copy beside a substrate–product dead-end
-complex of the same composition (A's copy at `EQ` beside `EAQ`), and the split, tagging
-and relaxing moves still call it. Those testsets are rewritten so that each property they
-assert of `_redundant_copy_groups` stays asserted, on a placement the move still makes or
-on a candidate written by hand.
+- With rules 1 to 3 alone, the uni-uni reaction that declares S its own inhibitor gets
+  five starting mechanisms, and one of them, `E + S ⇌ ESmod` beside the merged
+  `E + S <--> EprimeP`, fits 5 constants of which the data determine 4.
+  `_redundant_copy_groups` does not catch it, because the mechanism has no `ES` form to
+  compare with. With rule 4 the reaction gets exactly two starting mechanisms, the two
+  merged iso variants with `Eprime + S ⇌ EprimeSmod`, whose rate equation has the S² term
+  of substrate inhibition and whose 5 constants the data determine. This is the
+  maintainer's own statement of where such a complex comes from: S on the conformation
+  that does not bind it.
+- On the ordinary ordered bi-bi with a steady-state binding of A, today's move returns
+  A's copy at `E` alone, and that child fits 7 constants of which the data determine 6.
+- On the bi-bi reaction with A, or with P, as its own inhibitor, rule 4 leaves no
+  sampled starting mechanism with an undetermined constant (the table below).
+
+What rule 4 keeps: every placement that gives substrate inhibition. The second molecule
+of M sits on a form that holds M (`EA + A ⇌ EAAmod`, A in the site of B, the A² term),
+on a form that does not bind M (`EQ + A ⇌ EAmodQ` in a mechanism without `EAQ`;
+`E_res_plusA_minusP + A` in a ping-pong mechanism) or on the conformation that does not
+bind M
+(`Eprime + S ⇌ EprimeSmod`). A copy that competes with M itself, the site that overlaps
+the sites of S1 and S2, lands on the forms that hold neither and do not bind M: the
+starting mechanism `E + A <--> EA`, `E + P <--> EP`, `EA + Q ⇌ EAQ`,
+`EA + B <--> EP + Q` with `EP + A ⇌ EAmodP` alone is one of 72 of the bi-bi reaction that
+exist only because of such a pattern, and all 72 fit constants the data determine.
+
+What rule 4 gives up: the copy of M at a form that also binds M, a second, non-productive
+orientation of a complex the mechanism has. Today's search keeps such a copy where
+`_redundant_copy_groups` finds the data can tell it from the productive complex. About a
+dozen testsets of `test/Enumeration/test_expansion_moves.jl` (roughly lines 2577 to
+4340, for example "Mechanism — ordered bi-bi with A as its own inhibitor: three
+placements") reach `_redundant_copy_groups` through such a placement, which the move no
+longer makes. The function stays, since the split, tagging and relaxing moves call it.
+Those testsets are rewritten so that each property they assert of
+`_redundant_copy_groups` stays asserted, on a placement the move still makes or on a
+candidate written by hand. Whether any placement the move still makes can be redundant
+is for the builder to measure and report.
 
 Measured on the bi-bi reaction with A, and with P, as its own inhibitor (scratch copy,
 rank of the sensitivity matrix by `_testhelper_identifiable_rank`, `test/testhelpers.jl`):
@@ -189,8 +220,13 @@ rank of the sensitivity matrix by `_testhelper_identifiable_rank`, `test/testhel
 |:--|--:|--:|--:|
 | today | 1,319 + 991 | 166 per reaction | 0 (A), 1 (P) |
 | 1 to 3 | 1,568 + 256 | 169 per reaction | 5 (A), 1 (P) |
-| 1 to 3, M never competes with M | 1,017 + 153 | 238 per reaction | 1 (A), 0 (P) |
-| 1 to 4 | 595 + 153 | 451 per reaction | 0 (A), 0 (P) |
+| 1 to 4 | 667 + 153 | 237 per reaction | 0 (A), 0 (P) |
+
+On the ping-pong bi-bi with A as its own inhibitor the starting mechanisms go from
+1,504 + 2,193 to 783 + 423. Rule 4 does not remove the undetermined constants there: 1 of
+87 sampled ordinary mechanisms and 8 of 85 iso ones fit one, against 1 of 84 and 9 of 82
+today. The all-rapid-equilibrium ping-pong parent used as an example below already fits 7
+constants of which the data determine 6.
 
 ## Examples to pin in tests
 
@@ -209,11 +245,23 @@ The uni-uni reaction with a foreign inhibitor I has 7 starting mechanisms: the o
 seed with `EI`, and each of the two merged iso variants with I at `E`, at `Eprime` and at
 both. All have every constant determined.
 
+A as its own inhibitor (rule 4), the children of `_expand_add_dead_end_regulator` by the
+forms that hold the copy:
+
+| Parent | Today | Under the rules |
+|:--|:--|:--|
+| ordinary ordered bi-bi, all bindings at rapid equilibrium | `{E, EQ}`, `{EA, EQ}`, `{E, EA}` | `{EQ}`, `{EA}`, `{EA, EQ}` |
+| the same with `E + A <--> EA` | those three and `{E}` | `{EQ}`, `{EA}`, `{EA, EQ}` |
+| ping-pong bi-bi, `E + A ⇌ EA` to `EQ ⇌ E + Q` | `{E, E_res_plusA_minusP}`, `{E_res_plusA_minusP}` | `{E_res_plusA_minusP}` |
+| merged iso ordered bi-bi (above) | `{E, EprimeQ}`, `{E, Eprime}`, `{EA, EprimeQ}`, `{EA, Eprime}` | `{EprimeQ}`, `{Eprime}`, `{EA}`, `{EA, EprimeQ}`, `{EA, Eprime}` |
+
+Every child under the rules fits one constant more than its parent, and the data
+determine as many more.
+
 ## Measured in a scratch copy
 
 Counts of starting mechanisms, by `init_mechanisms` for the first five rows and
-`candidate_mechanisms` for the rest. Rules 1 to 3 for the rows with I; rule 4 does not
-touch a foreign inhibitor.
+`candidate_mechanisms` for the rest. Rule 4 does not touch a foreign inhibitor.
 
 | Reaction | Today | Under the rules | `main`, no iso |
 |:--|--:|--:|--:|
@@ -224,25 +272,58 @@ touch a foreign inhibitor.
 | ter-ter | 554,113 | 269,917 | 251,107 |
 | ping-pong, regulator R required, one or two subunits | 43,776 | 22,074 | 14,078 |
 | ping-pong, regulators R and S required | 73,004 | 29,600 | not measured |
-| bi-bi, inhibitor I required | not measured | 1,896 (273 iso) | not measured |
+| bi-bi, inhibitor I required | 2,352 (997 iso) | 1,896 (273 iso) | 1,355 |
 | ping-pong, inhibitor I required | 3,755 (2,207 iso) | 2,755 (857 iso) | 1,548 |
+| bi-bi, inhibitors I and J required | 28,072 (12,649 iso) | 25,506 (4,707 iso) | 15,423 |
+| ter-bi, inhibitor I required | 123,273 (72,346 iso) | 81,025 (15,995 iso) | 50,927 |
+
+For the four rows with an inhibitor the last column is today's count of ordinary
+mechanisms, taken as `main`'s; no run on `main` confirmed it. In the row with I and J,
+rules 1 and 3 without rule 2 leave 15,323 ordinary mechanisms, 100 fewer than today;
+which of them rule 3 removes was not traced.
 
 In samples of the bi-bi starting mechanisms with I under rules 1 to 3 (61 of 1,623
 ordinary, 69 of 273 iso), none fits an undetermined constant, and every one passes
-`_assert_emission_rules`.
+`_assert_emission_rules`. Of the ping-pong ones with I, 1 of 52 sampled ordinary
+mechanisms and 6 of 51 iso ones fit an undetermined constant, against 0 of 52 and 4 of 51
+today.
 
 ## Approaches considered
 
-Placing the inhibitor:
+Placing the inhibitor. Starting mechanisms, ordinary + iso, each column with rules 1 and 3
+(scratch copy):
 
-- **A. Split by conformation.** Keep "at least one substrate and one product" and emit,
-  beside each placement, its `E` part and its `Eprime` part. Ordinary mechanisms
-  unchanged; the move gains a rule that names conformations.
+| Reaction | Today | One of each | A | B (chosen) |
+|:--|--:|--:|--:|--:|
+| uni-uni + I | 1 + 2 | 1 + 2 | 1 + 6 | 1 + 6 |
+| bi-bi + I | 1,355 + 997 | 1,355 + 147 | 1,355 + 273 | 1,623 + 273 |
+| ping-pong bi-bi + I | 1,548 + 2,207 | 1,548 + 523 | 1,548 + 749 | 1,898 + 857 |
+| bi-bi + I, J | 15,423 + 12,649 | 15,323 + 1,827 | 15,323 + 4,707 | 20,799 + 4,707 |
+| ter-bi + I | 50,927 + 72,346 | 50,927 + 10,671 | 50,927 + 12,562 | 65,030 + 15,995 |
+
+- **One of each, as today.** The inhibitor competes with at least one substrate and one
+  product. On an iso mechanism it then always binds both conformations, which is the
+  problem this design starts from.
+- **A. One-sided on a one-sided conformation.** An inhibitor may compete with substrates
+  alone or products alone only where every conformation it binds holds that kind alone.
+  Ordinary mechanisms unchanged; the move gains a rule that names conformations. Measured
+  in the column A.
 - **B. Mimic a substrate alone or a product alone (chosen).** One rule; the conformation
   follows from what the inhibitor competes with; it also gives ordinary mechanisms the
-  inhibitor at `EA` alone. Cost: about 20% more ordinary starting mechanisms where an
-  inhibitor is required (bi-bi 1,355 to 1,623, ping-pong 1,548 to 1,898), and the pinned
-  counts of those sets change.
+  inhibitor that binds one enzyme form, as at `EA` alone. Cost: 20 to 36% more ordinary
+  starting mechanisms where an inhibitor is required, and the pinned counts of those sets
+  change. The maintainer chose it over A on 2026-12-07, with these counts in hand.
+
+A reactant as its own inhibitor:
+
+- **No fourth rule.** Rules 1 to 3 leave mechanisms that fit an undetermined constant (the
+  table under rule 4).
+- **Never where it binds (chosen).** Rule 4.
+- **Never where it binds, and never competing with itself.** 595 + 153 starting
+  mechanisms on the bi-bi reaction with A as its own inhibitor against 667 + 153, none of
+  238 sampled with an undetermined constant. It forbids a second molecule of S1 at a site
+  that overlaps S1's own, which the maintainer wants kept, and the 72 mechanisms it would
+  drop all fit constants the data determine.
 
 An inhibitor on both conformations:
 
@@ -273,15 +354,31 @@ the testset, exact children):
 - The testsets of `test/Enumeration/test_starting_mechanisms.jl` that pin iso seeds,
   dead-end forms, the starting sets and their counts; the testset "seed_mechanisms: a
   uni-uni substrate inhibits its iso mechanisms" becomes the two mechanisms of rule 4.
+- The own-inhibitor testsets of `test/Enumeration/test_expansion_moves.jl` named under
+  rule 4.
 - Every aggregate pin and sample over a population that holds iso mechanisms or a
   required inhibitor, in `test/Enumeration/`, `test/Derivation/` and
   `test/test_oracles.jl`.
 - Testsets whose subject goes: "a kept ter-bi iso seed fits a constant the data cannot
   determine" (rule 1 removes its seed with `EprimeAP`), and
-  "_expand_add_dead_end_regulator: inhibitor mirrors one half-reaction" and the
-  `n_half > 0` assertion of "_expand_add_dead_end_regulator: inhibitor never runs the net
-  reaction" (rule 3). Each is replaced by a testset that pins the behaviour under the
-  rules: the seed is absent, and no child holds a copied chemistry step.
+  "_expand_add_dead_end_regulator: inhibitor mirrors one half-reaction" (rule 3). Each is
+  replaced by a testset that pins the behaviour under the rules: the seed is absent, and
+  no child holds a copied chemistry step.
+- "_expand_add_dead_end_regulator: inhibitor never runs the net reaction" asserts that
+  some substrate has no binding among the inhibitor's complexes, which rested on
+  competition with at least one substrate. Under rule 2 an inhibitor that competes with
+  products alone lets every substrate bind beside it, and under rule 3 its complexes run
+  no chemistry at all. The testset's assertion becomes rule 3's: every step between two
+  forms that hold the inhibitor is a plain binding. Its `n_half > 0` assertion goes. The
+  same sentence of the move's docstring and of `docs/src/identify/enumeration_engine.md`
+  ("the inhibitor-bound branch can never complete the net reaction") is rewritten to
+  match.
+- Parents written by hand for other moves that hold a form or step the enumerator no
+  longer builds, such as `EprimeAQ` in "_expand_split_kinetic_group divides a group by
+  conformation", are rewritten on a mechanism it does build, an inhibitor's group on `E`
+  and `Eprime` for that one, with each assertion kept. The assistant's call, in the
+  spirit of the rule of `.claude/CLAUDE.md` to write a test's mechanism the enumerator's
+  way.
 
 Guards. A count pin changes in the commit of the rule that changes it. The byte and time
 bounds are re-measured by their existing formulas on Julia 1.11.9 and 1.13.4 and brought
