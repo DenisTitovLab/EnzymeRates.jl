@@ -3011,18 +3011,22 @@ end
     @test length(base) == 621
 end
 
+@testset "starting mechanisms of the ping-pong bi-bi with R required" begin
+# Built once for the two testsets inside: the call takes 13 s alone.
+starting_with_R = EnzymeRates.Enumeration.candidate_mechanisms(
+    @enzyme_reaction begin
+        substrates: A[CX], B[N]
+        products: P[C], Q[NX]
+        allosteric_regulators: R
+        oligomeric_state: (1, 2)
+    end)
+
 @testset "seed_mechanisms starts from the base tier" begin
     # Aggregate regression pins over two whole starting sets. The search binds R to the 621
     # mechanisms of the base tier, none of them degenerate, and the moves that bind it keep
     # every rapid-equilibrium flag, so no starting mechanism is degenerate.
     ER = EnzymeRates
-    rxn = @enzyme_reaction begin
-        substrates: A[CX], B[N]
-        products: P[C], Q[NX]
-        allosteric_regulators: R
-        oligomeric_state: (1, 2)
-    end
-    starting = ER.Enumeration.candidate_mechanisms(rxn)
+    starting = starting_with_R
     @test length(starting) == 43776
     @test !any(ER.Enumeration._degenerate, starting)
     rxn_inhibited = @enzyme_reaction begin
@@ -3041,12 +3045,7 @@ end
     # whose inactive conformation stops the first half-reaction alone, and the version
     # whose inactive conformation binds A and B with constants of its own: A's and B's
     # bindings tagged :OnlyA are refused, so the tagging move tags them :NonequalAI. Each
-    # binds R.
-    rxn = @enzyme_reaction begin
-        substrates: A[CX], B[N]
-        products: P[C], Q[NX]
-        allosteric_regulators: R
-    end
+    # binds R. Both have one subunit; the reaction allows one or two.
     half1 = @enzyme_mechanism begin
         substrates: A, B ; products: P, Q ; oligomeric_state: 1
         steps: begin
@@ -3071,10 +3070,12 @@ end
         end
         regulatory_site(1): R::OnlyA
     end
-    starting = _testhelper_mechanisms(EnzymeRates.Enumeration.candidate_mechanisms(rxn))
+    starting = _testhelper_mechanisms(starting_with_R)
     @test half1 in starting
     @test a_b_nonequal in starting
 end
+
+end # starting mechanisms of the ping-pong bi-bi with R required
 
 @testset "a declared activator is never :OnlyI in a starting mechanism" begin
     # With R required, every starting mechanism of the uni-uni reaction binds R at a site
