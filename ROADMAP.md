@@ -593,10 +593,10 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   are at rank. Before this was measured, seeds and variants with one iso step had been
   ranked on uni-uni and the two bi-bi reactions (previous entry) and on a sample of
   ter-ter, and none was a phantom. Measured by probes outside the suite; the suite pins the
-  one seed above. For the
-  maintainer: keep these phantoms, as the starting set keeps those of the previous entry,
-  or leave them out by a wider structural rule than the one that drops an iso seed with
-  one step in every kinetic group (`init_mechanisms`)?
+  one seed above. The maintainer decided on 2026-12-06 to keep these phantoms, as the
+  starting set keeps those of the previous entry, rather than leave them out by a wider
+  structural rule than the one that drops an iso seed with one step in every kinetic
+  group (`init_mechanisms`).
 - **Iso mechanisms have more phantom children.**
   On `A[CX] + B[N] → P[C] + Q[NX]`, of the children by `_expand_re_to_ss` (turns kinetic
   groups from rapid equilibrium to steady state, `src/Enumeration/expansion_moves.jl`) of
