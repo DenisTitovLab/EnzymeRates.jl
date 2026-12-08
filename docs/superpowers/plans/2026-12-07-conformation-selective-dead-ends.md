@@ -562,7 +562,8 @@ For "the enumeration holds and allocates a bounded number of bytes" and
 "init_mechanisms on ter-ter with shared sites within its budgets": on Julia 1.13.4 and
 on 1.11.9 (`julia +1.11`), the mean bytes an ordinary and an iso bi-bi starting candidate
 holds, the bytes the bi-bi starting set and one expansion allocate, and the count, time
-outside garbage collection and bytes of the ter-ter call. Do not change a bound. The
+outside garbage collection and bytes of the ter-ter call. Do not change a bound; do
+bring the readings that the two testsets' comments quote to these. The
 report gives each reading beside its bound and the bound its existing formula would give
 (3.5% above the mean held; 25% above the larger allocation of the two versions).
 
