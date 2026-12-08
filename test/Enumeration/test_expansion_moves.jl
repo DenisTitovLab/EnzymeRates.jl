@@ -5170,6 +5170,145 @@ end
     @test _testhelper_fitted(nowhere_ordered) == _testhelper_fitted(ordered)
 end
 
+@testset "the dead-end move gives an inhibitor that competes with one substrate three \
+          states" begin
+    # The ordered bi-uni at two subunits with B's binding and the chemistry :OnlyA: the
+    # inactive conformation binds A and P and holds E, EA and EP. A and P are free at E, B
+    # at EA. I competes with B alone and binds EA alone, a placement that only an
+    # inhibitor competing with one substrate gets; every other pattern gives E (A, P, or A
+    # and B, since EA holds A) or E and EA (B and P). Both conformations hold E and EA, so
+    # each placement takes all three states: nine children. At E and EA the binding of A
+    # is mirrored onto EI. Each child fits one constant more than the parent, and the data
+    # determine every one.
+    rxn = @enzyme_reaction begin
+        substrates: A[C], B[N]
+        products: P[CN]
+        competitive_inhibitors: I
+        oligomeric_state: 2
+    end
+    parent = @enzyme_mechanism begin
+        substrates: A, B ; products: P ; oligomeric_state: 2
+        steps: begin
+            E + A ⇌ EA   :: EqualAI
+            EA + B ⇌ EAB :: OnlyA
+            EAB <--> EP  :: OnlyA
+            E + P ⇌ EP   :: EqualAI
+        end
+    end
+    # Each child's comment names its placement and the state of I's group.
+    # Untyped: inside `T[...]` the parser reads `begin` as an index keyword.
+    expected = [
+        # E, :EqualAI
+        (@enzyme_mechanism begin
+             substrates: A, B ; products: P ; modifiers: I ; oligomeric_state: 2
+             steps: begin
+                 E + A ⇌ EA   :: EqualAI
+                 EA + B ⇌ EAB :: OnlyA
+                 EAB <--> EP  :: OnlyA
+                 E + P ⇌ EP   :: EqualAI
+                 E + I ⇌ EI   :: EqualAI
+             end
+         end),
+        # E, :OnlyA
+        (@enzyme_mechanism begin
+             substrates: A, B ; products: P ; modifiers: I ; oligomeric_state: 2
+             steps: begin
+                 E + A ⇌ EA   :: EqualAI
+                 EA + B ⇌ EAB :: OnlyA
+                 EAB <--> EP  :: OnlyA
+                 E + P ⇌ EP   :: EqualAI
+                 E + I ⇌ EI   :: OnlyA
+             end
+         end),
+        # E, :OnlyI
+        (@enzyme_mechanism begin
+             substrates: A, B ; products: P ; modifiers: I ; oligomeric_state: 2
+             steps: begin
+                 E + A ⇌ EA   :: EqualAI
+                 EA + B ⇌ EAB :: OnlyA
+                 EAB <--> EP  :: OnlyA
+                 E + P ⇌ EP   :: EqualAI
+                 E + I ⇌ EI   :: OnlyI
+             end
+         end),
+        # EA, :EqualAI
+        (@enzyme_mechanism begin
+             substrates: A, B ; products: P ; modifiers: I ; oligomeric_state: 2
+             steps: begin
+                 E + A ⇌ EA   :: EqualAI
+                 EA + B ⇌ EAB :: OnlyA
+                 EAB <--> EP  :: OnlyA
+                 E + P ⇌ EP   :: EqualAI
+                 EA + I ⇌ EAI :: EqualAI
+             end
+         end),
+        # EA, :OnlyA
+        (@enzyme_mechanism begin
+             substrates: A, B ; products: P ; modifiers: I ; oligomeric_state: 2
+             steps: begin
+                 E + A ⇌ EA   :: EqualAI
+                 EA + B ⇌ EAB :: OnlyA
+                 EAB <--> EP  :: OnlyA
+                 E + P ⇌ EP   :: EqualAI
+                 EA + I ⇌ EAI :: OnlyA
+             end
+         end),
+        # EA, :OnlyI
+        (@enzyme_mechanism begin
+             substrates: A, B ; products: P ; modifiers: I ; oligomeric_state: 2
+             steps: begin
+                 E + A ⇌ EA   :: EqualAI
+                 EA + B ⇌ EAB :: OnlyA
+                 EAB <--> EP  :: OnlyA
+                 E + P ⇌ EP   :: EqualAI
+                 EA + I ⇌ EAI :: OnlyI
+             end
+         end),
+        # E and EA, :EqualAI
+        (@enzyme_mechanism begin
+             substrates: A, B ; products: P ; modifiers: I ; oligomeric_state: 2
+             steps: begin
+                 (E + A ⇌ EA, EI + A ⇌ EAI) :: EqualAI
+                 EA + B ⇌ EAB               :: OnlyA
+                 EAB <--> EP                :: OnlyA
+                 E + P ⇌ EP                 :: EqualAI
+                 (E + I ⇌ EI, EA + I ⇌ EAI) :: EqualAI
+             end
+         end),
+        # E and EA, :OnlyA
+        (@enzyme_mechanism begin
+             substrates: A, B ; products: P ; modifiers: I ; oligomeric_state: 2
+             steps: begin
+                 (E + A ⇌ EA, EI + A ⇌ EAI) :: EqualAI
+                 EA + B ⇌ EAB               :: OnlyA
+                 EAB <--> EP                :: OnlyA
+                 E + P ⇌ EP                 :: EqualAI
+                 (E + I ⇌ EI, EA + I ⇌ EAI) :: OnlyA
+             end
+         end),
+        # E and EA, :OnlyI
+        (@enzyme_mechanism begin
+             substrates: A, B ; products: P ; modifiers: I ; oligomeric_state: 2
+             steps: begin
+                 (E + A ⇌ EA, EI + A ⇌ EAI) :: EqualAI
+                 EA + B ⇌ EAB               :: OnlyA
+                 EAB <--> EP                :: OnlyA
+                 E + P ⇌ EP                 :: EqualAI
+                 (E + I ⇌ EI, EA + I ⇌ EAI) :: OnlyI
+             end
+         end)]
+    kids = _testhelper_move(EnzymeRates.Enumeration._expand_add_dead_end_regulator, parent,
+                            rxn)
+    @test length(kids) == 9
+    @test Set(kids) == Set(expected)
+    @test allunique(expected)
+    @test all(k -> _testhelper_fitted(k) == _testhelper_fitted(parent) + 1 ==
+                   _testhelper_identifiable_rank(k), expected)
+    # At EA alone the :OnlyI group binds, since the inactive conformation reaches EA.
+    @test all(k -> EnzymeRates.Enumeration._inhibitors_bind(_testhelper_candidate(k)),
+              expected)
+end
+
 @testset "an inhibitor added before or after to_allosteric gives the same mechanisms" begin
     # The uni-uni mechanism, I bound at free E, its one placement, and the chemistry alone
     # tagged :OnlyA among the mechanism's groups. Binding I and then tagging gives three
