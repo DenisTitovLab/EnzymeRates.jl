@@ -2058,8 +2058,8 @@ end
 
 @testset "Allosteric mechanism — a split keeps its parent's interior verdict" begin
     # An aggregate check over the bi-bi seed set (the exception to writing every fixture
-    # inline): each split child of a seed tagged as below, one parent in ten, the ordinary
-    # parents and the iso ones drawn separately so that neither kind crowds out the
+    # inline): each split child of a seed tagged as below, one ordinary parent in ten (988)
+    # and every iso one (616), the two kinds drawn separately so that neither crowds out the
     # other. Both parts of a split group inherit its tag, and admission's interior reads
     # each edge's tag, so every split the move builds (zero-flux parts at rapid
     # equilibrium) has its parent's interior verdict: the split search's guard rejects
@@ -2079,8 +2079,7 @@ end
         for m in _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(bi_bi_rxn))
         for c in _testhelper_move(EnzymeRates.Enumeration._expand_split_kinetic_group, m)
         for t in _testhelper_unfiltered_tags(c)])
-    parents = [filter(!_testhelper_iso, tagged)[1:10:end];
-               filter(_testhelper_iso, tagged)[1:10:end]]
+    parents = [filter(!_testhelper_iso, tagged)[1:10:end]; filter(_testhelper_iso, tagged)]
     accepted = Dict(false => 0, true => 0)
     rejected = Dict(false => 0, true => 0)
     for am in parents
@@ -2110,7 +2109,7 @@ end
     # Aggregate pin over the sampled parents, ordinary then iso: both verdicts occur in
     # each, so the agreement means something.
     @test (accepted[false], rejected[false]) == (761, 227)
-    @test (accepted[true], rejected[true]) == (61, 849)
+    @test (accepted[true], rejected[true]) == (41, 575)
     @test all(
         am -> _testhelper_move(EnzymeRates.Enumeration._expand_split_kinetic_group, am) isa
               Vector, parents)
@@ -11009,10 +11008,10 @@ end
     # out the other. The ordinary samples: every 7th of the 278 base-tier mechanisms of
     # the bi-bi reaction (40), every 150th of the 1,548 that bind a competitive inhibitor
     # I (11), and every 3,200th of the 15,852 of at most seven groups that bind I and a
-    # copy of A (5). The iso samples: every 18th of the 343 base-tier ones (20), every
-    # 370th of the 2,207 that bind I (6) and every 5,000th of the 14,743 that bind I and
+    # copy of A (5). The iso samples: every 4th of the 83 base-tier ones (21), every
+    # 100th of the 523 that bind I (6) and every 1,300th of the 3,859 that bind I and
     # a copy of A (3). The base-tier samples run again at two subunits, on their
-    # mechanisms that pass `_hyperbolic_catalysis` (10 ordinary, 5 iso): the
+    # mechanisms that pass `_hyperbolic_catalysis` (10 ordinary, 14 iso): the
     # hyperbolic rule (`_hyperbolic_where_required`), which the two searches for minimal
     # gaining sets read, can refuse a version only above one subunit. A group takes 3
     # states, an inhibitor's 4, so seven groups, two of them inhibitors', give 3,887
@@ -11039,21 +11038,21 @@ end
     end
     at_most_seven_groups(c) = length(EN._kinetic_groups(c.mechanism.catalytic)) <= 7
     populations = [
-        (plain_rxn, EN.candidate_mechanisms(plain_rxn), 7, 18),
-        (inhibitor_rxn, EN.candidate_mechanisms(inhibitor_rxn), 150, 370),
+        (plain_rxn, EN.candidate_mechanisms(plain_rxn), 7, 4),
+        (inhibitor_rxn, EN.candidate_mechanisms(inhibitor_rxn), 150, 100),
         (copy_rxn, filter(at_most_seven_groups, EN.candidate_mechanisms(copy_rxn)), 3200,
-         5000)]
+         1300)]
     ordinary = [filter(!_testhelper_iso, population) for (_, population) in populations]
     iso = [filter(_testhelper_iso, population) for (_, population) in populations]
     @test length.(ordinary) == [278, 1548, 15852]
-    @test length.(iso) == [343, 2207, 14743]
+    @test length.(iso) == [83, 523, 3859]
     samples = [[(rxn, o[1:step:end])
                 for ((rxn, _, step, _), o) in zip(populations, ordinary)];
                [(rxn, i[1:step:end]) for ((rxn, _, _, step), i) in zip(populations, iso)]]
-    @test [length(parents) for (_, parents) in samples] == [40, 11, 5, 20, 6, 3]
+    @test [length(parents) for (_, parents) in samples] == [40, 11, 5, 21, 6, 3]
     hyperbolic = filter(EN._hyperbolic_catalysis, [samples[1][2]; samples[4][2]])
     @test (count(!_testhelper_iso, hyperbolic), count(_testhelper_iso, hyperbolic)) ==
-          (10, 5)
+          (10, 14)
     runs = [[(rxn, 1, parents) for (rxn, parents) in samples];
             (two_subunit_rxn, 2, hyperbolic)]
     for (rxn, oligomeric_state, parents) in runs, c in parents
@@ -11073,7 +11072,7 @@ end
     # An aggregate check over a sample of starting mechanisms, the exception to writing
     # every mechanism inline, and the only testset that runs the gain check on regulatory
     # ligands: every 4,000th of the 19,456 ordinary starting mechanisms that bind R and S
-    # at sites of their own (5) and every 18,000th of the 53,548 iso ones (3), drawn
+    # at sites of their own (5) and every 4,000th of the 10,144 iso ones (3), drawn
     # separately so that neither kind crowds out the other, and the children of
     # `_expand_merge_regulatory_sites` that put the two at one site and that the
     # enumerator returns. Every child of
@@ -11090,8 +11089,8 @@ end
     starting = EN.candidate_mechanisms(rxn)
     ordinary = filter(!_testhelper_iso, starting)
     iso = filter(_testhelper_iso, starting)
-    @test (length(ordinary), length(iso)) == (19456, 53548)
-    separate = [ordinary[1:4000:end]; iso[1:18000:end]]
+    @test (length(ordinary), length(iso)) == (19456, 10144)
+    separate = [ordinary[1:4000:end]; iso[1:4000:end]]
     shared = filter(EN._enumerator_returns,
                     [k for p in separate for k in EN._expand_merge_regulatory_sites(p)])
     @test (count(!_testhelper_iso, separate), count(_testhelper_iso, separate)) == (5, 3)
@@ -12073,15 +12072,14 @@ end
     # three-group merged variants 6, and a Theorell–Chance variant 5 plus one
     # for each group the eliminated steps leave holding only dead-end steps. An iso
     # seed fits 7, an iso merged variant with two steady-state groups besides its iso
-    # step 7 and one with one such group 6, and an iso Theorell–Chance variant as many
-    # as an ordinary one.
+    # step 7 and one with one such group 6, and an iso Theorell–Chance variant, which has
+    # no dead-end form, 5.
     @test counts == Set([5, 6, 7])
     @test tally == Dict((:seed, 5) => 55, (:merged_two_groups, 5) => 108,
                         (:merged_three_groups, 6) => 56, (:theorell_chance, 5) => 8,
                         (:theorell_chance, 6) => 8, (:theorell_chance, 7) => 4)
-    @test iso_tally == Dict((:seed, 7) => 51, (:merged_two_groups, 7) => 42,
-                            (:merged_one_group, 6) => 68, (:theorell_chance, 5) => 8,
-                            (:theorell_chance, 6) => 8, (:theorell_chance, 7) => 4)
+    @test iso_tally == Dict((:seed, 7) => 5, (:merged_two_groups, 7) => 6,
+                            (:merged_one_group, 6) => 12, (:theorell_chance, 5) => 4)
     @test all(m -> _testhelper_kind(m) == :theorell_chance ||
                    _testhelper_dead_end_groups(m) == 0, init)
 end
@@ -12417,7 +12415,7 @@ end
                  EnzymeRates.Enumeration.init_mechanisms(bi_bi_rxn))
              for (g, ks) in enumerate(_testhelper_group_members(seed.catalytic))
              if all(k -> seed.catalytic.steps[k].rapid_equilibrium, ks)]
-    @test length(flips) == 1056
+    @test length(flips) == 584
     @test all(flips) do (seed, g)
         re = _testhelper_flags(seed)
         re[[e.kinetic_group == g for e in seed.catalytic.steps]] .= false
@@ -12895,24 +12893,24 @@ end
     @testset "_expand_re_to_ss: the flip children of the bi-bi init set" begin
         # Aggregate regression pin over the whole bi-bi init set: the 55 ordinary seeds,
         # each holding its chemistry isomerization, and their 184 merged and
-        # Theorell–Chance variants; then the 51 iso seeds and their 130 variants.
+        # Theorell–Chance variants; then the 5 iso seeds and their 22 variants.
         # 8 of the 55 seeds hold a qualifying chain whose isomerization is steady state;
         # its two flanks never flip (`_chain_flank_groups`), and with them the seeds
         # would have 220 flip children. The ordinary variants hold no isomerization, so
         # no chain, and each flip child of one flips one group: each of the 108 two-group
         # merged variants holds two flip units, each of the 56 three-group ones one, and
         # the 20 Theorell–Chance ones none, so the variants have 2 × 108 + 56 = 272.
-        # 4 of the 51 iso seeds hold such a chain and no iso variant does. The iso
-        # variants have 2 × 42 + 3 × 68 + 40 = 328 flip children: two for each of the 42
-        # with two steady-state groups besides the iso step, three for each of the 68
-        # with one such group, and 40 for the 20 Theorell–Chance ones.
+        # No iso seed or variant holds such a chain. The iso variants have
+        # 2 × 6 + 3 × 12 + 8 = 56 flip children: two for each of the 6 with two
+        # steady-state groups besides the iso step, three for each of the 12 with one
+        # such group, and 8 for the 4 Theorell–Chance ones.
         init = _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(bi_bi_rxn))
         n_children(ms) =
             sum(length(_testhelper_move(EnzymeRates.Enumeration._expand_re_to_ss, m))
                 for m in ms)
         chain(m) = !isempty(EnzymeRates.Enumeration._chain_flank_groups(m))
         for (iso, n_seeds, n_variants, n_chains, seed_children, variant_children) in
-                ((false, 55, 184, 8, 204, 272), (true, 51, 130, 4, 196, 328))
+                ((false, 55, 184, 8, 204, 272), (true, 5, 22, 0, 20, 56))
             ms = filter(m -> _testhelper_iso(m) == iso, init)
             seeds = filter(_testhelper_holds_chemistry, ms)
             variants = filter(!_testhelper_holds_chemistry, ms)
@@ -14056,9 +14054,9 @@ end
         # Aggregate regression pin over the whole bi-bi init set: 102 children from the
         # 55 ordinary seeds and 420 from their 184 merged and Theorell–Chance variants,
         # which are 176 from the 108 two-group merged, 236 from the 56 three-group merged
-        # and 8 from the 20 Theorell–Chance ones. The 51 iso seeds give 130 and their 130
-        # variants 310: 178 from the 42 merged with two steady-state groups besides the
-        # iso step, 124 from the 68 with one, and 8 from the 20 Theorell–Chance ones.
+        # and 8 from the 20 Theorell–Chance ones. The 5 iso seeds give 6 and the 22 iso
+        # variants 18: 14 from the 6 merged with two steady-state groups besides the iso
+        # step, 4 from the 12 with one, and none from the 4 Theorell–Chance ones.
         init = _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(bi_bi_rxn))
         n_children(ms) =
             sum(length(_testhelper_move(
@@ -14067,8 +14065,8 @@ end
         iso = filter(_testhelper_iso, init)
         @test n_children(filter(_testhelper_holds_chemistry, ordinary)) == 102
         @test n_children(filter(!_testhelper_holds_chemistry, ordinary)) == 420
-        @test n_children(filter(_testhelper_holds_chemistry, iso)) == 130
-        @test n_children(filter(!_testhelper_holds_chemistry, iso)) == 310
+        @test n_children(filter(_testhelper_holds_chemistry, iso)) == 6
+        @test n_children(filter(!_testhelper_holds_chemistry, iso)) == 18
     end
 
     @testset "_expand_split_kinetic_group: a rejected split is the parent's model" begin
@@ -14218,8 +14216,9 @@ end
     # complex, in a group each; the random-release cycle ties a split of either back
     # unless both split, so they gain one together. No mechanism of the bi-bi starting
     # sets has a group that only the conformation divides (a probe checked each one), and
-    # none is this parent: its dead ends bind A beside each product, so A competes with no
-    # product, which no competition pattern allows.
+    # none is this parent: its dead ends bind A on Eprime, where no step of the cycle binds
+    # A, and beside each product, so A competes with no product, which no competition
+    # pattern allows.
     m = @enzyme_mechanism begin
         substrates: A, B
         products: P, Q
@@ -14451,7 +14450,7 @@ end
 
     # The moves neither add nor remove a chemistry isomerization or a form of the second
     # conformation, so the levels part into those grown from the 264 ordinary init
-    # mechanisms and those grown from the 307 iso ones. The counts that follow are first
+    # mechanisms and those grown from the 75 iso ones. The counts that follow are first
     # of the ordinary levels grown from the 62 seeds that hold a chemistry isomerization.
     # Without the copy rule level 1 would hold 1,749: the 120 seed-level placements whose
     # every complex has a productive twin and whose dwell gauge is consistent are not
@@ -14491,15 +14490,15 @@ end
           [202, 669, 1269]
     @test [count(free, l) for l in ordinary] == [264, 1018, 2403]
 
-    # The iso levels: grown from the 69 iso seeds, which hold a chemistry isomerization,
-    # and from their 238 variants, which hold none.
-    @test [count(_testhelper_holds_chemistry, l) for l in iso] == [69, 2198, 51634]
-    @test length.(iso) == [307, 8926, 195292]
+    # The iso levels: grown from the 9 iso seeds, which hold a chemistry isomerization,
+    # and from the 66 iso variants, which hold none.
+    @test [count(_testhelper_holds_chemistry, l) for l in iso] == [9, 310, 7184]
+    @test length.(iso) == [75, 1996, 37452]
     @test [count(m -> free(m) && _testhelper_holds_chemistry(m), l) for l in iso] ==
-          [69, 454, 1482]
+          [9, 50, 142]
     @test [count(m -> free(m) && !_testhelper_holds_chemistry(m), l) for l in iso] ==
-          [238, 858, 1734]
-    @test [count(free, l) for l in iso] == [307, 1312, 3216]
+          [66, 128, 144]
+    @test [count(free, l) for l in iso] == [75, 178, 286]
 end
 
 @testset "every bi-bi init mechanism and child is what its nodes and steps build" begin
@@ -14512,7 +14511,7 @@ end
     kids = _testhelper_children(bi_bi_rxn, init)
     # The ordinary init mechanisms and their children, then the iso ones and theirs.
     for (iso, n_init, n_kids, n_allosteric) in ((false, 239, 4779, 3781),
-                                                (true, 181, 7197, 6233))
+                                                (true, 27, 899, 799))
         @test count(m -> _testhelper_iso(m) == iso, init) == n_init
         @test count(k -> _testhelper_iso(k) == iso, kids) == n_kids
         @test count(k -> _testhelper_iso(k) == iso && _testhelper_is_allosteric(k), kids) ==

@@ -9,23 +9,22 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
 
 - **The ter-ter starting set is large to hold.**
   `init_mechanisms` on the ter-ter reaction `A[C] + B[N] + D[X] → P[C] + Q[N] + R[X]`
-  returns 554,113 mechanisms: 251,107 ordinary ones, without an iso step, and 303,006 iso
-  mechanisms. Run alone after a warm-up (Julia 1.13.4, `--heap-size-hint=3000M`), the call
-  takes 235 s, 160 s of it in garbage collection; outside it, 75 s against 34 s for the
-  251,107 alone. It allocates 190 GiB against 81 GiB and leaves 2,529 MiB live after a
-  full collection, against 1,488 MiB. The suite ran this call until 2026-12-07, when it
-  took 225 s of the suite's 18 minutes, and a focused run of the test file peaked at
-  4.42 GiB resident under `--heap-size-hint=3000M` and at 4.74 GiB under the focused
-  command of `.claude/CLAUDE.md`, which sets no hint. No test pins the 554,113 now, which
-  `docs/src/identify/combinatorics.md` quotes.
+  returns 269,917 mechanisms: 251,107 ordinary ones, without an iso step, and 18,810 iso
+  mechanisms. Run after a warm-up (Julia 1.13.4, `--heap-size-hint=3000M`, 2026-12-07), the
+  call takes 63 s, 25 s of it in garbage collection; outside it, 38 s against 34 s for the
+  251,107 alone. It allocates 87 GiB against 81 GiB and leaves 1,878 MiB live after a
+  full collection, against 1,488 MiB; the process peaked at 1.98 GiB resident. The suite
+  ran this call until 2026-12-07, when the call returned 554,113 mechanisms and took 225 s
+  of the suite's 18 minutes. No test pins the 269,917, which
+  `docs/src/identify/combinatorics.md` quotes. Measured by a probe in one process, after a
+  warm-up on ter-bi and the call with shared sites.
   The testset "init_mechanisms on ter-ter with shared sites within its budgets"
   (`test/Enumeration/test_starting_mechanisms.jl`) runs in its place the same reaction
   with `shared_catalytic_site: (A, P), (B, Q), (D, R)`, as a user who knows the chemistry
-  declares it: 136,544 mechanisms, 73,621 of them iso. Alone its call takes 21 s, 5 s of it
-  in garbage collection, under a limit of 170 s outside garbage collection; it allocates
-  41.6 GiB on Julia 1.13.4 and 46.1 GiB on 1.11.9, under a bound of 58 GiB, and its result
-  holds 372 MiB. A focused run of the test file takes 2m43s and peaks at 2.11 GiB
-  resident under `--heap-size-hint=2500M`.
+  declares it: 70,297 mechanisms, 7,374 of them iso. After a warm-up its call takes 10 s,
+  2 s of it in garbage collection, under a limit of 170 s outside garbage collection; it
+  allocates 20.0 GiB on Julia 1.13.4, under a bound of 58 GiB, and its result holds
+  184 MiB.
   At 0.11.1, before the iso mechanisms, the 251,107 held
   723 MiB of live heap (3,019 bytes each), and the call peaked at 1.83 GiB resident
   (1.82-1.83) and took 61.9 s (60.4-62.0), 27.6 s of it in garbage collection;
@@ -192,13 +191,12 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
     readings. 441 gate mechanisms are too large to search. The 33 among them with no
     consistent built reading are rejected with `_TOO_MANY_READINGS`, whatever their law: 27
     of the 2,000 ter-ter taggings, 2 of 3,000 ter-bi, 1 of 3,000 bi-ter and 3 of the
-    admission tests' mechanisms. Iso mechanisms reach the caps too: of the 10,491 children
-    the moves give the iso starting mechanisms of `A[C] + B[N] → P[C] + Q[N]` with the
-    competitive inhibitors A and I declared, the guard rejects 4 with `_TOO_MANY_READINGS`,
-    where none of the 8,551 children of the ordinary ones (those without an iso step) meets
-    them; `candidate_mechanisms` drops the 4 without a verdict on their law (testset "754 of
-    8551 ordinary and 1180 of 10491 iso children fail the guard; only an inhibitor's group
-    is :OnlyI", `test/test_oracles.jl`). At 0.11.1, on the ordinary mechanisms, no
+    admission tests' mechanisms. Of the children the moves give the starting mechanisms of
+    `A[C] + B[N] → P[C] + Q[N]` with the competitive inhibitors A and I declared, 8,551 of
+    the ordinary ones (those without an iso step) and 1,367 of the iso ones, the guard
+    rejects none with `_TOO_MANY_READINGS` (testset "754 of 8551 ordinary and 156 of 1367
+    iso children fail the guard; only an inhibitor's group is :OnlyI",
+    `test/test_oracles.jl`). At 0.11.1, on the ordinary mechanisms, no
     starting mechanism was left without an allosteric child: with no regulator declared
     and one subunit, each of the 5,158 starting mechanisms of the census ter-bi reaction
     `A[C] + B[N] + D[X] → P[CN] + Q[X]` (`candidate_mechanisms(rxn)`, which replaces each
@@ -358,11 +356,11 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   at 0.11.0; identify fits all of them in its first batch. Those times and peaks were
   measured once each in a fresh process (compilation included) on the maintainer's
   machine, Julia 1.13.4, `--heap-size-hint=2500M`. With `R` alone required it returns
-  43,776 (14,078 at 0.11.1, 6,428 at 0.11.0), and with `I` alone 3,755 (1,548 at 0.11.1
+  22,074 (14,078 at 0.11.1, 6,428 at 0.11.0), and with `I` alone 2,071 (1,548 at 0.11.1
   and 0.11.0; testset "seed_mechanisms starts from the base tier",
   `test/Enumeration/test_starting_mechanisms.jl`). With both required and the iso
-  mechanisms, the set was not built: if it grew as the set with `R` alone did, 3.1 times,
-  it would hold about 735,000, an extrapolation by count only, with no estimate of its
+  mechanisms, the set was not built: if it grew as the set with `R` alone did, 1.6 times,
+  it would hold about 371,000, an extrapolation by count only, with no estimate of its
   time or memory. The tagging move emits every set of `:OnlyA` groups and gives an
   inhibitor's group three states, and the dead-end move gives a new inhibitor three
   states on an allosteric parent. Marking either regulator optional
@@ -554,7 +552,8 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
 - **The starting set lacks some rate equations of the iso ordered bi-bi seed.**
   In an iso mechanism the chemistry leaves the enzyme in a second conformation, `Eprime`,
   and an iso step such as `Eprime <--> E` returns it to the first. The search leaves out
-  the iso ordered bi-bi seed without a dead-end complex: every binding at rapid
+  the iso ordered bi-bi seed, which has no dead-end complex, since A and B bind only `E`
+  forms and P and Q only `Eprime` forms: every binding at rapid
   equilibrium, the chemistry (`k1` forward, `km1` back) and the iso step (`k2` for
   `Eprime → E`, `km2` back) at steady state. It fits 7 constants and the data determine 6
   (testset "init_mechanisms leaves out an iso seed with one step in every kinetic group",
@@ -576,96 +575,60 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   one conformation, shortens its stay in the other and leaves the rate equation
   unchanged; a binding constant that two steps share usually stops it, so random order or
   a dead-end complex removes it. On the bi-bi ping-pong `A[CX] + B[N] → P[C] + Q[NX]` the
-  starting set keeps such phantoms in two places: 8 of the 36 variants with both iso
-  steps, those without a dead-end complex, each by one constant; and, among the flip
-  children that replace a degenerate iso ping-pong seed (`_base_tier`,
-  `src/Enumeration/starting_mechanisms.jl`), 8 of 36 with one iso step and 12 of 18 with
-  two. Every seed and variant with one iso step that is not degenerate is at rank, there
-  and on uni-uni and `A[C] + B[N] → P[C] + Q[N]` (testset "rank of the iso starting
-  mechanisms", same file); on a reaction with three substrates or products some seeds
-  with one iso step and a dead-end complex are not (next entry).
+  starting set keeps such phantoms in two places: the 8 variants with both iso steps,
+  none of which has a dead-end complex, each by one constant; and, among the 12 flip
+  children that replace the 4 degenerate iso ping-pong seeds (`_base_tier`,
+  `src/Enumeration/starting_mechanisms.jl`), 6, all with one iso step. Every seed and
+  variant with one iso step that is not degenerate is at rank, there and on uni-uni and
+  `A[C] + B[N] → P[C] + Q[N]` (testset "rank of the iso starting mechanisms", same file).
+  So is every one that probes ranked on ter-bi `A[C] + B[N] + D[X] → P[CN] + Q[X]`, 27
+  seeds and 549 variants, and on its mirror bi-ter `A[CN] + B[X] → P[C] + Q[N] + R[X]`,
+  27 seeds and 485 variants; on each, 5 variants over the term cap
+  (`Derivation.RateEquationTooLargeError`) were not ranked. The iso seeds of ter-bi with
+  a dead-end complex are 72 degenerate ping-pong seeds, which the starting set replaces by
+  their flip children; 27 of them fit a constant the data cannot determine (testset
+  "ter-bi starting mechanisms hold no dead-end complex on Eprime", same file).
   The maintainer decided on 2026-12-04 to keep the variants with several iso steps for the
   day a law can be fitted by its coefficients (Ideas, "Fit a law in its identifiable
   coefficient form"), and to replace a degenerate iso seed by its flip children as an
-  ordinary one is. Applying that replacement to the seeds with two iso steps as well,
-  where 12 of the 18 replacements are phantoms, was decided without him and awaits his
-  decision. Beyond bi-bi, several iso steps give a phantom on some topologies and not on
-  others. On one topology of `A[XGH] + B[Y] + C[Z] → P[X] + Q[YG] + R[ZH]` with three
-  chemistry steps, the 20 variants without a dead-end complex are at rank with one iso
-  step and phantoms by one constant per further iso step (pinned in that testset). Of its
-  2,292 variants with a dead-end complex, 12 are phantoms on each version with two iso
-  steps and 36 on the version with three. On six sampled topologies with a sequential and
-  a ping-pong part, the variants with both iso steps and no dead-end complex are phantoms
-  on three. Two rules on the graph were tried against these ranks, the number of parts the
-  forms fall into once the iso steps are removed, with and without joining two parts that
-  share a kinetic group: neither predicts the phantoms. The counts beyond bi-bi come from
-  probes for the design, not the suite.
-- **On a reaction with three substrates or products, some iso seeds with a dead-end
-  complex fit a constant the data cannot determine.**
-  The iso seed below of ter-bi `A[C] + B[N] + D[X] → P[CN] + Q[X]` binds B, A and D in
-  order, releases Q and then P from the second conformation, and has one dead-end complex,
-  `EprimeAP`. It fits 8 constants, of which the data determine 7 (testset "a kept ter-bi
-  iso seed fits a constant the data cannot determine",
-  `test/Enumeration/test_starting_mechanisms.jl`):
-
-  ```
-  E + B ⇌ EB
-  (EB + A ⇌ EAB, EprimeP + A ⇌ EprimeAP)
-  EAB + D ⇌ EABD
-  EABD <--> EprimePQ
-  EprimeP + Q ⇌ EprimePQ
-  Eprime + P ⇌ EprimeP
-  Eprime <--> E
-  ```
-
-  A likely reason, not proven: A binds second of three substrates bound in order, so its
-  dissociation constant is already fixed by the ratio of two denominator coefficients
-  (that of `A·B` over that of `B`); a dead-end complex that binds only A beside a product
-  then adds nothing, and the change of constants that shifts the enzyme between its two
-  conformations (the previous entry) stays invisible. The starting mechanisms with one iso
-  step that are not degenerate, ranked by `_testhelper_identifiable_rank`
-  (`test/testhelpers.jl`, the number of constants the data determine):
-
-  | Reaction | Seeds at rank | Seeds phantom by one | Variants at rank | Over the term cap |
-  |:--|--:|--:|--:|--:|
-  | ter-bi | 699 | 12 | 3,089 | 79 |
-  | bi-ter `A[CN] + B[X] → P[C] + Q[N] + R[X]`, its mirror | 699 | 12 | 3,089 | 79 |
-
-  The 79 variants over the term cap (`Derivation.RateEquationTooLargeError`) were not
-  ranked. On ter-ter `A[C] + B[N] + D[X] → P[C] + Q[N] + R[X]` only four fully ordered
-  topologies were ranked: on each, 6 of the 72 kept iso seeds with dead-end complexes are
-  phantoms. In each of these 48 phantoms, every dead-end binding takes up the middle
-  metabolite of a side of three bound in order, and on ter-bi and bi-ter the side of two
-  binds in order too. The 12 other seeds on each of ter-bi and bi-ter whose dead-end
-  bindings all take up a middle metabolite bind their side of two in random order, and
-  are at rank. Before this was measured, seeds and variants with one iso step had been
-  ranked on uni-uni and the two bi-bi reactions (previous entry) and on a sample of
-  ter-ter, and none was a phantom. Measured by probes outside the suite; the suite pins the
-  one seed above. The maintainer decided on 2026-12-06 to keep these phantoms, as the
-  starting set keeps those of the previous entry, rather than leave them out by a wider
-  structural rule than the one that drops an iso seed with one step in every kinetic
-  group (`init_mechanisms`).
+  ordinary one is. Applying that replacement to seeds with two iso steps as well was
+  decided without him and awaits his decision; the bi-bi ping-pong has no such seed, since
+  its one seed with two iso steps has no dead-end complex and is left out. Beyond bi-bi,
+  several iso steps give a phantom on some topologies and not on others. On one topology
+  of `A[XGH] + B[Y] + C[Z] → P[X] + Q[YG] + R[ZH]` with three chemistry steps, the 20
+  variants without a dead-end complex are at rank with one iso step and phantoms by one
+  constant per further iso step (pinned in that testset). Of its 1,620 variants with a
+  dead-end complex, 12 are phantoms on each version with two iso steps and none on a
+  version with one; the version with three binds every substrate on `E` forms and every
+  product on `Eprime` forms, so it has no dead-end complex. On six sampled topologies with
+  a sequential and a ping-pong part, the variants with both iso steps and no dead-end
+  complex are phantoms on three. Two rules on the graph were tried against these ranks,
+  the number of parts the forms fall into once the iso steps are removed, with and without
+  joining two parts that share a kinetic group: neither predicts the phantoms. The counts
+  beyond bi-bi that no testset names come from probes, the ranks of ter-bi, bi-ter and the
+  three half-reactions measured on 2026-12-07, not from the suite.
 - **Iso mechanisms have more phantom children.**
   On `A[CX] + B[N] → P[C] + Q[NX]`, of the children by `_expand_re_to_ss` (turns kinetic
   groups from rapid equilibrium to steady state, `src/Enumeration/expansion_moves.jl`) of
-  the starting mechanisms with one iso step, 28 of the 196 children of the 51 seeds kept
-  as built are phantoms, 24 of 324 of the 166 merged variants, 4 of 48 of the 36
-  Theorell–Chance variants and 30 of 96 of the 36 flip children that replace degenerate
+  the starting mechanisms with one iso step, 4 of the 20 children of the 5 seeds kept as
+  built are phantoms, 24 of 96 of the 42 merged variants, 8 of 20 of the 16
+  Theorell–Chance variants and 18 of 40 of the 12 flip children that replace degenerate
   seeds; of the 482 children of the 278 ordinary starting mechanisms, those without an iso
   step, 16 are. Two rules were tried. Dropping a child in which a merged complex has
-  exactly two steps, both at steady state, removes the 28 phantom children of the variants
-  and 12 that are not, but such a child is how the search reaches the rate equations of
+  exactly two steps, both at steady state, removes the 32 phantom children of the variants
+  and 8 that are not, but such a child is how the search reaches the rate equations of
   the iso ordered seed it leaves out (see the entry above). Dropping a child with a
-  steady-state binding beside a steady-state chemistry step removes the 28 phantom children
-  of the seeds and 108 that are not. Neither is adopted, and a phantom child is not
-  filtered (Ideas, "Count identifiable parameters with an exact modular rank"). Measured
-  by probes for the design, not by the suite.
+  steady-state binding beside a steady-state chemistry step removes the 4 phantom children
+  of the seeds and 12 that are not, and 16 of the 18 phantom children of the flip children
+  and 20 that are not. Neither is adopted, and a phantom child is not filtered (Ideas,
+  "Count identifiable parameters with an exact modular rank"). Measured by probes on
+  2026-12-07, not by the suite.
 - **A competitive inhibitor of an iso mechanism always binds both conformations.**
   `_expand_add_dead_end_regulator` (adds an inhibitor's dead-end complexes,
   `src/Enumeration/expansion_moves.jl`) places an inhibitor where a substrate and a
   product it competes with are free, and it competes with at least one of each. Where the
   substrates bind `E` forms and the products `Eprime` forms, every placement holds a form
-  of each conformation: all 997 iso starting mechanisms of `A[C] + B[N] → P[C] + Q[N]`
+  of each conformation: all 147 iso starting mechanisms of `A[C] + B[N] → P[C] + Q[N]`
   with an inhibitor I bind I on both. With I at free `E` and free `Eprime` the move also
   mirrors the iso step between the complexes, `EprimeI <--> EI`, in the iso step's group,
   so the enzyme isomerizes at the same rate with I bound. The search therefore lacks the
@@ -676,10 +639,10 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   `Eprime + S ⇌ EprimeSmod` beside `E + S <--> EprimeP`, `Eprime + P ⇌ EprimeP` and
   `Eprime <--> E`, has an S² term in its denominator, the substrate inhibition of an iso
   mechanism; written by hand it fits 5 constants that the data determine, and no move
-  builds it. A dead-end complex of a substrate and a product can sit on one conformation
-  (28 of the 181 iso bi-bi starting mechanisms hold such complexes on `E` alone and 28 on
-  `Eprime` alone), but only where the catalytic forms put it: an allowed pair binds
-  every form that can take it. Whether to place an inhibitor on one conformation, and
+  builds it. A dead-end complex of a substrate and a product sits only on a conformation
+  that binds both in the catalytic cycle (`_expand_substrate_product_dead_ends`,
+  `src/Enumeration/starting_mechanisms.jl`), so none of the 27 iso bi-bi starting
+  mechanisms holds one. Whether to place an inhibitor on one conformation, and
   whether its complexes should isomerize, are the maintainer's calls. Measured by probes
   outside the suite on 2026-12-07.
 - **Whether identify reads the fit of an L phantom whose inactive conformation lacks the

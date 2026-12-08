@@ -89,24 +89,31 @@ iso version for each non-empty set of its chemistry isomerizations: one for a se
 topology, three for a bi-bi ping-pong (the iso step after the first half-reaction, after
 the second, or after both). The engine builds seeds and variants from the iso versions as
 from the topologies, and each dead-end form stays in the conformation of the form it
-extends. An iso seed has its iso steps at steady state beside its one steady-state
-chemistry step, and every variant keeps them so, each alone in its kinetic group. A
-mechanism without an iso step is called *ordinary* below.
+extends. A metabolite joins a dead-end form only in a conformation where some step of the
+cycle takes it up or gives it off: a conformation the metabolite never binds has no site
+for it. An iso version of a sequential topology binds its substrates on `E` forms and its
+products on `Eprime` forms, so it has no dead-end form. An iso ping-pong version keeps
+those on a conformation that binds a substrate and a product: with the iso step after the
+first half-reaction, `E` binds A, B and Q, and `EAQ` is one. An iso seed has its iso
+steps at steady state beside its one steady-state chemistry step, and every variant keeps
+them so, each alone in its kinetic group. A mechanism without an iso step is called
+*ordinary* below.
 
 The engine leaves out two kinds of iso mechanism. The first is an iso seed in which every
 kinetic group holds one step, such as the ordered bi-bi above: a change of constants can
-shift the enzyme between its two conformations and leave the rate equation unchanged. That
-seed fits 7 constants, of which the data determine 6. Its merged and Theorell–Chance
-variants stay, each with every constant determined, and the rate equations they miss are one
-flip away (the repository's `ROADMAP.md` gives the details). The second is a variant in
-which another step joins the two forms of its iso step: the uni-uni `E + S <--> Eprime + P`
-with `Eprime <--> E` has the rate equation of the ordinary uni-uni seed. A degenerate iso
-seed, such as an iso ping-pong seed with a dead-end form, is replaced by its flip children
-as an ordinary one is (below). On the uni-uni and bi-bi reactions tested, every seed and
-variant with one iso step that is not degenerate has every constant determined. On a
-reaction with three substrates or products, some seeds with one iso step and a dead-end
-complex fit one constant the data cannot determine; the engine keeps them, and `ROADMAP.md`
-lists them.
+shift the enzyme between its two conformations and leave the rate equation unchanged.
+Every iso seed of a sequential topology that binds its substrates in one order and
+releases its products in one order is such a seed, since it has no dead-end form. The
+ordered bi-bi seed fits 7 constants, of which the data determine 6. Its merged and
+Theorell–Chance variants stay, each with every constant determined, and the rate equations
+they miss are one flip away (the repository's `ROADMAP.md` gives the details). The second
+is a variant in which another step joins the two forms of its iso step: the uni-uni
+`E + S <--> Eprime + P` with `Eprime <--> E` has the rate equation of the ordinary uni-uni
+seed. A degenerate iso seed, such as an iso ping-pong seed with a dead-end form, is
+replaced by its flip children as an ordinary one is (below). On the uni-uni and bi-bi
+reactions tested, every seed and variant with one iso step that is not degenerate has
+every constant determined, and so has every one ranked on a ter-bi reaction and its
+mirror.
 
 ### Merged and Theorell–Chance variants
 
@@ -178,14 +185,14 @@ The starting set therefore holds mixed parameter counts. A bi-bi reaction has 55
 seeds at 5 parameters and 184 ordinary variants. Its 164 ordinary merged variants fit 5
 parameters when two of their kinetic groups are at steady state (108 of them) and 6 when
 three are (56). Its 20 ordinary Theorell–Chance variants fit 5 to 7: the 4 without
-dead-end forms fit 5, and the 16 with them 5, 6 or 7. Its iso versions add 51 seeds, 110
-merged and 20 Theorell–Chance variants, 420 mechanisms in all. When its atoms allow a
+dead-end forms fit 5, and the 16 with them 5, 6 or 7. Its iso versions add 5 seeds, 18
+merged and 4 Theorell–Chance variants, 266 mechanisms in all. When its atoms allow a
 ping-pong cycle it has 62 ordinary seeds and 202 ordinary variants; its 7 ping-pong seeds
-fit 6 parameters and their 18 variants 5, one fewer. The iso versions then add 69 seeds
-and 238 variants, 571 mechanisms in all: 63 seeds, 166 merged and 36 Theorell–Chance
-variants with one iso step, and 6 seeds, 28 merged and 8 Theorell–Chance variants with
-two. Its 25 degenerate seeds, 7 ordinary and 18 iso, give way to their flip children, so
-its unregulated starting set holds 621 mechanisms. A uni-uni seed has no variant, and the
+fit 6 parameters and their 18 variants 5, one fewer. The iso versions then add 9 seeds
+and 66 variants, 339 mechanisms in all: 9 seeds, 42 merged and 16 Theorell–Chance
+variants with one iso step, and 4 merged and 4 Theorell–Chance variants with two. Its 11
+degenerate seeds, 7 ordinary and 4 iso, give way to their flip children, so its
+unregulated starting set holds 361 mechanisms. A uni-uni seed has no variant, and the
 uni-uni starting set holds that seed and the two merged variants of its iso version.
 
 ## Starting from the required regulators

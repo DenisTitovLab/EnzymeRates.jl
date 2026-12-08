@@ -598,22 +598,23 @@ end
 end
 
 @testset "Bi-Bi Ping-Pong: 6 dead-end forms → 7 variants" begin
-    # Forms: E, E_A, Estar, Estar_P, Estar_B, E_Q
-    # 6 dead-end forms total, each binding one substrate and one product
-    # (E-side: E_A_P, E_A_Q, E_B_Q; Estar-side: Estar_A_P, Estar_B_P,
-    # Estar_B_Q). 7 competition patterns; every (substrate, product) pair
-    # names at least one dead-end form, so each pattern yields a distinct
-    # dead-end-form set after dedup → 7 variants.
+    # The ping-pong topology: A binds E, P leaves the covalent form E_res_plusA_minusP,
+    # B binds it and Q leaves E. Every form is on the one conformation E, which binds all
+    # four metabolites, so each of them extends a form. 6 dead-end forms, each binding
+    # one substrate and one product: EAP, EAQ and EBQ without the residual, and
+    # EAP_res_plusA_minusP, EBP_res_plusA_minusP and EBQ_res_plusA_minusP with it. 7
+    # competition patterns; every (substrate, product) pair names at least one dead-end
+    # form, so each pattern yields a distinct dead-end-form set after dedup → 7 variants.
     m = @enzyme_mechanism begin
         substrates: A, B
         products: P, Q
         steps: begin
             E + A ⇌ EA
-            Estar + B ⇌ EstarB
+            EA <--> EP_res_plusA_minusP
+            E_res_plusA_minusP + P ⇌ EP_res_plusA_minusP
+            E_res_plusA_minusP + B ⇌ EB_res_plusA_minusP
+            EB_res_plusA_minusP ⇌ EQ
             E + Q ⇌ EQ
-            Estar + P ⇌ EstarP
-            EA <--> EstarP
-            EstarB ⇌ EQ
         end
     end
     topo = _testhelper_flat_topo(m)
@@ -621,9 +622,6 @@ end
         EnzymeRates.Enumeration._expand_substrate_product_dead_ends(
             [topo],bi_bi_pp_rxn)
     @test all(isempty(_testhelper_connectivity_violations(seed)) for seed in result)
-    # 6 dead-end forms (E_A_P, E_A_Q, E_B_Q from
-    # E-side + Estar_A_P, Estar_B_P, Estar_B_Q from
-    # Estar-side), competition-filtered
     @test length(result) == 7
 
     # Each variant adds exactly the dead-end forms whose (substrate, product)
@@ -631,42 +629,35 @@ end
     seed_forms = _testhelper_form_names(bi_bi_pp_rxn, topo)
     @test Set(setdiff(_testhelper_form_names(bi_bi_pp_rxn, r), seed_forms)
               for r in result) == Set([
-        Set([:EAQ, :EstarBP]),                  # forbids A↔P, B↔Q
-        Set([:EAP, :EBQ, :EstarAP, :EstarBQ]),  # forbids A↔Q, B↔P
-        Set([:EBQ, :EstarBQ]),                  # forbids all but B↔Q
-        Set([:EstarBP]),                        # forbids all but B↔P
-        Set([:EAQ]),                            # forbids all but A↔Q
-        Set([:EAP, :EstarAP]),                  # forbids all but A↔P
-        Set{Symbol}(),                          # forbids all four pairs
+        Set([:EAQ, :EBP_res_plusA_minusP]),          # forbids A↔P, B↔Q
+        Set([:EAP, :EBQ, :EAP_res_plusA_minusP,
+             :EBQ_res_plusA_minusP]),                 # forbids A↔Q, B↔P
+        Set([:EBQ, :EBQ_res_plusA_minusP]),          # forbids all but B↔Q
+        Set([:EBP_res_plusA_minusP]),                # forbids all but B↔P
+        Set([:EAQ]),                                 # forbids all but A↔Q
+        Set([:EAP, :EAP_res_plusA_minusP]),          # forbids all but A↔P
+        Set{Symbol}(),                               # forbids all four pairs
     ])
 
-    # Assert that some result variants contain Estar-prefixed dead-end
-    # forms (proving dead-end forms inherit the base form's Estar
-    # conformation).
-    new_estar_forms = Set{Symbol}()
+    # Some dead-end forms carry the covalent residual of the form they extend.
+    residual_forms = Set{Symbol}()
     for r in result
         new_forms = setdiff(_testhelper_form_names(bi_bi_pp_rxn, r), seed_forms)
         for f in new_forms
-            startswith(string(f), "Estar") && string(f) != "Estar" &&
-                push!(new_estar_forms, f)
+            endswith(string(f), "_res_plusA_minusP") && push!(residual_forms, f)
         end
     end
-    @test !isempty(new_estar_forms)
+    @test !isempty(residual_forms)
 end
 
 @testset "_expand_substrate_product_dead_ends on an iso version" begin
-    # The iso version of the ordered bi-bi topology. Each dead-end form carries the label
-    # of the form it extends, and no binding joins forms of different labels. One more
-    # metabolite makes a dead-end form of EA (+P: EAP, +Q: EAQ) and of EprimeQ
-    # (+A: EprimeAQ, +B: EprimeBQ); on every other form it gives a form with no substrate,
-    # no product, every substrate or every product. So A binds EprimeQ into EprimeAQ, a
-    # form apart from EA's EAQ. The seven competition patterns keep five distinct sets of
-    # the four:
-    #   {A↔P, B↔Q} and {A↔P, B↔P, B↔Q}: EAQ, EprimeAQ
-    #   {A↔Q, B↔P}: EAP, EprimeBQ
-    #   {A↔Q, B↔P, B↔Q}: EAP
-    #   {A↔P, A↔Q, B↔P}: EprimeBQ
-    #   {A↔P, A↔Q, B↔Q} and all four: none
+    # A metabolite extends a form only on a conformation (the form's label) where some step
+    # of the cycle takes it up or gives it off. The iso version of the ordered bi-bi
+    # topology binds A and B on E forms and P and Q on Eprime forms. One more metabolite
+    # gives a form with a substrate and a product, and neither every substrate nor every
+    # product, only on EA (+P, +Q) and on EprimeQ (+A, +B), and none of the four binds
+    # there. So no dead-end form exists, and the seven competition patterns all keep the
+    # topology alone.
     m = @enzyme_mechanism begin
         substrates: A, B
         products: P, Q
@@ -681,19 +672,55 @@ end
     end
     topo = _testhelper_flat_topo(m)
     result = EnzymeRates.Enumeration._expand_substrate_product_dead_ends([topo], bi_bi_rxn)
-    @test length(result) == 5
     cycle = [:E, :EA, :EAB, :EprimePQ, :EprimeQ, :Eprime]
-    @test Set(_testhelper_form_names(bi_bi_rxn, r) for r in result) ==
-          Set([Set(cycle), Set([cycle; :EAQ; :EprimeAQ]), Set([cycle; :EAP; :EprimeBQ]),
-               Set([cycle; :EAP]), Set([cycle; :EprimeBQ])])
-    # The two graphs with two dead-end forms hold all four dead-end bindings, each
-    # within one conformation.
     topo_steps = ["E + A ⇌ EA", "EA + B ⇌ EAB", "EAB <--> EprimePQ",
                   "EprimeQ + P ⇌ EprimePQ", "Eprime + Q ⇌ EprimeQ", "Eprime <--> E"]
-    @test Set(_testhelper_step_texts(bi_bi_rxn, r) for r in result
-              if length(r.forms) == length(cycle) + 2) ==
-          Set([Set([topo_steps; "EA + Q ⇌ EAQ"; "EprimeQ + A ⇌ EprimeAQ"]),
-               Set([topo_steps; "EA + P ⇌ EAP"; "EprimeQ + B ⇌ EprimeBQ"])])
+    @test length(result) == 1
+    @test _testhelper_form_names(bi_bi_rxn, only(result)) == Set(cycle)
+    @test _testhelper_step_texts(bi_bi_rxn, only(result)) == Set(topo_steps)
+
+    # The iso version of the ping-pong bi-bi topology with its iso step at the covalent
+    # form. Its E forms bind A, B and Q; its Eprime forms bind P alone. One more metabolite
+    # gives a form with a substrate and a product, and neither every substrate nor every
+    # product, on EA (+P, +Q), EprimeP_res_plusA_minusP (+A, +B), EB_res_plusA_minusP
+    # (+P, +Q) and EQ (+A, +B). On the E forms Q, A and B bind and P does not; on the
+    # Eprime form neither A nor B binds. Three dead-end forms follow: EAQ (from EA and from
+    # EQ), EBQ and EBQ_res_plusA_minusP. The seven competition patterns keep three
+    # distinct sets of them:
+    #   {A↔P, B↔Q} and {A↔P, B↔P, B↔Q}: EAQ
+    #   {A↔Q, B↔P} and {A↔P, A↔Q, B↔P}: EBQ, EBQ_res_plusA_minusP
+    #   {A↔P, A↔Q, B↔Q}, {A↔Q, B↔P, B↔Q} and all four: none
+    # Each binding into a dead-end form stays within the form's conformation and residual.
+    pp = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A ⇌ EA
+            EA <--> EprimeP_res_plusA_minusP
+            Eprime_res_plusA_minusP + P ⇌ EprimeP_res_plusA_minusP
+            Eprime_res_plusA_minusP <--> E_res_plusA_minusP
+            E_res_plusA_minusP + B ⇌ EB_res_plusA_minusP
+            EB_res_plusA_minusP ⇌ EQ
+            E + Q ⇌ EQ
+        end
+    end
+    pp_result = EnzymeRates.Enumeration._expand_substrate_product_dead_ends(
+        [_testhelper_flat_topo(pp)], bi_bi_pp_rxn)
+    pp_cycle = [:E, :EA, :EprimeP_res_plusA_minusP, :Eprime_res_plusA_minusP,
+                :E_res_plusA_minusP, :EB_res_plusA_minusP, :EQ]
+    pp_steps = ["E + A ⇌ EA", "EA <--> EprimeP_res_plusA_minusP",
+                "Eprime_res_plusA_minusP + P ⇌ EprimeP_res_plusA_minusP",
+                "Eprime_res_plusA_minusP <--> E_res_plusA_minusP",
+                "E_res_plusA_minusP + B ⇌ EB_res_plusA_minusP", "EB_res_plusA_minusP ⇌ EQ",
+                "E + Q ⇌ EQ"]
+    @test length(pp_result) == 3
+    @test Set(_testhelper_form_names(bi_bi_pp_rxn, r) for r in pp_result) ==
+          Set([Set(pp_cycle), Set([pp_cycle; :EAQ]),
+               Set([pp_cycle; :EBQ; :EBQ_res_plusA_minusP])])
+    @test Set(_testhelper_step_texts(bi_bi_pp_rxn, r) for r in pp_result) ==
+          Set([Set(pp_steps), Set([pp_steps; "EA + Q ⇌ EAQ"; "EQ + A ⇌ EAQ"]),
+               Set([pp_steps; "EQ + B ⇌ EBQ";
+                    "EB_res_plusA_minusP + Q ⇌ EBQ_res_plusA_minusP"])])
 end
 
 @testset "Ter-ter per-topology (OOM on full init)" begin
@@ -866,8 +893,8 @@ end
         Dict(k => count(==(k), kinds) for k in unique(kinds))
     end
     # Aggregate pins over the whole seed sets. bi_bi_pp_rxn: 62 ordinary seeds (55
-    # sequential, 7 ping-pong), then 69 iso seeds, each holding its chemistry
-    # isomerization, then 202 ordinary variants and 238 iso variants, none holding one.
+    # sequential, 7 ping-pong), then 9 iso seeds, each holding its chemistry
+    # isomerization, then 202 ordinary variants and 66 iso variants, none holding one.
     # Ordinary two-group merged: 52 from the 20 ordered/ordered seeds (3 each, less the 8
     # lumping twins), 56 from the 28 ordered/random and random/ordered seeds (2 each), 14
     # from the 7 ping-pong seeds (PP-AQ and PP-BP each). Three-group merged: 28 from the
@@ -875,38 +902,47 @@ end
     # seeds (4 each). Theorell–Chance: 20, one per ordered/ordered seed. Half
     # Theorell–Chance: 4, both halves of the undecorated ping-pong seed and one half of
     # each of two decorated ones.
-    # The iso seeds: the iso versions of the 9 sequential topologies give 55 seeds with one
-    # iso step, and the three of the ping-pong topology give 14 with one (iso step at the
-    # covalent form or at E, 7 sets of dead-end complexes each) and 7 with both.
-    # `init_mechanisms` leaves out those with one step in every kinetic group: the 4
-    # ordered/ordered seeds without a dead-end complex, and the 3 ping-pong seeds without
-    # one. So 51 + 12 seeds with one iso step and 6 with two remain. The 7 ordinary
-    # ping-pong seeds are degenerate, and so are the 18 iso ping-pong seeds; no variant is.
-    @test length(pp) == 571 && allunique(pp)
-    @test _testhelper_iso.(pp) == [falses(62); trues(69); falses(202); trues(238)]
-    @test all(_testhelper_holds_chemistry, pp[1:131]) &&
-          !any(_testhelper_holds_chemistry, pp[132:end])
-    @test _testhelper_tally(pp[132:333]) == Dict((:merged, 2) => 122, (:merged, 3) => 56,
-                                                 (:tc, 3) => 20, (:half_tc, 3) => 4)
-    @test _testhelper_iso_tally(pp) == Dict((:seed, 1) => 63, (:merged, 1) => 166,
-                                            (:tc, 1) => 36, (:seed, 2) => 6,
-                                            (:merged, 2) => 28, (:tc, 2) => 8)
+    # The iso seeds. A dead-end form needs a metabolite that binds its conformation, and
+    # the iso version of a sequential topology binds the substrates on E forms and the
+    # products on Eprime forms, so each of the 9 sequential topologies gives one iso seed
+    # without a dead-end complex. Of the three versions of the ping-pong topology, the one
+    # with its iso step at the covalent form gives 3 seeds (no dead-end complex, EAQ, or
+    # EBQ and EBQ_res_plusA_minusP), the one with it at E 3 (none, EBP_res_plusA_minusP,
+    # or EAP and EAP_res_plusA_minusP), and the one with both, which binds the substrates
+    # on E forms and the products on Eprime forms, 1. `init_mechanisms` leaves out those
+    # with one step in every kinetic group: the 4 ordered/ordered seeds and the 3 ping-pong
+    # seeds without a dead-end complex. So 5 + 4 seeds with one iso step remain, and none
+    # with two. The 7 ordinary ping-pong seeds are degenerate, and so are the 4 iso
+    # ping-pong seeds; no variant is. The 66 iso variants: 2 merged ones of each of the 5
+    # sequential seeds kept and 2 merged and 1 Theorell–Chance of each of the 4 left out;
+    # 8, 4 and 6 of the three ping-pong seeds of each version with one iso step, in the
+    # order above; and 8 of the seed with both, 4 merged and 4 Theorell–Chance.
+    @test length(pp) == 339 && allunique(pp)
+    @test _testhelper_iso.(pp) == [falses(62); trues(9); falses(202); trues(66)]
+    @test all(_testhelper_holds_chemistry, pp[1:71]) &&
+          !any(_testhelper_holds_chemistry, pp[72:end])
+    @test _testhelper_tally(pp[72:273]) == Dict((:merged, 2) => 122, (:merged, 3) => 56,
+                                                (:tc, 3) => 20, (:half_tc, 3) => 4)
+    @test _testhelper_iso_tally(pp) == Dict((:seed, 1) => 9, (:merged, 1) => 42,
+                                            (:tc, 1) => 16, (:merged, 2) => 4,
+                                            (:tc, 2) => 4)
     @test count(ER.Enumeration._degenerate, _testhelper_candidate.(pp[1:62])) == 7 &&
-          count(ER.Enumeration._degenerate, _testhelper_candidate.(pp[63:131])) == 18 &&
-          !any(ER.Enumeration._degenerate, _testhelper_candidate.(pp[132:end]))
+          count(ER.Enumeration._degenerate, _testhelper_candidate.(pp[63:71])) == 4 &&
+          !any(ER.Enumeration._degenerate, _testhelper_candidate.(pp[72:end]))
     @test all(m -> ER.Enumeration._assert_emission_rules(
         _testhelper_candidate(m)) === nothing, pp)
-    # bi_bi_rxn's atoms admit no ping-pong: the 55 sequential seeds, the 51 iso seeds that
-    # remain of 55 (the 4 ordered/ordered ones without a dead-end complex are left out),
-    # the 184 ordinary variants and the 130 iso variants.
-    @test length(bb) == 420 && allunique(bb)
-    @test _testhelper_iso.(bb) == [falses(55); trues(51); falses(184); trues(130)]
-    @test all(_testhelper_holds_chemistry, bb[1:106]) &&
-          !any(_testhelper_holds_chemistry, bb[107:end])
-    @test _testhelper_tally(bb[107:290]) ==
+    # bi_bi_rxn's atoms admit no ping-pong: the 55 sequential seeds, the 5 iso seeds that
+    # remain of 9 (the 4 ordered/ordered ones hold one step in every kinetic group and are
+    # left out), the 184 ordinary variants and the 22 iso variants: 2 merged ones of each
+    # of the 5 seeds kept and 2 merged and 1 Theorell–Chance of each of the 4 left out.
+    @test length(bb) == 266 && allunique(bb)
+    @test _testhelper_iso.(bb) == [falses(55); trues(5); falses(184); trues(22)]
+    @test all(_testhelper_holds_chemistry, bb[1:60]) &&
+          !any(_testhelper_holds_chemistry, bb[61:end])
+    @test _testhelper_tally(bb[61:244]) ==
           Dict((:merged, 2) => 108, (:merged, 3) => 56, (:tc, 3) => 20)
     @test _testhelper_iso_tally(bb) ==
-          Dict((:seed, 1) => 51, (:merged, 1) => 110, (:tc, 1) => 20)
+          Dict((:seed, 1) => 5, (:merged, 1) => 18, (:tc, 1) => 4)
     @test !any(ER.Enumeration._degenerate, _testhelper_candidate.(bb))
     # The uni-uni reaction: its seed, then the two merged variants of its iso version.
     @test allunique(uu) && _testhelper_iso.(uu) == [false, true, true]
@@ -997,8 +1033,9 @@ end
 
 @testset "init_mechanisms leaves out an iso seed with one step in every kinetic group" begin
     ER = EnzymeRates.Enumeration
-    # The iso ordered bi-bi seed without a dead-end complex: each metabolite binds once, so
-    # each kinetic group holds one step. It fits 7 constants and the data determine 6.
+    # The iso ordered bi-bi seed, which has no dead-end complex, since A and B bind only E
+    # forms and P and Q only Eprime forms: each metabolite binds once, so each kinetic
+    # group holds one step. It fits 7 constants and the data determine 6.
     # `init_mechanisms` leaves it out and keeps its variants (`_seed_variants`), its two
     # merged variants and its Theorell–Chance variant.
     seed = @enzyme_mechanism begin
@@ -1275,12 +1312,12 @@ end
           "candidate, $(round(Int, held_iso)) per iso one; $start_bytes bytes allocated " *
           "by the starting set, $expand_bytes by one expansion"
     # The bounds hold for a known amount of work: fewer candidates or children would
-    # allocate less and pass. The 420 starting mechanisms are the 239 ordinary ones and
-    # 181 iso ones, none degenerate. The 33 children are the 6 of the flip and split
+    # allocate less and pass. The 266 starting mechanisms are the 239 ordinary ones and
+    # 27 iso ones, none degenerate. The 33 children are the 6 of the flip and split
     # moves, the 25 sets of the parent's five groups tagged :OnlyA that the enumerator
     # returns, and the pairs of substrate bindings and of product bindings tagged
     # :NonequalAI, which it refuses tagged :OnlyA.
-    @test length(start) == 420 && count(_testhelper_iso, start) == 181
+    @test length(start) == 266 && count(_testhelper_iso, start) == 27
     @test length(children) == 33
     # The bytes held per candidate, the ordinary and the iso ones apart, so that each bound
     # is as sharp as one over a single kind. An ordinary candidate holds 1,593.6 bytes and
@@ -1302,10 +1339,10 @@ end
 @testset "init_mechanisms on ter-ter with shared sites within its budgets" begin
     # Aggregate pin over the whole seed set of a ter-ter reaction in which each substrate
     # shares its catalytic site with one product, as a user who knows the chemistry declares
-    # it: 8,827 seeds of the 223 topologies, 15,151 of their 331 iso versions (108 more hold
-    # one step in every kinetic group and are left out), and their 112,566 merged and
-    # Theorell–Chance variants that the guard admits; 73,621 of the 136,544 hold an iso
-    # step. The same reaction without shared sites gives 554,113 mechanisms and takes ten
+    # it: 8,827 seeds of the 223 topologies, 1,135 of their 331 iso versions (108 more hold
+    # one step in every kinetic group and are left out), and their 60,335 merged and
+    # Theorell–Chance variants that the guard admits; 7,374 of the 70,297 hold an iso
+    # step. The same reaction without shared sites gives 269,917 mechanisms and takes six
     # times as long, so the suite does not run it; ROADMAP's known issue on the ter-ter
     # starting set has its measurements.
     # Garbage collection varies with the heap, so the time budget excludes it. Without it
@@ -1324,8 +1361,8 @@ end
           "s, $(round(run.gctime; digits = 1)) s of it in garbage collection; " *
           "$(round(run.bytes / 2^30; digits = 2)) GiB allocated; " *
           "the process's peak resident memory $(round(Sys.maxrss() / 2^30; digits = 2)) GiB"
-    @test length(run.value) == 136544
-    @test count(_testhelper_iso, run.value) == 73621
+    @test length(run.value) == 70297
+    @test count(_testhelper_iso, run.value) == 7374
     @test run.time - run.gctime < 170
     # 46.1 GiB on Julia 1.11.9 and 41.6 GiB on 1.13.4; the bound sits 25% above the larger.
     # More work per candidate raises it.
@@ -2442,7 +2479,7 @@ end
 
     # Aggregate pin over the whole bi_bi_pp_rxn seed set: the 86 bases of its 62 ordinary
     # seeds (merged, and Theorell–Chance where ELIM applies) and every subset of their
-    # groups, then the same for its 69 iso seeds.
+    # groups, then the same for its 9 iso seeds.
     # 8 bases of decorated ping-pong seeds hold a fused binding of a product, which makes
     # no chemistry node: the merge turns a dead-end binding of P at the substrate-side
     # form into one, and leaves that merged complex with three steps. The 35 merged bases
@@ -2472,23 +2509,23 @@ end
     @test isempty([(ss, screened) for (ss, screened, expected) in outcomes
                    if screened != expected])
     @test count(o -> o[3], outcomes) == 484
-    # The iso seeds: 69 merged bases and 22 Theorell–Chance ones, each holding its iso
+    # The iso seeds: 9 merged bases and 2 Theorell–Chance ones, each holding its iso
     # steps. The sweep turns an iso step rapid equilibrium in every subset that leaves out
-    # its group, which no flip search does. 24 bases of the decorated ping-pong seeds hold
-    # a fused binding of a product into a merged complex of three steps, and 35 merged
-    # bases of seeds with a random-order side hold one of three or four steps.
+    # its group, which no flip search does. The 6 bases of the 4 decorated ping-pong seeds
+    # hold a fused binding of a product into a merged complex of three steps, and the 5
+    # merged bases of seeds with a random-order side hold one of three or four steps.
     iso_seeds = filter(m -> _testhelper_holds_chemistry(m) && _testhelper_iso(m), pp_init)
     iso_bases = [b for seed in iso_seeds for b in _testhelper_bases(seed)]
-    @test (length(iso_seeds), length(iso_bases)) == (69, 91)
-    @test count(b -> !isempty(_testhelper_fused(b, b.catalytic.products)), iso_bases) == 24
+    @test (length(iso_seeds), length(iso_bases)) == (9, 11)
+    @test count(b -> !isempty(_testhelper_fused(b, b.catalytic.products)), iso_bases) == 6
     @test count(b -> !isempty(_testhelper_fused(b, b.catalytic.products)) &&
-                     _testhelper_three_step_complex(b), iso_bases) == 24
-    @test count(_testhelper_three_step_complex, iso_bases) == 35 + 24
+                     _testhelper_three_step_complex(b), iso_bases) == 6
+    @test count(_testhelper_three_step_complex, iso_bases) == 5 + 6
     iso_outcomes = [o for b in iso_bases for o in _testhelper_sweep(b)]
-    @test length(iso_outcomes) == 3104
+    @test length(iso_outcomes) == 320
     @test isempty([(ss, screened) for (ss, screened, expected) in iso_outcomes
                    if screened != expected])
-    @test count(o -> o[3], iso_outcomes) == 1492
+    @test count(o -> o[3], iso_outcomes) == 152
 end
 
 @testset "_seed_candidate_screen accepts an iso step" begin
@@ -3002,16 +3039,16 @@ end
         collect(_testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(rxn))))
     degenerate = filter(m -> EnzymeRates.Enumeration._degenerate(_testhelper_candidate(m)),
                         seeds)
-    # The seven ordinary ping-pong seeds and the 18 iso ping-pong seeds with a dead-end
+    # The seven ordinary ping-pong seeds and the 4 iso ping-pong seeds with a dead-end
     # complex.
-    @test length(degenerate) == 25
+    @test length(degenerate) == 11
     base = [c.mechanism for c in EnzymeRates.Enumeration.candidate_mechanisms(rxn)]
     @test !any(EnzymeRates.Enumeration._degenerate, _testhelper_candidate.(base))
     cures =
         unique!([c for m in degenerate
                  for c in _testhelper_move(EnzymeRates.Enumeration._expand_re_to_ss, m)
                  if !EnzymeRates.Enumeration._degenerate(_testhelper_candidate(c))])
-    @test length(cures) == 75                      # three per ping-pong seed
+    @test length(cures) == 33                      # three per ping-pong seed
     # Only a flip changes which steps are at rapid equilibrium, so every other move leaves
     # a degenerate seed's child degenerate.
     kids = _testhelper_children(
@@ -3021,7 +3058,7 @@ end
     @test Set(base) ==
           Set(vcat(filter(m -> !EnzymeRates.Enumeration._degenerate(
                                _testhelper_candidate(m)), seeds), cures))
-    @test length(base) == 621
+    @test length(base) == 361
 end
 
 @testset "starting mechanisms of the ping-pong bi-bi with R required" begin
@@ -3035,12 +3072,12 @@ starting_with_R = EnzymeRates.Enumeration.candidate_mechanisms(
     end)
 
 @testset "seed_mechanisms starts from the base tier" begin
-    # Aggregate regression pins over two whole starting sets. The search binds R to the 621
+    # Aggregate regression pins over two whole starting sets. The search binds R to the 361
     # mechanisms of the base tier, none of them degenerate, and the moves that bind it keep
     # every rapid-equilibrium flag, so no starting mechanism is degenerate.
     ER = EnzymeRates
     starting = starting_with_R
-    @test length(starting) == 43776
+    @test length(starting) == 22074
     @test !any(ER.Enumeration._degenerate, starting)
     rxn_inhibited = @enzyme_reaction begin
         substrates: A[CX], B[N]
@@ -3048,7 +3085,7 @@ starting_with_R = EnzymeRates.Enumeration.candidate_mechanisms(
         competitive_inhibitors: I
         oligomeric_state: (1, 2)
     end
-    @test length(ER.Enumeration.candidate_mechanisms(rxn_inhibited)) == 3755
+    @test length(ER.Enumeration.candidate_mechanisms(rxn_inhibited)) == 2071
 end
 
 @testset "starting mechanisms hold one half-reaction :OnlyA and a :NonequalAI pair" begin
@@ -3398,13 +3435,15 @@ end
     # Aggregate check over whole starting sets: the number of constants the data
     # determine (`_testhelper_identifiable_rank`) against the number fitted. A seed or
     # variant with one iso step that is not degenerate is at rank on the three reactions.
-    # On bi_bi_pp_rxn the only phantoms are the 8 variants with both iso steps and no
-    # dead-end complex, and replacements (`_base_tier`) of degenerate iso seeds.
+    # On bi_bi_pp_rxn the only phantoms are the 8 variants with both iso steps, none of
+    # which has a dead-end complex, and 6 of the 12 replacements (`_base_tier`) of the 4
+    # degenerate iso seeds, each of which has one iso step. The one iso seed with both iso
+    # steps has no dead-end complex and is left out, so no degenerate seed has two.
     ER = EnzymeRates.Enumeration
     fitted(c) = length(_testhelper_dependent_param_exprs(c.mechanism)[2])
     determined(c) = _testhelper_identifiable_rank(c.mechanism)
     phantom(c) = determined(c) < fitted(c)
-    for (rxn, n) in ((uni_uni_rxn, 2), (bi_bi_rxn, 181), (bi_bi_pp_rxn, 253))
+    for (rxn, n) in ((uni_uni_rxn, 2), (bi_bi_rxn, 27), (bi_bi_pp_rxn, 63))
         one_iso = [c for c in ER.init_mechanisms(rxn)
                    if _testhelper_iso_steps(c) == 1 && !ER._degenerate(c)]
         @test length(one_iso) == n
@@ -3416,15 +3455,14 @@ end
                                        any(in((:P, :Q)), f.productive), c.forms)
     two_iso = [c for c in init
                if _testhelper_iso_steps(c) == 2 && !_testhelper_holds_chemistry(c)]
-    @test length(two_iso) == 36
+    @test length(two_iso) == 8
     @test filter(phantom, two_iso) == filter(!_testhelper_dead_end, two_iso)
     @test count(!_testhelper_dead_end, two_iso) == 8
-    for (n, replacements, phantoms) in ((1, 36, 8), (2, 18, 12))
-        degenerate = [c for c in init if _testhelper_iso_steps(c) == n && ER._degenerate(c)]
-        base = ER._base_tier(degenerate, bi_bi_pp_rxn)
-        @test length(base) == replacements
-        @test count(phantom, base) == phantoms
-    end
+    degenerate = [c for c in init if _testhelper_iso(c) && ER._degenerate(c)]
+    @test length(degenerate) == 4 && all(c -> _testhelper_iso_steps(c) == 1, degenerate)
+    base = ER._base_tier(degenerate, bi_bi_pp_rxn)
+    @test length(base) == 12
+    @test count(phantom, base) == 6
 
     # The first topology of three half-reactions with three chemistry isomerizations,
     # without dead-end complexes: each of its 7 iso versions has 20 variants, at rank with
@@ -3448,12 +3486,18 @@ end
     end
 end
 
-@testset "a kept ter-bi iso seed fits a constant the data cannot determine" begin
-    # The likely reason: B, A and D bind in order, so A's dissociation constant is already
-    # fixed by the ratio of the coefficients of A·B and of B in the rate equation's
-    # denominator. The dead-end complex EprimeAP, which binds A beside P, then adds nothing
-    # that pins the iso step's two rate constants, and the data determine one constant
-    # fewer than the seed fits (ROADMAP's known issue lists the others).
+@testset "ter-bi starting mechanisms hold no dead-end complex on Eprime" begin
+    # The iso seed below binds B, A and D in order, releases Q and then P from Eprime, and
+    # binds A beside P on Eprime. A binds no Eprime form in its cycle, so the dead-end
+    # complex EprimeAP is not built, and neither is the seed. Every iso version binds its
+    # substrates on E forms, and its Eprime forms only release products, so no starting
+    # mechanism holds a form on Eprime that binds a substrate. Aggregate pin over the whole
+    # seed set: the 72 iso seeds that hold a dead-end complex come from the iso versions of
+    # ping-pong topologies, each with a covalent form, one iso step and every dead-end
+    # complex on E. Each is degenerate, so the starting set holds its flip children in its
+    # place (`_base_tier`). Each fits 9 constants; the data determine all 9 in 45 of them
+    # and 8 in 27.
+    ER = EnzymeRates.Enumeration
     m = @enzyme_mechanism begin
         substrates: A, B, D
         products: P, Q
@@ -3467,8 +3511,23 @@ end
             Eprime <--> E
         end
     end
-    @test m in _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(ter_bi_rxn))
-    @test !EnzymeRates.Enumeration._degenerate(_testhelper_candidate(m))
-    @test length(_testhelper_dependent_param_exprs(m)[2]) == 8
-    @test _testhelper_identifiable_rank(m) == 7
+    init = ER.init_mechanisms(ter_bi_rxn)
+    @test m ∉ _testhelper_mechanisms(init)
+    subs, prods = (:A, :B, :D), (:P, :Q)
+    @test !any(c -> any(f -> f.label === :Eprime && any(in(subs), f.productive), c.forms),
+               init)
+    # Whether the record of a form shows a dead-end complex: a substrate and a product.
+    _testhelper_dead_end(f) = any(in(subs), f.productive) && any(in(prods), f.productive)
+    seeds = filter(c -> _testhelper_iso(c) && _testhelper_holds_chemistry(c) &&
+                        any(_testhelper_dead_end, c.forms), init)
+    @test length(seeds) == 72
+    @test all(seeds) do c
+        any(_testhelper_has_residual, c.forms) && _testhelper_iso_steps(c) == 1 &&
+            ER._degenerate(c) &&
+            all(f -> f.label === :E, filter(_testhelper_dead_end, c.forms))
+    end
+    counts = [(length(_testhelper_dependent_param_exprs(c.mechanism)[2]),
+               _testhelper_identifiable_rank(c.mechanism)) for c in seeds]
+    @test Dict(x => count(==(x), counts) for x in unique(counts)) ==
+          Dict((9, 9) => 45, (9, 8) => 27)
 end

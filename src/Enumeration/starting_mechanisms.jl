@@ -300,7 +300,11 @@ substrate or product bound that
 
 - binds at least one substrate and at least one product;
 - binds neither every substrate nor every product;
-- never binds both metabolites of a declared `shared_catalytic_site` pair.
+- never binds both metabolites of a declared `shared_catalytic_site` pair;
+- adds a metabolite that some step of the topology takes up or gives off at a form of the
+  same conformation, the form's label (`:E` or `:Eprime`; a covalent residual is no
+  conformation). In an iso version of a sequential topology the substrates bind only
+  `:E` forms and the products only `:Eprime` forms, so it has no dead-end form.
 
 Each competition pattern (`_competition_patterns`) keeps the dead-end forms that bind
 none of its (substrate, product) pairs, and each distinct set of kept forms gives one
@@ -343,10 +347,18 @@ function _expand_substrate_product_dead_ends(
         # A topology binds no modifier, so a form's bound names are its productive ones.
         held(x::Int) = Set(forms[x].productive)
         catalytic = unique!([x for s in topo.steps for x in (s.from, s.to)])
+        # The metabolites some step takes up or gives off at a form of each conformation. A
+        # metabolite the cycle never binds in a conformation has no site there, so it joins
+        # no dead-end complex in it.
+        binds = Dict{Symbol, Set{Symbol}}()
+        for s in topo.steps, x in (s.from, s.to)
+            union!(get!(Set{Symbol}, binds, forms[x].label),
+                   reactants[[s.taken_up; s.given_off]])
+        end
         dead_ends = Int[]
         for x in catalytic, m in mets
             b = held(x)
-            m in b && continue
+            (m in b || !(m in binds[forms[x].label])) && continue
             push!(b, m)
             subs, prods = intersect(b, sub_names), intersect(b, prod_names)
             (isempty(subs) || isempty(prods) || subs == sub_names || prods == prod_names) &&
@@ -578,10 +590,12 @@ and its iso steps at steady state, and its steps grouped by `_seed_groups`. The 
 the topologies come before those of the iso versions, and so do their variants.
 
 Two kinds of iso mechanism are left out. An iso seed in which every kinetic group holds
-one step, such as the iso ordered bi-bi without a dead-end complex, fits a constant the
-data cannot determine; its variants stay. A variant in which another step joins the two
-forms of an iso step, the uni-uni `E + S <--> Eprime + P` beside `Eprime <--> E`, repeats
-the rate equation of an ordinary seed. Errors when the reaction has no catalytic topology.
+one step fits a constant the data cannot determine; its variants stay. Every iso seed of a
+sequential topology that binds its substrates in one order and releases its products in
+one order is such a seed, since an iso version of a sequential topology has no dead-end
+form. A variant in which another step joins the two forms of an iso step, the uni-uni
+`E + S <--> Eprime + P` beside `Eprime <--> E`, repeats the rate equation of an ordinary
+seed. Errors when the reaction has no catalytic topology.
 """
 function init_mechanisms(r::Mechanisms.EnzymeReaction)
     # A seed's steps index the reactants, substrates first (`_catalytic_topologies`).

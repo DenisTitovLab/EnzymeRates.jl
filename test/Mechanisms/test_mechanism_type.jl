@@ -2496,7 +2496,7 @@ _testhelper_stored_at_length(am::ER.Mechanism) =
 
 @testset "a mechanism stores each vector at its length" begin
     # A search keeps every mechanism it emits, so memory a vector holds past its length
-    # is paid once per mechanism: the ter-ter init set holds 554,113 of them.
+    # is paid once per mechanism: the ter-ter init set holds 269,917 of them.
     @testset "$(spec.name)" for spec in MECHANISM_TEST_SPECS
         @test _testhelper_stored_at_length(_testhelper_build(spec.raw))
     end
@@ -3027,7 +3027,7 @@ let population = _testhelper_census_population(),
     # The census's first populations: each graph decodes from its Sig and builds again
     # from the forms and steps it writes back. The count: the six reactions' init
     # mechanisms, then the bi-bi reaction's children.
-    @test length(population) == 11162 + 16638
+    @test length(population) == 6378 + 8646
     @test all(_testhelper_decode(ER.Derivation._sig_of(x)) == x for x in population)
     @test all(_testhelper_build(_testhelper_written(x)) == x for x in population)
 end
@@ -3181,7 +3181,7 @@ end
         @test _testhelper_round_trips(spec.mechanism)
     end
     init = _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(rxn))
-    @test length(init) == 420
+    @test length(init) == 266
     @test isempty([i for (i, x) in enumerate(init) if !_testhelper_round_trips(x)])
 end
 

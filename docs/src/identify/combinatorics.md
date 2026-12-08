@@ -32,9 +32,10 @@ forbidden from at least one partner. For a bi-bi that gives 7 patterns of dead e
 Together with binding order, that gives 55 ordinary bi-bi seeds, the simplest mechanisms
 of the search, and 35,665 for a ter-ter reaction. The 55 falls short of
 9 × 7 = 63 because patterns that add the same forms to a skeleton give the same
-mechanism, and equivalent mechanisms are counted once. The iso versions give 51 bi-bi
-seeds more: the 4 ordered ones without a dead-end complex are left out, since each fits
-a constant the data cannot determine ([The enumeration engine](@ref)).
+mechanism, and equivalent mechanisms are counted once. The iso versions give 5 bi-bi
+seeds more. An iso version binds the substrates on one conformation and the products on
+the other, so it has no dead-end complex, and the 4 ordered ones are left out, since each
+fits a constant the data cannot determine ([The enumeration engine](@ref)).
 
 The `shared_catalytic_site` keyword removes patterns a chemist already knows are
 impossible, such as ATP and ADP occupying one site together.
@@ -48,13 +49,13 @@ substrate and gives off the first product. A variant is each smallest set of
 kinetic groups made steady state that gives a mechanism whose rate needs every
 substrate and every product and saturates in both directions. Some textbook
 laws, the steady-state ordered and ping-pong laws among them, exist in the search
-only through these variants. Seeds and variants together number 420 for a bi-bi
-reaction: 239 ordinary (184 of them variants) and 181 iso (130 variants). When the
-atoms allow a ping-pong cycle they number 571, 264 of them ordinary (62 seeds). A
+only through these variants. Seeds and variants together number 266 for a bi-bi
+reaction: 239 ordinary (184 of them variants) and 27 iso (22 variants). When the
+atoms allow a ping-pong cycle they number 339, 264 of them ordinary (62 seeds). A
 ping-pong seed's rate at zero products ignores one substrate, so the search fits the
-seed's flip children in its place, and the bi-bi starting set then holds 621
+seed's flip children in its place, and the bi-bi starting set then holds 361
 mechanisms. A uni-bi reaction gives 16 (7 ordinary, 3 of them seeds) and a ter-ter
-reaction 554,113, or 136,544 when `shared_catalytic_site` pairs each substrate with one
+reaction 269,917, or 70,297 when `shared_catalytic_site` pairs each substrate with one
 product. A uni-uni reaction has its one ordinary seed and the two merged variants of its
 iso version.
 
@@ -95,13 +96,13 @@ ones, or in the active one only, a competitive inhibitor's binding also in the
 inactive one only, and every regulator takes one of four states. With no regulator
 declared, an ordinary bi-bi promotes to a median of 13 allosteric variants (7 to 27)
 and an iso one, which has one more kinetic group, to 27 (12 to 56), counted once over
-the 420 starting mechanisms of `A[C] + B[N] → P[C] + Q[N]`. Each regulator adds
+the 266 starting mechanisms of `A[C] + B[N] → P[C] + Q[N]`. Each regulator adds
 variants of its own; two regulators may also share a site or sit at separate sites.
 
 ## Putting it together
 
-The choices multiply. Binding order, dead ends and the iso versions give the 106 bi-bi
-seeds, and their variants bring the starting set to 420; sharing structure,
+The choices multiply. Binding order, dead ends and the iso versions give the 60 bi-bi
+seeds, and their variants bring the starting set to 266; sharing structure,
 steady-state detail, inhibitors, and allosteric states each multiply that by tens
 to thousands. Fitting one equation takes about a second (see
 [How long a fit takes](@ref)), but at those counts an exhaustive search of a bi-bi with one

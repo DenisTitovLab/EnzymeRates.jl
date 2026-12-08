@@ -763,12 +763,12 @@ end
         EnzymeRates.Derivation._memo_law(ss_release), ss_release).key != c.key
 end
 
-@testset "the key partitions the bi-bi init laws into 420 classes" begin
+@testset "the key partitions the bi-bi init laws into 266 classes" begin
     # The 239 ordinary bi-bi init mechanisms (55 seeds and their 184 merged and
     # Theorell–Chance variants) have 239 laws no renaming of fitted constants makes equal,
-    # so the key gives 239 classes. The 181 iso ones (51 seeds and their 130 variants)
-    # give 181 more, none of them an ordinary law's. On a fixed sample the same law gives
-    # the same key twice.
+    # so the key gives 239 classes. The 27 iso ones (5 seeds and 22 variants) give 27
+    # more, none of them an ordinary law's. On a fixed sample, every 16th mechanism (17 of
+    # the 266), the same law gives the same key twice.
     reaction = @enzyme_reaction(begin
         substrates: A[C], B[N]
         products:   P[C], Q[N]
@@ -777,10 +777,10 @@ end
     dedup_keys = map(enumerate(init)) do (i, m)
         k = EnzymeRates.Derivation.rate_equation_dedup_key(m)
         @test !k.capped
-        i % 25 == 1 && @test EnzymeRates.Derivation.rate_equation_dedup_key(m).key == k.key
+        i % 16 == 1 && @test EnzymeRates.Derivation.rate_equation_dedup_key(m).key == k.key
         k.key
     end
     @test length(unique(dedup_keys[.!_testhelper_iso.(init)])) == 239
-    @test length(unique(dedup_keys[_testhelper_iso.(init)])) == 181
-    @test length(unique(dedup_keys)) == 420
+    @test length(unique(dedup_keys[_testhelper_iso.(init)])) == 27
+    @test length(unique(dedup_keys)) == 266
 end

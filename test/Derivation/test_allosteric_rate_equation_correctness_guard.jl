@@ -4153,7 +4153,7 @@ end
                                 if !_testhelper_is_allosteric(m)]);
                         by = m -> sprint(show, m))
     for (iso, n_only_a, n_only_i, seed, n_admitted, n_pinned) in
-            ((false, 40, 20, 20261119, 10, 3), (true, 20, 10, 20261121, 12, 6))
+            ((false, 40, 20, 20261119, 10, 3), (true, 20, 10, 20261121, 11, 3))
         plain = filter(m -> _testhelper_iso(m) == iso, every_plain)
         rng = Random.MersenneTwister(seed)
         function _testhelper_random_tagging(holds_only_i::Bool)

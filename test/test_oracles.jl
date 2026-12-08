@@ -1166,8 +1166,8 @@ const _testhelper_pingpong_census_rxn = @enzyme_reaction begin
 end
 
 @testset "ping-pong seeds' tagging children are admitted, distinct and oracle-checked" begin
-    # An aggregate pin over the seed set: the 108 ping-pong seeds (init mechanisms with a
-    # covalent form) of the census ping-pong reaction, 18 ordinary and 90 iso. The
+    # An aggregate pin over the seed set: the 59 ping-pong seeds (init mechanisms with a
+    # covalent form) of the census ping-pong reaction, 18 ordinary and 41 iso. The
     # reaction allows two subunits alone, so the 8 ordinary seeds whose catalysis is not
     # hyperbolic get no child. The move emits 420 children of the ordinary seeds and the
     # guard admits 170, all of which `_enumerator_keeps` keeps; class 3 faults 36 of the
@@ -1182,7 +1182,7 @@ end
     rng = Random.MersenneTwister(406)
     seeds = [m for m in _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(rxn))
              if _testhelper_covalent(m)]
-    @test length(seeds) == 108 && count(_testhelper_iso, seeds) == 90
+    @test length(seeds) == 59 && count(_testhelper_iso, seeds) == 41
     # Per seed: whether it is iso, whether the move gives it a child, the children the
     # move gives, those the guard admits, those `_enumerator_keeps` keeps, and those
     # class 3 faults on some face.
@@ -1325,24 +1325,22 @@ let children = [c
                 for m in _testhelper_mechanisms(
                     EnzymeRates.Enumeration.init_mechanisms(_testhelper_inhibitor_rxn))
                 for c in _testhelper_plain_moves(m, _testhelper_inhibitor_rxn)]
-@testset "754 of 8551 ordinary and 1180 of 10491 iso children fail the guard; only an \
+@testset "754 of 8551 ordinary and 156 of 1367 iso children fail the guard; only an \
           inhibitor's group is :OnlyI" begin
     # The moves give the census bi-bi seeds with inhibitors A and I 8551 children of the
-    # ordinary seeds and 10491 of the iso ones. The guard rejects 754 and 1180 of them,
+    # ordinary seeds and 1367 of the iso ones. The guard rejects 754 and 156 of them,
     # which candidate_mechanisms drops: the tagging move emits every set of :OnlyA groups
-    # without testing it. Of the iso children it rejects 4 because it has more readings
-    # to search than it searches (`_TOO_MANY_READINGS`). The rejected children counted
-    # by their fault are an aggregate regression pin over the declaration's whole seed
-    # set (CLAUDE.md enumeration rule 1's exception), as are the counts. An allosteric
-    # child tags :OnlyI only a group that binds a competitive inhibitor.
+    # without testing it. The rejected children counted by their fault are an aggregate
+    # regression pin over the declaration's whole seed set (CLAUDE.md enumeration rule 1's
+    # exception), as are the counts. An allosteric child tags :OnlyI only a group that
+    # binds a competitive inhibitor.
     D = EnzymeRates.Derivation
-    @test length(children) == 8551 + 10491
+    @test length(children) == 8551 + 1367
     for (iso, n, n_rejected, by_fault) in (
             (false, 8551, 754,
              Dict(D._FILLED => 152, D._BRIDGE => 110, D._FAST_STEP_PINNED => 492)),
-            (true, 10491, 1180,
-             Dict(D._FILLED => 286, D._BRIDGE => 318, D._FAST_STEP_PINNED => 572,
-                  D._TOO_MANY_READINGS => 4)))
+            (true, 1367, 156,
+             Dict(D._FILLED => 38, D._BRIDGE => 42, D._FAST_STEP_PINNED => 76)))
         kind = filter(c -> _testhelper_iso(c) == iso, children)
         rejected = filter(!_testhelper_is_valid, kind)
         @test length(kind) == n
@@ -1625,7 +1623,7 @@ end
     # 1's exception).
     rxn = _testhelper_phantom_bibi_rxn
     init = _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(rxn))
-    for (iso, n_parents, n_kids, n_flagged) in ((false, 40, 200, 57), (true, 20, 100, 19))
+    for (iso, n_parents, n_kids, n_flagged) in ((false, 40, 200, 57), (true, 20, 100, 42))
         parents = _testhelper_spaced(filter(m -> _testhelper_iso(m) == iso, init),
                                      n_parents)
         kids = _testhelper_spaced(_testhelper_tagging_children(parents, rxn), n_kids)
@@ -1649,7 +1647,7 @@ end
     # content order; then those of 15 iso ping-pong parents. The two kinds are sampled
     # separately so that neither crowds out the other. The ordinary parents give 879
     # children: in 286 the inactive conformation keeps no step, and 232, kept steps or not,
-    # have a certificate. The iso parents give 881, 240 and 122. Each child with a
+    # have a certificate. The iso parents give 637, 178 and 159. Each child with a
     # certificate reproduces its law at L = 0 under the certificate's
     # rescaling, so its family is that law's and no flagged child gains rank; the rank
     # oracle confirms it on the first four of each kind. The counts are aggregate
@@ -1660,7 +1658,7 @@ end
     init = filter(covalent, _testhelper_mechanisms(
         EnzymeRates.Enumeration.init_mechanisms(rxn)))
     for (iso, n_parents, n_kids, n_inert, n_flagged) in ((false, 30, 879, 286, 232),
-                                                         (true, 15, 881, 240, 122))
+                                                         (true, 15, 637, 178, 159))
         inits = filter(m -> _testhelper_iso(m) == iso, init)
         flips = [c for m in inits
                  for c in _testhelper_move(EnzymeRates.Enumeration._expand_re_to_ss, m)
