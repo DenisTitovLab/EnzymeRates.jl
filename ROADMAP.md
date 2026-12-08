@@ -55,7 +55,7 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
     before them. The rules for dead-end complexes, of 2026-12-07, are four: a
     substrate–product dead-end complex sits only on a conformation (`E` or `Eprime`) that
     binds its metabolites; a competitive inhibitor may compete with a substrate alone or a
-    product alone; only plain bindings are copied between an inhibitor's complexes; and a
+    product alone; only plain bindings are mirrored between an inhibitor's complexes; and a
     reactant declared its own competitive inhibitor binds no form where the reactant
     itself is free (`_expand_substrate_product_dead_ends`,
     `_inhibitor_competition_patterns`, `_dead_end_graph` and
@@ -683,9 +683,10 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   intermediate can be unidentifiable") and the iso phantoms of the entries above. So no
   placement of the dead-end move adds a constant the data cannot determine there. With R
   on the ping-pong, 1,664 ordinary and 876 iso mechanisms at one subunit fall short by one
-  though their steps without allostery do not; the 184 ordinary and 524 iso at two
-  subunits, and 352 and 955 at one, have steps that fall short without allostery too, by
-  one, and fall short by one or two.
+  though their steps without allostery do not. The other 352 ordinary and 955 iso at one
+  subunit and the 184 and 524 at two have steps that fall short by one without allostery
+  too; with R they fall short by one, except 84 ordinary and 218 iso at one subunit, which
+  fall short by two.
 - **Whether identify reads the fit of an L phantom whose inactive conformation lacks the
   iso step is not known.**
   At one catalytic subunit an allosteric child whose iso step's group is `:OnlyA` turns
@@ -771,6 +772,52 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   cannot pass, since it requires the declared regulators not marked optional. For the
   maintainer: is a search confined to iso mechanisms without a message what such a
   reaction should get, and should the error stay for the undeclared case only?
+- **A reactant's inhibitor copy is never placed where only the active conformation binds
+  the reactant.**
+  Declaring a substrate S its own competitive inhibitor brings substrate inhibition: a
+  second S binds a dead-end site of its own, S's *copy* (a form such as `ESmod`). One of
+  the rules for dead-end complexes (the entry on the suite's peak, above) keeps a copy off
+  every form where its reactant is free. `_expand_add_dead_end_regulator` (the dead-end
+  move, `src/Enumeration/expansion_moves.jl`) takes those forms from `_forms_where_free`
+  (same file): the forms some step takes the reactant up from or gives it off to, whatever
+  the allosteric states of those steps. So on an allosteric parent the move also keeps the
+  copy off a form where only the active conformation binds the reactant. Take the uni-uni
+  reaction `S[C] → P[C]` with S its own inhibitor at two subunits, and the parent
+  `E + S ⇌ ES` and `ES <--> EP`, both `:OnlyA`, with `E + P ⇌ EP` `:EqualAI`: the
+  inactive conformation binds P and not S. The move gives this parent no child, since S binds free E. Yet
+  `E + S ⇌ ESmod` tagged `:EqualAI` or `:OnlyI` puts S on the inactive conformation, where
+  nothing else does: `_redundant_copy_groups`
+  (`src/Enumeration/candidate_mechanism_type.jl`, which finds a copy whose constant the
+  data cannot see) keeps both, and each adds a constant the data determine. The testsets
+  "Allosteric mechanism — the copy rule keeps a copy new only in the inactive state" and
+  "Allosteric mechanism — free enzyme binds a copy in every conformation"
+  (`test/Enumeration/test_expansion_moves.jl`) assert that the move gives no child, and
+  assert these verdicts on the mechanisms written by hand.
+
+  Two probes measured what this costs, on 2026-12-07 (Julia 1.13.4, not the suite):
+  - The `:OnlyI` copy's rate equation is that of the parent with S's binding `:NonequalAI`
+    and no copy (`Derivation.rate_equation_dedup_key` gives both one key): in the
+    inactive conformation, which runs no chemistry, ES is then a dead-end complex of S
+    with a constant of its own, as ESmod is. With S marked optional
+    (`optional_competitive_inhibitors = [:S]`), `candidate_mechanisms` reaches that rate
+    equation two moves from the starting mechanisms. With S required, none of the 193
+    mechanisms within three moves has it: every mechanism must bind a copy of S, so the
+    search starts from the two merged iso mechanisms with the copy at free `Eprime` (the
+    entry "No declared reaction is known to reach …" above) and grows only iso mechanisms.
+  - The rule changed the dead-end move's children of allosteric parents: one in five of
+    the allosteric versions that the tagging move (`_expand_to_allosteric`, same file as
+    the dead-end move) gives the seeds and their variants (`init_mechanisms`) of the bi-bi
+    `A[C] + B[N] → P[C] + Q[N]` and the ping-pong `A[CX] + B[N] → P[C] + Q[NX]`, with I
+    and A declared competitive inhibitors. The 586 bi-bi parents gave 18,184 children
+    against 24,884 without the rule (8,642 lost, 1,942 gained), and the 885 ping-pong
+    parents 30,734 against 42,635 (14,382 lost, 2,481 gained). Every child lost or gained
+    binds A's copy. A gained one is a placement that no competition pattern gave and that
+    leaving out the forms where A is free makes, such as A's copy at EP alone. The lost
+    ones are A's copy at a form where both conformations bind A, which the rule is for,
+    and those of the kind above; how many are of each was not counted.
+
+  For the maintainer: should the rule read the allosteric states, and keep the copy off a
+  form only in the conformations that bind the reactant there?
 - **Seven testsets leave out an assignment without asserting why.**
   `.claude/CLAUDE.md`'s enumeration-test rule 2 lets a testset give a move's children as
   state assignments if it asserts, on each assignment the move drops, the reason. Seven
@@ -968,7 +1015,7 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   competes with reacts: the maintainer decided on 2026-12-07 that the two go together,
   so that an inhibitor is never more permissive than a product at the same site. Not
   designed and not measured; it changes the ordinary ping-pong starting sets. A scratch
-  copy that let an inhibitor's complexes alone react (every step copied but the iso step
+  copy that let an inhibitor's complexes alone react (every step mirrored but the iso step
   and a step with a competed metabolite) gave 1,922 + 873 ordinary and iso starting
   mechanisms on the ping-pong bi-bi with an inhibitor, against 1,898 + 857 with bindings
   alone.

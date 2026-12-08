@@ -814,7 +814,8 @@ beside a cycle that releases `P` from `Eprime`. The enumerator builds no such de
 complex (`_expand_substrate_product_dead_ends`), since no `E` form of that cycle binds `P`.
 With `P` declared its own competitive inhibitor it does put a copy of `P` there, as in
 `EA + P ⇌ EAPmod` beside `EAB <--> EprimePQ`: a complex of the composition of `EAP` that
-brings the same power, which the test leaves out, since a modifier binds a site of its own.
+brings the same power, which `_hyperbolic_catalysis` leaves out, since a modifier binds a
+site of its own.
 A future conformational type (KNF, mnemonic) adds one
 `_requires_hyperbolic_catalysis` method and calls `_hyperbolic_catalysis` in its promotion
 move.

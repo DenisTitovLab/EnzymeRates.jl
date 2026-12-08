@@ -2216,70 +2216,119 @@ end
     @test length(variants) == 3
     @test Set(variants) == Set([b, p, tc])
 
-    # The same seed with the competitive inhibitor I bound at EA and at EprimeQ in one
-    # group, an E form and an Eprime form, where the dead-end move places it when I
-    # competes with B and P. I's group carries no flux, so it is no unit
-    # (`_minimal_flips`) and stays RE beside every flip; both bases keep EA and EprimeQ,
-    # and the verdicts are those above. So the variants are those above with I's group,
-    # each the dead-end move's child of its variant: the merged variants fit 6 + 1 = 7 and
-    # the Theorell–Chance variant 5 + 1 = 6.
-    rxn_i = @enzyme_reaction begin
-        substrates: A[C], B[N]
-        products: P[C], Q[N]
-        competitive_inhibitors: I
+    # An iso seed whose dead-end binding shares a metabolite's group, through the merge
+    # and the elimination. A probe found no such elimination among the iso seeds of the
+    # bi-bi ping-pong: its seed with EAQ, for one, gives each merged complex a third step,
+    # into EAQ, so ELIM eliminates neither. This seed is the bi-ter ping-pong with its iso
+    # step at the covalent form and the dead-end complex EAQ, whose binding EA + Q ⇌ EAQ
+    # shares Q's group with ER + Q ⇌ EQR; `init_mechanisms` builds it. MERGE moves the
+    # steps at EA onto EprimeP_res_plusA_minusP: A's binding becomes a fused binding into
+    # it, and the dead-end binding the fused EprimeP_res_plusA_minusP + Q ⇌ EAQ, still in
+    # Q's group. It also fuses B's binding into EQR. The dead-end binding is no exit of a
+    # merged complex, so the merged base's verdicts are those of the seed without EAQ: the
+    # iso step, steady state, leaves no rapid-equilibrium turnover cycle, so no set fails
+    # V, and C fails while both exits of a merged complex stay RE, A and P of
+    # EprimeP_res_plusA_minusP or B and Q of EQR. So {A, B}, {A, Q}, {P, B} and {P, Q} are
+    # the smallest sets that pass. ELIM of EQR gives the Theorell–Chance step
+    # E_res_plusA_minusP + B ⇌ ER + Q and leaves the dead-end binding alone in Q's group,
+    # where it carries no flux, so it is no unit (`_minimal_flips`) and stays RE. C then
+    # needs the TC step and one of A and P steady state: {A, TC} and {P, TC}.
+    # EprimeP_res_plusA_minusP keeps three steps, so ELIM leaves it. Each merged variant
+    # fits 2 + 2 + 1 + 1 + 1 for its groups and 2 for the iso step, less the Haldane
+    # relation: 8, as without EAQ, since the dead-end binding shares Q's constants. Each
+    # Theorell–Chance variant fits 2 + 2 + 1 + 1 + 1 + 2 − 1 = 8, one more than without
+    # EAQ, for the constant of the dead-end binding alone in Q's group.
+    bi_ter_rxn = @enzyme_reaction begin
+        substrates: A[CN], B[X]
+        products: P[C], Q[N], R[X]
     end
-    seed_i = @enzyme_mechanism begin
-        substrates: A, B; products: P, Q; modifiers: I
+    seed_eaq = @enzyme_mechanism begin
+        substrates: A, B; products: P, Q, R
         steps: begin
             E + A ⇌ EA
-            EA + B ⇌ EAB
-            EAB <--> EprimePQ
-            EprimeQ + P ⇌ EprimePQ
-            Eprime + Q ⇌ EprimeQ
-            Eprime <--> E
-            (EA + I ⇌ EAI, EprimeQ + I ⇌ EprimeIQ)
+            EA <--> EprimeP_res_plusA_minusP
+            Eprime_res_plusA_minusP + P ⇌ EprimeP_res_plusA_minusP
+            Eprime_res_plusA_minusP <--> E_res_plusA_minusP
+            E_res_plusA_minusP + B ⇌ EB_res_plusA_minusP
+            EB_res_plusA_minusP ⇌ EQR
+            (ER + Q ⇌ EQR, EA + Q ⇌ EAQ)
+            E + R ⇌ ER
         end
     end
-    b_i = @enzyme_mechanism begin
-        substrates: A, B; products: P, Q; modifiers: I
+    a_q = @enzyme_mechanism begin
+        substrates: A, B; products: P, Q, R
         steps: begin
-            E + A ⇌ EA
-            EA + B <--> EprimePQ
-            EprimeQ + P ⇌ EprimePQ
-            Eprime + Q ⇌ EprimeQ
-            Eprime <--> E
-            (EA + I ⇌ EAI, EprimeQ + I ⇌ EprimeIQ)
+            E + R ⇌ ER
+            E + A <--> EprimeP_res_plusA_minusP
+            (ER + Q <--> EQR, EprimeP_res_plusA_minusP + Q <--> EAQ)
+            E_res_plusA_minusP + B ⇌ EQR
+            Eprime_res_plusA_minusP <--> E_res_plusA_minusP
+            Eprime_res_plusA_minusP + P ⇌ EprimeP_res_plusA_minusP
         end
     end
-    p_i = @enzyme_mechanism begin
-        substrates: A, B; products: P, Q; modifiers: I
+    a_b = @enzyme_mechanism begin
+        substrates: A, B; products: P, Q, R
         steps: begin
-            E + A ⇌ EA
-            EA + B ⇌ EprimePQ
-            EprimeQ + P <--> EprimePQ
-            Eprime + Q ⇌ EprimeQ
-            Eprime <--> E
-            (EA + I ⇌ EAI, EprimeQ + I ⇌ EprimeIQ)
+            E + R ⇌ ER
+            E + A <--> EprimeP_res_plusA_minusP
+            (ER + Q ⇌ EQR, EprimeP_res_plusA_minusP + Q ⇌ EAQ)
+            E_res_plusA_minusP + B <--> EQR
+            Eprime_res_plusA_minusP <--> E_res_plusA_minusP
+            Eprime_res_plusA_minusP + P ⇌ EprimeP_res_plusA_minusP
         end
     end
-    tc_i = @enzyme_mechanism begin
-        substrates: A, B; products: P, Q; modifiers: I
+    p_q = @enzyme_mechanism begin
+        substrates: A, B; products: P, Q, R
         steps: begin
-            E + A ⇌ EA
-            EA + B <--> EprimeQ + P
-            Eprime + Q ⇌ EprimeQ
-            Eprime <--> E
-            (EA + I ⇌ EAI, EprimeQ + I ⇌ EprimeIQ)
+            E + R ⇌ ER
+            E + A ⇌ EprimeP_res_plusA_minusP
+            (ER + Q <--> EQR, EprimeP_res_plusA_minusP + Q <--> EAQ)
+            E_res_plusA_minusP + B ⇌ EQR
+            Eprime_res_plusA_minusP <--> E_res_plusA_minusP
+            Eprime_res_plusA_minusP + P <--> EprimeP_res_plusA_minusP
         end
     end
-    @test seed_i in _testhelper_move(ER._expand_add_dead_end_regulator, seed, rxn_i)
-    variants_i = _testhelper_move(ER._seed_variants, seed_i, rxn_i)
-    @test length(variants_i) == 3
-    @test Set(variants_i) == Set([b_i, p_i, tc_i])
-    for (v, v_i) in ((b, b_i), (p, p_i), (tc, tc_i))
-        @test v_i in _testhelper_move(ER._expand_add_dead_end_regulator, v, rxn_i)
+    p_b = @enzyme_mechanism begin
+        substrates: A, B; products: P, Q, R
+        steps: begin
+            E + R ⇌ ER
+            E + A ⇌ EprimeP_res_plusA_minusP
+            (ER + Q ⇌ EQR, EprimeP_res_plusA_minusP + Q ⇌ EAQ)
+            E_res_plusA_minusP + B <--> EQR
+            Eprime_res_plusA_minusP <--> E_res_plusA_minusP
+            Eprime_res_plusA_minusP + P <--> EprimeP_res_plusA_minusP
+        end
     end
-    for (v, n) in ((b, 6), (p, 6), (tc, 5), (b_i, 7), (p_i, 7), (tc_i, 6))
+    a_tc = @enzyme_mechanism begin
+        substrates: A, B; products: P, Q, R
+        steps: begin
+            E + R ⇌ ER
+            E + A <--> EprimeP_res_plusA_minusP
+            E_res_plusA_minusP + B <--> ER + Q
+            EprimeP_res_plusA_minusP + Q ⇌ EAQ
+            Eprime_res_plusA_minusP <--> E_res_plusA_minusP
+            Eprime_res_plusA_minusP + P ⇌ EprimeP_res_plusA_minusP
+        end
+    end
+    p_tc = @enzyme_mechanism begin
+        substrates: A, B; products: P, Q, R
+        steps: begin
+            E + R ⇌ ER
+            E + A ⇌ EprimeP_res_plusA_minusP
+            E_res_plusA_minusP + B <--> ER + Q
+            EprimeP_res_plusA_minusP + Q ⇌ EAQ
+            Eprime_res_plusA_minusP <--> E_res_plusA_minusP
+            Eprime_res_plusA_minusP + P <--> EprimeP_res_plusA_minusP
+        end
+    end
+    init_bi_ter = _testhelper_mechanisms(ER.init_mechanisms(bi_ter_rxn))
+    @test seed_eaq in init_bi_ter
+    variants_eaq = _testhelper_move(ER._seed_variants, seed_eaq, bi_ter_rxn)
+    @test length(variants_eaq) == 6
+    @test Set(variants_eaq) == Set([a_q, a_b, p_q, p_b, a_tc, p_tc])
+    @test all(in(init_bi_ter), variants_eaq)
+    for (v, n) in ((b, 6), (p, 6), (tc, 5), (a_q, 8), (a_b, 8), (p_q, 8), (p_b, 8),
+                   (a_tc, 8), (p_tc, 8))
         @test (_testhelper_fitted(v), _testhelper_identifiable_rank(v)) == (n, n)
         @test !_testhelper_degenerate(v)
     end
@@ -2803,7 +2852,8 @@ end
     @test occursin("required regulator", err.msg)
     @test occursin("competitive inhibitors: I", err.msg)
     @test occursin("allosteric regulators: none", err.msg)
-    @test occursin("binds only where its complex is not redundant. Mark a regulator " *
+    @test occursin("binds only enzyme forms it does not bind as a substrate or product, " *
+                   "and only where its complex is not redundant. Mark a regulator " *
                    "optional", err.msg)
     @test occursin("optional_competitive_inhibitors", err.msg)
 end

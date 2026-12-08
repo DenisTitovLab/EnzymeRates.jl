@@ -667,7 +667,7 @@ The metabolites, the form records and the steps of the dead-end move's child of 
 - `c`'s metabolites, with `reg` after them unless it is one;
 - `c`'s records, with one complex after them per site, in the site's conformation and
   residual;
-- `c`'s steps in their groups, with each plain binding between two sites copied between
+- `c`'s steps in their groups, with each plain binding between two sites mirrored between
   their complexes, in the binding's own group, and one new group, after `c`'s, of the
   rapid-equilibrium bindings of `reg` at the sites.
 """
@@ -750,15 +750,13 @@ Each eligible inhibitor and each distinct nonempty placement give at most one ch
 plain `c` and at most three of an allosteric one, the new group `:EqualAI`, `:OnlyA` and
 `:OnlyI` in that order (`_dead_end_graph`, `_dead_end_children`). The inhibitor binds
 every form of the placement at rapid equilibrium, in one new kinetic group (one new
-constant). Each plain binding between two placed forms (`_is_plain_binding`) is copied
+constant). Each plain binding between two placed forms (`_is_plain_binding`) is mirrored
 between their complexes, in the binding's own group. No other step is, so the inhibitor's
 complexes only bind and release, as a substrate–product dead-end complex does: they run no
 chemistry, and the enzyme never turns over with the inhibitor bound. They change no
-conformation where the copied bindings change none: `_is_plain_binding` does not compare
-the labels of a binding's two forms, and no plain binding of an enumerated mechanism
-changes its label. The move drops a child in which a kinetic group that binds a
-competitive inhibitor runs in neither conformation or binds it redundantly: either way
-data cannot determine its constant.
+conformation, since no plain binding the enumerator builds changes one. The move drops a
+child in which a kinetic group that binds a competitive inhibitor runs in neither
+conformation or binds it redundantly: either way data cannot determine its constant.
 """
 function _expand_add_dead_end_regulator(c::CandidateMechanism,
                                         rxn::Mechanisms.EnzymeReaction)

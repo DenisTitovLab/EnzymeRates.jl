@@ -695,8 +695,9 @@ function seed_mechanisms(rxn::Mechanisms.EnzymeReaction, required_allo::Set{Symb
         error("candidate_mechanisms: no mechanism binds every required regulator " *
               "(competitive inhibitors: " * list(required_comp) *
               "; allosteric regulators: " * list(required_allo) * "). A substrate or " *
-              "product declared as a competitive inhibitor binds only where its complex " *
-              "is not redundant. Mark a regulator optional with " *
+              "product declared as a competitive inhibitor binds only enzyme forms it " *
+              "does not bind as a substrate or product, and only where its complex is " *
+              "not redundant. Mark a regulator optional with " *
               "`optional_competitive_inhibitors` or `optional_allosteric_regulators`, " *
               "or remove its declaration")
     end

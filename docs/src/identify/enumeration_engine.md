@@ -349,15 +349,14 @@ uncompetitive with `A`. The combinations are subject to three rules:
   only reweigh a term of the rate equation.
 - **Mirror steps.** If the inhibitor binds two enzyme forms that a plain binding
   joins, one whose second form is its first with the ligand it takes up added,
-  a mirror step, a copy of the binding, is added between the two inhibitor-bound
-  forms: with the inhibitor at `E` and at `EQ`, `EI + Q ⇌ EIQ` beside `E + Q ⇌ EQ`.
-  Each mirror inherits its counterpart's kinetic group and adds no parameter. Nothing
+  the binding is mirrored between the two inhibitor-bound forms: with the inhibitor
+  at `E` and at `EQ`, `EI + Q ⇌ EIQ` beside `E + Q ⇌ EQ`.
+  Each mirror step inherits its binding's kinetic group and adds no parameter. Nothing
   else is mirrored, neither an iso step, a chemistry isomerization, a fused binding nor
   a Theorell–Chance step, so an inhibitor's complexes run no chemistry, and the enzyme
-  never turns over with the inhibitor bound. They change no conformation either: a plain
-  binding may change the conformation (see **Every step but a plain binding is
-  chemistry** below), but the engine builds none that does. Placed at free `E` and free
-  `Eprime` alone, the inhibitor gives two dead ends, one in each conformation.
+  never turns over with the inhibitor bound. They change no conformation either, since
+  no plain binding the engine builds changes one. Placed at free `E` and free `Eprime`
+  alone, the inhibitor gives two dead ends, one in each conformation.
   Productive steps decide competition: an inhibitor that competes with a
   substrate or product binds at forms where that metabolite is free on a productive step — a
   binding's source form, and for a Theorell–Chance step `EA + B ⇌ EQ + P`

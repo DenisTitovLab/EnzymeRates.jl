@@ -4221,7 +4221,7 @@ end
         plain = filter(m -> _testhelper_iso(m) == iso, every_plain)
         rng = Random.MersenneTwister(seed)
         sample = EnzymeRates.Mechanism[]
-        # The ordinary 40 take 1,215 draws and the iso 20 take 51; the bound only stops a
+        # The ordinary 40 take 1,215 draws and the iso 20 take 55; the bound only stops a
         # guard that admits fewer from drawing forever.
         for _ in 1:10_000
             length(sample) == n && break

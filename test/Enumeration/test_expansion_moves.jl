@@ -1570,7 +1570,7 @@ end
     # Written by hand: the dead-end move places no copy of A at E, where A binds. A search
     # of the population of "catalytic moves on bi-bi to depth 2" found the case on
     # enumerated mechanisms only two moves from a seed: each of the 60 level-2 mechanisms
-    # whose copy group has a productive twin for its every complex and a failing gauge has
+    # in which every complex of a copy group has a productive twin and the gauge fails has
     # one split child that the copy rule drops, the smallest with ten steps in eight
     # groups on a ping-pong seed with a dead-end complex, too large to follow here.
     # The shared A group with abortive EAQ and A as its own inhibitor at E: the
@@ -2304,7 +2304,7 @@ end
 
 @testset "Mechanism — bi-bi + I: variants" begin
     # Each child is the seed with the foreign inhibitor I bound at the forms of one
-    # competition pattern's placement, plus a copy of every plain binding of the seed
+    # competition pattern's placement, plus a mirror of every plain binding of the seed
     # that joins two of those forms, in that binding's group. I has no productive twin,
     # so every placement is kept.
     for (m, rxn, n_variants, multi_form, expected) in [
@@ -2611,9 +2611,9 @@ end
     # {A,B} and {P,Q}: E (EA holds A, EQ holds Q). {B}: EA. {P}: EQ. {A}×{P}: E, EQ.
     # {A}×{Q}: E. {A}×{P,Q}: E. {B}×{P}: EA, EQ. {B}×{Q}: E, EA. {B}×{P,Q}: E, EA.
     # {A,B}×{P}: E, EQ. {A,B}×{Q}: E. {A,B}×{P,Q}: E. Distinct placements: {E}, {EA},
-    # {EQ}, {E, EQ}, {EA, EQ}, {E, EA}. A plain binding between two sites is copied
+    # {EQ}, {E, EQ}, {EA, EQ}, {E, EA}. A plain binding between two sites is mirrored
     # between their complexes, in its parent's group at its parent's flag: Q's at E–EQ,
-    # A's at E–EA. The TC step between EA and EQ is no plain binding and is not copied, so
+    # A's at E–EA. The TC step between EA and EQ is no plain binding and is not mirrored, so
     # at {EA, EQ} the complexes EAI and EIQ are dead ends. A foreign inhibitor has no
     # twins, so the copy rule keeps every placement.
     rxn = @enzyme_reaction begin
@@ -2690,7 +2690,7 @@ end
     # The parent's six rate constants less one Haldane relation leave 5 fitted, all
     # identifiable. Each child adds K_I, and the law sees it: at one site, and at
     # {EA, EQ}, the terms of each site gain the factor 1 + I/K_I. At {E, EQ} and
-    # {E, EA} each site and its complex weigh 1 + I/K_I times the site, the copied
+    # {E, EA} each site and its complex weigh 1 + I/K_I times the site, the mirrored
     # binding carries the step between the sites unchanged, and each step from a site to
     # the third form is divided by that factor, so I enters squared. 6 fitted, rank 6.
     @test _testhelper_fitted(m) == _testhelper_identifiable_rank(m) == 5
@@ -2864,7 +2864,7 @@ end
     # free at E and EB, B at E and EA, P at E and EQ, Q at E and EP. Step A: nine
     # placements for each inhibitor, 18 children; a pattern of substrates alone or
     # products alone has the placement of one with both (P alone that of A, B and P).
-    # Step B adds I2 to the child with I1 at E, EB and EQ, whose copied bindings bind B
+    # Step B adds I2 to the child with I1 at E, EB and EQ, whose mirrored bindings bind B
     # and Q at EI1. I2 competes with I1 or not: 30 patterns. Competing with A and P it has
     # the placement E, EB and EQ either way, since I1 is free only where A or P is; each
     # pattern of substrates alone or products alone has the placement of one with both
@@ -3424,7 +3424,7 @@ end
     # reweigh the complex EA. Competing with B alone puts A* at {EA}, with P alone at
     # {EQ}, with B and P at {EA, EQ}, and every other pattern at one of these or
     # nowhere (EA holds A, EQ holds Q). EQ·A* and EA·A* are new complexes, and no plain
-    # binding joins EA and EQ, so the children copy no step. The same holds with A's
+    # binding joins EA and EQ, so the children mirror no step. The same holds with A's
     # binding at steady state; there the move would otherwise also place A* at E alone,
     # a child whose constant the data cannot see.
     rxn = @enzyme_reaction begin
@@ -3588,7 +3588,7 @@ end
     # places it at EA alone, where it creates E(A, A*). The copy rule still decides the
     # placements at E and EQ, written by hand below. A copy of A at E duplicates EA and
     # at EQ duplicates EAQ, so the placements {E}, {EQ} and {E, EQ} are all-twin, and the
-    # dwell gauge decides. At {E, EQ}, with E + Q ⇌ EQ copied onto the copy forms in the Q
+    # dwell gauge decides. At {E, EQ}, with E + Q ⇌ EQ mirrored onto the copy forms in the Q
     # group, both twins come from the one A group and share ρ: every step of the A
     # group has ratio 1/ρ and every step of the Q group ratio 1, so the gauge exists
     # and the copy is redundant (6 fitted, rank 5). At {E} the A group
@@ -3596,7 +3596,7 @@ end
     # since the shared group pins K_A at EQ, where no copy binds. At {EQ} the same holds
     # with E and EQ swapped. Neither is redundant, and both have full rank (6 fitted,
     # rank 6). {EA, EQ} and {E, EA} create E(A, A*) and are not redundant either; the
-    # last copies E + A ⇌ EA in the A group.
+    # last mirrors E + A ⇌ EA in the A group.
     rxn = @enzyme_reaction begin
         substrates: A[C], B[N]
         products: P[C], Q[N]
@@ -3799,7 +3799,7 @@ end
     # Ordered bi-bi whose B binds first, with A as its own inhibitor at {E, EQ}, where it
     # competes with B and P: the dead-end move's child of that seed, placing a copy of Q
     # next. Competition is decided per site: A* binds a dead-end site of its own, so E(A*)
-    # carries no productive A. But Q binds E and, by the copied E + Q ⇌ EQ, E(A*), so Q*
+    # carries no productive A. But Q binds E and, by the mirrored E + Q ⇌ EQ, E(A*), so Q*
     # binds neither. B binds productively at E, A at EB, P at EQ, Q at E and E(A*); A*
     # binds at E and EQ. EAB and EPQ hold every substrate or every product and are no
     # site. Q* goes to {EB} competing with A, to {EQ} competing with P and to {EB, EQ}
@@ -3891,7 +3891,7 @@ end
 @testset "Mechanism — an inhibitor that competes with A binds the copy's form E(A*)" begin
     # Ordered bi-bi whose B binds first, with A as its own inhibitor at {E, EQ}, where it
     # competes with B and P: the dead-end move's child of that seed. A binds EB, not E, so
-    # its copy may bind E, and Q's binding E + Q ⇌ EQ is copied onto E(A*). A foreign
+    # its copy may bind E, and Q's binding E + Q ⇌ EQ is mirrored onto E(A*). A foreign
     # inhibitor I is placed next. A* binds a dead-end site of its own, so E(A*) carries no
     # productive A and is a site for an I that competes with A. B binds productively at E,
     # A at EB, P at EQ, Q at E and E(A*); A* binds at E and EQ. I goes to {EB} competing
@@ -4077,7 +4077,7 @@ end
 @testset "Mechanism — a form that holds only a copy has room for an inhibitor" begin
     # The merged iso uni-bi whose products leave Eprime in either order, with S as its own
     # inhibitor at {Eprime, EprimeQ}, where it competes with P: the dead-end move's child
-    # of that starting mechanism. Q's binding Eprime + Q ⇌ EprimeQ is copied onto
+    # of that starting mechanism. Q's binding Eprime + Q ⇌ EprimeQ is mirrored onto
     # Eprime(S*). The capacity test counts productive bindings only: Eprime(S*) holds S's
     # copy at a dead-end site of its own and no substrate, so it is a site although S is
     # the only substrate. S binds productively at E, straight into EprimePQ, P at Eprime
@@ -4089,7 +4089,7 @@ end
     # {E, Eprime, Eprime(S*)} competing with S, P and Q, and, competing with S* as well,
     # to {Eprime, EprimeP} (Q), {Eprime} (P and Q), {E, Eprime, EprimeP} (S and Q) and
     # {E, Eprime} (S, P and Q); every other pattern gives one of these. Each plain binding
-    # between two of the sites is copied between their complexes, in its own group, and
+    # between two of the sites is mirrored between their complexes, in its own group, and
     # the iso step is no binding. Each child has full rank.
     rxn = @enzyme_reaction begin
         substrates: S[CN]
@@ -4622,7 +4622,7 @@ end
 @testset "Allosteric mechanism — no relaxation makes a kept copy redundant" begin
     # Written by hand: the dead-end move places no copy of S at E, where S binds. A search
     # of the tagging children of the 60 level-2 mechanisms of "catalytic moves on bi-bi to
-    # depth 2" whose copy group has a productive twin for its every complex found relaxing
+    # depth 2" in which every complex of a copy group has a productive twin found relaxing
     # children that the copy rule drops (156 among the 15,883 of a third of them), each
     # holding two copies in twelve to fourteen steps, too large to follow here.
     # The copy of S at E is new only in the inactive state, where S does not bind.
@@ -5046,7 +5046,7 @@ end
     # or A and B, since EA holds A) or E and EA (B and P). At EA alone an :OnlyI group
     # binds in neither conformation, so the move keeps the :EqualAI and the :OnlyA child
     # there; the other two placements give all three, and at E and EA the binding of A
-    # is copied onto EI.
+    # is mirrored onto EI.
     bi_uni = @enzyme_reaction begin
         substrates: A[C], B[N]
         products: P[CN]
@@ -8905,7 +8905,7 @@ end
     # this drop has these six groups. It is written by hand: the dead-end move places no
     # copy of A at E, where A binds, and a search found no tagging child that the copy
     # rule drops among the 15,666 of the 60 level-2 mechanisms of "catalytic moves on bi-bi
-    # to depth 2" whose copy group has a productive twin for its every complex.
+    # to depth 2" in which every complex of a copy group has a productive twin.
     rxn = @enzyme_reaction begin
         substrates: A[C], B[N]
         products: P[C], Q[N]
@@ -14752,7 +14752,7 @@ end
 @testset "_expand_split_kinetic_group divides a group by conformation" begin
     # The iso bi-bi seed with random product release, and its dead-end child that binds
     # the competitive inhibitor I where it competes with A and P: at E, where A binds,
-    # and at Eprime and EprimeQ, where P binds, in one group, with Q's binding copied onto
+    # and at Eprime and EprimeQ, where P binds, in one group, with Q's binding mirrored onto
     # EprimeI. The conformation of each binding's context form divides the I group
     # {E + I | the two Eprime bindings}, and the ligand Q divides it {EprimeQ + I | the
     # others}; no other value divides it (`_context_bipartitions`). The child
@@ -15012,7 +15012,7 @@ end
     # mechanisms and those grown from the 75 iso ones. The counts that follow are first
     # of the ordinary levels grown from the 62 seeds that hold a chemistry isomerization.
     # A copy binds no form where its reactant is free, and measured on this population no
-    # seed-level placement has a productive twin for its every complex: the copy rule
+    # seed-level placement has a productive twin for every complex it forms: the copy rule
     # leaves level 1 whole. At level 2 it leaves out 48 placements of a second copy whose
     # every complex has a productive twin (EPmod·Q* has the composition of EPQ) and whose
     # dwell gauge is consistent; 60 level-2 mechanisms hold a copy group whose every
@@ -16534,16 +16534,16 @@ end
                                 chemistry_only_a, bindings_only_a])
 end
 
-@testset "_expand_add_dead_end_regulator copies no chemistry onto an inhibitor's \
+@testset "_expand_add_dead_end_regulator mirrors no chemistry onto an inhibitor's \
           complexes" begin
     # The ping-pong bi-bi with A binding EQ and P binding EB_res_plusA_minusP as dead
     # ends. The pattern "compete with A and P" puts I on E, EQ, E_res_plusA_minusP and
     # EB_res_plusA_minusP, every form of the second half-reaction (B binds, chemistry, Q
-    # leaves). The move copies the two plain bindings among them, B's and Q's, onto the
+    # leaves). The move mirrors the two plain bindings among them, B's and Q's, onto the
     # complexes, and not the chemistry EB_res_plusA_minusP <--> EQ: with I bound the
     # enzyme binds and releases B and Q and runs no half-reaction. Eight patterns give
-    # distinct placements, two of them with A alone (E and EQ, Q's binding copied) and
-    # with P alone (E_res_plusA_minusP and EB_res_plusA_minusP, B's binding copied).
+    # distinct placements, two of them with A alone (E and EQ, Q's binding mirrored) and
+    # with P alone (E_res_plusA_minusP and EB_res_plusA_minusP, B's binding mirrored).
     rxn = @enzyme_reaction begin
         substrates: A[CX], B[N]
         products: P[C], Q[NX]
@@ -16717,12 +16717,13 @@ end
 @testset "_expand_add_dead_end_regulator: an inhibitor's complexes only bind and \
           release" begin
     # Aggregate pin over the children of the ping-pong starting set: every step whose two
-    # forms both carry I is a plain binding (`_is_plain_binding`). The move copies a
-    # parent's step between two of the inhibitor's complexes only when it is one, never a
-    # chemistry isomerization, a fused binding, a Theorell–Chance step or an iso step, so
-    # with I bound the enzyme runs no chemistry and never turns over. Nor does any step
-    # among the complexes take up or give off a metabolite I competes with: a plain
-    # binding of one would end at a form that holds it, and the move places I at none.
+    # forms both carry I is a plain binding (`_is_plain_binding`), and the children hold
+    # such steps. The move mirrors a parent's step between two of the inhibitor's
+    # complexes only when it is one, never a chemistry isomerization, a fused binding, a
+    # Theorell–Chance step or an iso step, so with I bound the enzyme runs no chemistry
+    # and never turns over. Nor does any step among the complexes take up or give off a
+    # metabolite I competes with: a plain binding of one would end at a form that holds
+    # it, and the move places I at none.
     rxn = @enzyme_reaction begin
         substrates: A[CX], B[N]
         products: P[C], Q[NX]
@@ -16731,6 +16732,7 @@ end
     # Whether form `f` of graph `c` carries a modifier, read off its record.
     _testhelper_inhibitor_bound(c, f) = !isempty(_testhelper_candidate(c).forms[f].copies)
     n_children = 0
+    n_between = 0
     seeds = _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(rxn))
     for m in seeds, k in _testhelper_move(
         EnzymeRates.Enumeration._expand_add_dead_end_regulator, m, rxn)
@@ -16740,8 +16742,10 @@ end
                    if bound(e.from) && bound(e.to)]
         @test all(j -> EnzymeRates.Enumeration._is_plain_binding(c, j), between)
         n_children += 1
+        n_between += length(between)
     end
     @test n_children > 0
+    @test n_between > 0
 end
 
 @testset "_expand_add_dead_end_regulator on a ping-pong of two Theorell–Chance steps" begin
@@ -16750,7 +16754,7 @@ end
     # second). So the fifteen patterns give three placements: E (I competes with A, Q or
     # both), E_res_plusA_minusP (B, P or both) and both (A and P, or B and Q, or any
     # pattern with two substrates or two products). Neither step is a plain binding, so
-    # the move copies none between EI and EI_res_plusA_minusP: with I on both forms each
+    # the move mirrors none between EI and EI_res_plusA_minusP: with I on both forms each
     # complex is a dead end, and I divides the rate by 1 + I/K_I. The parent fits 3
     # constants, its four rate constants less one Haldane relation; each child adds K_I,
     # and the data determine all 4.
@@ -16819,7 +16823,7 @@ end
     # E (A), EA (B), EprimeQ (P), Eprime (Q), and E and EprimeQ (A and P), E and Eprime
     # (A and Q), EA and EprimeQ (B and P), EA and Eprime (B and Q). I binds the forms of a
     # placement in one new rapid-equilibrium group. With I at E and at Eprime the iso step
-    # joins two placed forms, but it is no binding, so the move copies nothing between EI
+    # joins two placed forms, but it is no binding, so the move mirrors nothing between EI
     # and EprimeI: each is a dead end of its own conformation, and the enzyme with I bound
     # changes no conformation. Eight children, named by what I competes with.
     rxn = @enzyme_reaction begin
@@ -16966,7 +16970,7 @@ end
     # alone. With A, with Q, or with both substrates or both products it binds E alone,
     # since EA holds A and EQ holds Q. The patterns with a substrate and a product give
     # E and EQ (A and P), E and EA (B and Q) and EA and EQ (B and P). A plain binding
-    # between two placed forms is copied between their complexes: Q's at E and EQ, A's at
+    # between two placed forms is mirrored between their complexes: Q's at E and EQ, A's at
     # E and EA. The parent fits 5 constants, its six less one Haldane relation; each child
     # adds K_I, and the data determine all 6.
     rxn = @enzyme_reaction begin
@@ -17075,7 +17079,7 @@ end
     # The ordered Theorell–Chance mechanism with P as its own inhibitor. EA + B <--> EQ + P
     # gives P off to EQ, so P* binds EQ in no pattern: EQ·P* would have the composition of
     # the EPQ that the step stands for. P* competing with A or Q binds E, with B binds EA,
-    # and with B and Q binds both, A's binding copied between them.
+    # and with B and Q binds both, A's binding mirrored between them.
     rxn_p = @enzyme_reaction begin
         substrates: A[C], B[N]
         products: P[C], Q[N]
@@ -17215,7 +17219,7 @@ end
     # binds there in no pattern; competing with A alone it has no placement. The other
     # patterns give EA (B), EprimeQ (P), Eprime (Q), EA and EprimeQ (B and P) and EA and
     # Eprime (B and Q); A with P or Q gives EprimeQ or Eprime alone. No plain binding joins
-    # two placed forms, so the children copy no step. The parent fits 6 constants; each
+    # two placed forms, so the children mirror no step. The parent fits 6 constants; each
     # child adds K_A*, and the data determine all 7.
     rxn = @enzyme_reaction begin
         substrates: A[C], B[N]
