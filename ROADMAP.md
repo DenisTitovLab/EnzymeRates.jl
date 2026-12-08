@@ -11,13 +11,16 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   `init_mechanisms` on the ter-ter reaction `A[C] + B[N] + D[X] → P[C] + Q[N] + R[X]`
   returns 269,917 mechanisms: 251,107 ordinary ones, without an iso step, and 18,810 iso
   mechanisms. Run after a warm-up (Julia 1.13.4, `--heap-size-hint=3000M`, 2026-12-07), the
-  call takes 63-67 s, 25-29 s of it in garbage collection (two runs); outside it, 38 s
-  against 34 s for the 251,107 alone. It allocates 87 GiB against 81 GiB and leaves
-  1,878 MiB live after a full collection, against 1,488 MiB; the process peaked at
-  1.98-2.06 GiB resident. The suite ran this call until 2026-12-07, when the call
-  returned 554,113 mechanisms and took 225 s of the suite's 18 minutes. No test pins the
-  269,917, which `docs/src/identify/combinatorics.md` quotes. Measured by a probe in one
-  process, after a warm-up on ter-bi and the call with shared sites.
+  call takes 63 s, 25 s of it in garbage collection; outside it, 38 s against 34 s for the
+  251,107 alone. It allocates 87 GiB against 81 GiB and leaves 1,878 MiB live after a
+  full collection, against 1,488 MiB; the process peaked at 1.98 GiB resident. These
+  readings are of a probe in one process, after a warm-up on ter-bi and the call with
+  shared sites. A second probe that also built the starting set of the ping-pong bi-bi
+  with an allosteric regulator required before the warm-up read 67 s, 29 s of it in
+  garbage collection, 87 GiB and a peak of 2.06 GiB. The suite ran this call until
+  2026-12-07, when the call returned 554,113 mechanisms and took 225 s of the suite's
+  18 minutes. No test pins the 269,917, which `docs/src/identify/combinatorics.md`
+  quotes.
   The testset "init_mechanisms on ter-ter with shared sites within its budgets"
   (`test/Enumeration/test_starting_mechanisms.jl`) runs in its place the same reaction
   with `shared_catalytic_site: (A, P), (B, Q), (D, R)`, as a user who knows the chemistry
@@ -48,12 +51,19 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
     Under the full-suite command of `.claude/CLAUDE.md`, with the three oracle test files
     in a process of their own (`test/runtests.jl`), the largest process peaked at 3.34 GB
     (3.12 GiB) in one run on 2026-12-07, Julia 1.13.4, under the rules for dead-end
-    complexes of that day, and the larger of the two test processes at 3.39 GB
-    (3.16 GiB) in one run before them. In the run under the rules, GNU time read the peak
-    of the largest process and cannot say which; the main test process had peaked at
-    1.51 GiB by the end of the ter-ter testset with shared sites, so the oracle process or
-    a later test file set the peak. The figures that follow are of the suite in one
-    process.
+    complexes, and the larger of the two test processes at 3.39 GB (3.16 GiB) in one run
+    before them. The rules for dead-end complexes, of 2026-12-07, are four: a
+    substrate–product dead-end complex sits only on a conformation (`E` or `Eprime`) that
+    binds its metabolites; a competitive inhibitor may compete with a substrate alone or a
+    product alone; only plain bindings are copied between an inhibitor's complexes; and a
+    reactant declared its own competitive inhibitor binds no form where the reactant
+    itself is free (`_expand_substrate_product_dead_ends`,
+    `_inhibitor_competition_patterns`, `_dead_end_graph` and
+    `_expand_add_dead_end_regulator`, `src/Enumeration/`). In the run under the rules,
+    GNU time read the peak of the largest process and cannot say which; the main test
+    process had peaked at 1.51 GiB by the end of the ter-ter testset with shared sites, so
+    the oracle process or a later test file set the peak. The figures that follow are of
+    the suite in one process.
     With every test file run in one process under TestEnv with `--check-bounds=yes
     --heap-size-hint=2500M`, Julia 1.13.4 peaked at 4.38 GB (4.08 GiB) on 2026-12-07; by
     the end of the ter-ter testset with shared sites the process had peaked at 2.39 GiB,
@@ -99,18 +109,18 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
     run above the heap was counted at 5.5 GiB with 3.0 GiB resident. On `main` on
     2026-12-04 macOS took less time than Ubuntu and Windows (the next entry gives the
     times). For the maintainer: does this entry still describe a macOS problem?
-- **The full suite takes about 9 minutes, and took 11m46s before the rules for dead-end
-  complexes.**
-  Under the full-suite command of `.claude/CLAUDE.md` the suite ran 100,514 tests in
-  9m15s in one run on 2026-12-07 under the rules for dead-end complexes of that day, Julia
-  1.13.4, 2m08s of it for the 18,459 tests of the three oracle test files in a process of
-  their own. Before those rules it ran 112,238 tests in 11m46s, 2m26s of it for the
-  oracle files. Before that day's changes to the tests it took 15m49s
-  (every test file in one process under TestEnv with `--check-bounds=yes
-  --heap-size-hint=2500M`, 112,237 tests, peak 4.38 GB), and `main` without the iso
-  mechanisms (3b64a802) took 10m54s of tests under that harness and peaked at 4.24 GB
-  (3.95 GiB). With the ter-ter reaction without shared sites (the first entry) the suite
-  took 18m19s. Two things brought the 15m49s down, neither dropping a test:
+- **CI has not run the suite with the iso mechanisms, so its time there is not known.**
+  Locally, under the full-suite command of `.claude/CLAUDE.md`, the suite ran 100,514
+  tests in 9m15s in one run on 2026-12-07 under the rules for dead-end complexes (stated
+  in the entry on the suite's peak above), Julia 1.13.4, 2m08s of it for the 18,459 tests
+  of the three oracle test files in a process of their own. Before those rules it ran
+  112,238 tests in 11m46s, 2m26s of it for the oracle files. Before that day's changes to
+  the tests it took 15m49s (every test file in one process under TestEnv with
+  `--check-bounds=yes --heap-size-hint=2500M`, 112,237 tests, peak 4.38 GB), and `main`
+  without the iso mechanisms (3b64a802) took 10m54s of tests under that harness and
+  peaked at 4.24 GB (3.95 GiB). With the ter-ter reaction without shared sites (the first
+  entry) the suite took 18m19s. Two things brought the 15m49s down, neither dropping a
+  test:
   - *A process for the oracle files.* On Julia 1.13.4 BigFloat and BigInt arithmetic
     raises the garbage collector's count of the heap and not the memory the process
     holds: per operation by 40 bytes for `BigFloat ^ BigFloat`, 24 for `exp` of a BigFloat
@@ -129,16 +139,19 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
     record of a name; `_testhelper_epath_verdict` (same file) built each network of an
     oracle path once per order of the two limits and now builds it once; and
     `_testhelper_reached_versions` (`test/Enumeration/test_expansion_moves.jl`) asked the
-    guard about each child its testset meets, and now asks once per mechanism: 35,780
-    times for 124,040 children.
+    guard about each child its testset meets, and now asks once per mechanism of each
+    call: 35,780 times for 124,040 children.
 
-  The seconds per testset below were measured before these changes. The
-  extra time goes to the testsets that build or sample whole starting sets. A starting
-  set with a regulator grows more than the unregulated one, which the iso mechanisms
-  about double: an iso mechanism has a kinetic group or two more, and the tagging move
-  gives a version for each set of groups, so the 14,078 starting mechanisms of the
-  ping-pong bi-bi with a required regulator became 43,776 (22,074 under the rules for
-  dead-end complexes of 2026-12-07). In seconds on `main` and on this branch, from that
+  The seconds per testset below were measured before these changes and before the rules
+  for dead-end complexes. The extra time then went to the testsets that build or sample
+  whole starting sets. The iso mechanisms then about doubled the unregulated starting set
+  (`init_mechanisms` gave 420 bi-bi mechanisms beside 239 ordinary ones, and 571
+  ping-pong bi-bi ones beside 264) and tripled one with a regulator: an iso mechanism has
+  a kinetic group or two more, and the tagging move gives a version for each set of
+  groups, so the 14,078 starting mechanisms of the ping-pong bi-bi with a required
+  regulator became 43,776. Under the rules the iso mechanisms add 27 to the 239 (1.11
+  times) and 75 to the 264 (1.28 times), and the set with the regulator holds 22,074
+  (1.57 times the 14,078). In seconds on `main` and on this branch, from that
   harness: in `test/Enumeration/test_expansion_moves.jl`, "to_allosteric and
   change_allo_state reach every irreducible version" 55 and 147, "catalytic moves on
   bi-bi to depth 2: counts and both rules on every child" 15 and 52, and
@@ -637,12 +650,24 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   2026-12-07, not by the suite.
 - **Starting mechanisms with a required allosteric regulator fit a constant the data cannot
   determine at one subunit.**
-  Each starting mechanism (`candidate_mechanisms`) of the bi-bi `A[C] + B[N] → P[C] + Q[N]`
-  and the bi-bi ping-pong `A[CX] + B[N] → P[C] + Q[NX]`, plain, with a competitive
-  inhibitor I required, with A required as its own competitive inhibitor, and with an
-  allosteric regulator R required at oligomeric states 1 and 2, was ranked by
-  `_testhelper_identifiable_rank` (`test/testhelpers.jl`) on 2026-12-07. Those with fewer
-  constants determined than fitted:
+  With an allosteric regulator R required at oligomeric states 1 and 2, 1,375 of the
+  11,092 ordinary starting mechanisms (`candidate_mechanisms`) of the bi-bi
+  `A[C] + B[N] → P[C] + Q[N]` and 482 of its 2,878 iso ones fit one constant more than the
+  data determine, all at one subunit, though the same steps without allostery fit none
+  too many. Most bind R `:OnlyI`; in one, every binding is `:EqualAI`, the chemistry
+  `:OnlyA` and R `:OnlyI`, and it fits 7 constants of which the data determine 6. At one
+  subunit the conformational equilibrium only reweights the enzyme forms, the cause that
+  Ideas, "Replace allosteric mechanisms at one subunit by a regulator that binds forms of
+  the catalytic scheme", names. identify fits each of these mechanisms: none is an L
+  phantom whose fit identify reads from its law at `L = 0`, since the key of the fit each
+  reads (`fit_key`, which `Derivation.rate_equation_dedup_key` returns) is its own key.
+
+  The counts are of `_testhelper_identifiable_rank` (`test/testhelpers.jl`), which counts
+  the constants the data determine as the rank of the rate's sensitivity to each fitted
+  constant at random points. It ran on 2026-12-07 on every starting mechanism of that
+  reaction and of the bi-bi ping-pong `A[CX] + B[N] → P[C] + Q[NX]`, plain, with a
+  competitive inhibitor I required, with A required as its own competitive inhibitor, and
+  with R required. Those with fewer constants determined than fitted:
 
   | Reaction | Plain | With I | A its own inhibitor | With R |
   |:--|--:|--:|--:|--:|
@@ -651,18 +676,16 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   | ping-pong, ordinary | 5 of 278 | 23 of 1,898 | 7 of 783 | 2,200 of 14,078 |
   | ping-pong, iso | 14 of 83 | 74 of 857 | 47 of 423 | 2,355 of 7,996 |
 
-  With I or a copy of A, each of them keeps the shortfall of its catalytic scheme, the
-  mechanism without the inhibitor: the six-step ping-pong with both half-reactions at
-  steady state, flip children with a rapid-equilibrium isomerization of the covalent form
-  (Known issue "A rapid-equilibrium isomerization of a covalent intermediate can be
-  unidentifiable") and the iso phantoms of the entries above. So no placement of
-  the dead-end move adds a constant the data cannot determine there. With R, at two
-  subunits only the 184 ordinary and 524 iso ping-pong mechanisms whose catalytic scheme
-  falls short do. At one subunit 1,375 and 482 bi-bi mechanisms and 1,664 and 876
-  ping-pong ones whose catalytic scheme is at rank fall short, most with R `:OnlyI`, the
-  common cause of Ideas, "Replace allosteric mechanisms at one subunit by a regulator
-  that binds forms of the catalytic scheme". identify fits each of them itself: none reads
-  the fit of its law at `L = 0` (`fit_key`, `Derivation.rate_equation_dedup_key`).
+  With I or a copy of A, each falls short by one constant, as the same mechanism with the
+  inhibitor's complexes and steps removed does: the six-step ping-pong with both
+  half-reactions at steady state, flip children with a rapid-equilibrium isomerization of
+  the covalent form (Known issue "A rapid-equilibrium isomerization of a covalent
+  intermediate can be unidentifiable") and the iso phantoms of the entries above. So no
+  placement of the dead-end move adds a constant the data cannot determine there. With R
+  on the ping-pong, 1,664 ordinary and 876 iso mechanisms at one subunit fall short by one
+  though their steps without allostery do not; the 184 ordinary and 524 iso at two
+  subunits, and 352 and 955 at one, have steps that fall short without allostery too, by
+  one, and fall short by one or two.
 - **Whether identify reads the fit of an L phantom whose inactive conformation lacks the
   iso step is not known.**
   At one catalytic subunit an allosteric child whose iso step's group is `:OnlyA` turns
@@ -1120,8 +1143,8 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   "catalytic moves on bi-bi to depth 2" (`test/Enumeration/test_expansion_moves.jl`:
   `A[CX] + B[N] → P[C] + Q[NX]` with A, B, P and Q declared competitive inhibitors, two
   levels of the flip, split and dead-end moves) the test dropped no child: none of the
-  15,666 tagging children of the 60 level-2 mechanisms whose copy group has a productive
-  twin for its every complex and a failing gauge, and none of the 2,240,008 children, or
+  15,666 tagging children of the 60 level-2 mechanisms in which every complex of a copy
+  group has a productive twin and the gauge fails, and none of the 2,240,008 children, or
   of the 179,612 its search tried, of every fifth mechanism of the whole population
   (11,614). So the call may be removable. The other three callers drop children in that
   population: the dead-end move 48 second copies, the split move one child of each of the

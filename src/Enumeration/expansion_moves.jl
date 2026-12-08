@@ -559,7 +559,7 @@ binding context, each a pair of edge lists. A context value is a ligand bound at
 context form (`_context_form`), the form's conformation or its covalent residual; it
 divides the edges whose context form carries it from the rest. A ligand is a name bound
 productively or as a modifier copy, so a reactant and its copy are two ligands, and a
-modifier separates a binding from its copy between the modifier's complexes. The group's
+modifier separates a binding from its mirror between the modifier's complexes. The group's
 own bound ligand is no context. Both parts are nonempty, the first holds the group's first
 edge, each lists its edges in edge order, and values that divide alike give one
 bipartition. The bipartitions come in a fixed order, so the move's output is

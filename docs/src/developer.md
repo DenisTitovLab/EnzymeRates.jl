@@ -809,9 +809,13 @@ denominator over the uni-bi enumeration and the ping-pong-capable bi-bi enumerat
 contains every bi-bi mechanism, iso mechanisms included. An iso mechanism needs no
 method of its own: its second conformation, `Eprime`, is part of the catalytic scheme, so
 `_hyperbolic_catalysis` reads the powers it brings as it reads any scheme's. A mechanism
-written by hand can hold the `P²` of a dead-end complex `EAP` on `E` beside a cycle that
-releases `P` from `Eprime`; the enumerator builds no such complex, since no `E` form of
-that cycle binds `P`. A future conformational type (KNF, mnemonic) adds one
+written by hand can hold the `P²` of a substrate–product dead-end complex `EAP` on `E`
+beside a cycle that releases `P` from `Eprime`. The enumerator builds no such dead-end
+complex (`_expand_substrate_product_dead_ends`), since no `E` form of that cycle binds `P`.
+With `P` declared its own competitive inhibitor it does put a copy of `P` there, as in
+`EA + P ⇌ EAPmod` beside `EAB <--> EprimePQ`: a complex of the composition of `EAP` that
+brings the same power, which the test leaves out, since a modifier binds a site of its own.
+A future conformational type (KNF, mnemonic) adds one
 `_requires_hyperbolic_catalysis` method and calls `_hyperbolic_catalysis` in its promotion
 move.
 
@@ -829,9 +833,9 @@ record. The bound on a candidate with an iso step sits 23% above its mean. The b
 the bytes one expansion allocates sits 25% above the larger of its values on the two Julia
 versions, and those on the bi-bi starting set and the ter-ter call at 2.0 and 2.6 times
 the larger, so more work per candidate trips the first at a quarter more bytes and the
-other two at about twice as many. Julia 1.11.9 allocates 9.7% more than 1.13.4 for the
-bi-bi starting set and 10.8% more for the ter-ter call, and 7.6% less for one expansion.
-Time and peak resident memory depend on the machine and its collector,
+other two at 2.0 and 2.6 times as many. Julia 1.11.9 allocates 9.7% more than 1.13.4 for
+the bi-bi starting set and 10.8% more for the ter-ter call, and 7.6% less for one
+expansion. Time and peak resident memory depend on the machine and its collector,
 so the ter-ter testset logs both and bounds only the time outside garbage collection. On
 the macOS CI runner the call on the ter-ter reaction without shared sites spent 13.9 to
 116.1 s in garbage collection in three runs of nearly the same code; `ROADMAP.md` lists
