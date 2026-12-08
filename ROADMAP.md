@@ -629,22 +629,18 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   product it competes with are free, and it competes with at least one of each. Where the
   substrates bind `E` forms and the products `Eprime` forms, every placement holds a form
   of each conformation: all 147 iso starting mechanisms of `A[C] + B[N] → P[C] + Q[N]`
-  with an inhibitor I bind I on both. With I at free `E` and free `Eprime` the move also
-  mirrors the iso step between the complexes, `EprimeI <--> EI`, in the iso step's group,
-  so the enzyme isomerizes at the same rate with I bound. The search therefore lacks the
-  inhibitor that binds one conformation alone. For a uni-uni reaction that declares S its
-  own competitive inhibitor it holds two merged iso mechanisms, with `ESmod` and
-  `EprimeSmod`, whose rate at zero P is a hyperbola in S that hides `K_ESmod_to_E_S`;
-  data with S and P together determine it. The mechanism with S on `Eprime` alone,
+  with an inhibitor I bind I on both. The search therefore lacks the inhibitor that binds
+  one conformation alone. For a uni-uni reaction that declares S its own competitive
+  inhibitor it holds two merged iso mechanisms that bind a second S at free `E` and at
+  free `Eprime`, `ESmod` and `EprimeSmod`. The mechanism with S on `Eprime` alone,
   `Eprime + S ⇌ EprimeSmod` beside `E + S <--> EprimeP`, `Eprime + P ⇌ EprimeP` and
   `Eprime <--> E`, has an S² term in its denominator, the substrate inhibition of an iso
   mechanism; written by hand it fits 5 constants that the data determine, and no move
   builds it. A dead-end complex of a substrate and a product sits only on a conformation
   that binds both in the catalytic cycle (`_expand_substrate_product_dead_ends`,
   `src/Enumeration/starting_mechanisms.jl`), so none of the 27 iso bi-bi starting
-  mechanisms holds one. Whether to place an inhibitor on one conformation, and
-  whether its complexes should isomerize, are the maintainer's calls. Measured by probes
-  outside the suite on 2026-12-07.
+  mechanisms holds one. Whether to place an inhibitor on one conformation is the
+  maintainer's call. Measured by probes outside the suite on 2026-12-07.
 - **Whether identify reads the fit of an L phantom whose inactive conformation lacks the
   iso step is not known.**
   At one catalytic subunit an allosteric child whose iso step's group is `:OnlyA` turns
@@ -726,20 +722,6 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   cannot pass, since it requires the declared regulators not marked optional. For the
   maintainer: is a search confined to iso mechanisms without a message what such a
   reaction should get, and should the error stay for the undeclared case only?
-- **An inhibitor bound at free `E` and free `Eprime` returns with the iso step's
-  constants.**
-  When `_expand_add_dead_end_regulator` (binds a competitive inhibitor,
-  `src/Enumeration/expansion_moves.jl`) places an inhibitor I at free `E` and at free
-  `Eprime`, it mirrors the iso step between the two complexes, `EprimeI <--> EI`, and the
-  mirror joins the iso step's kinetic group, as every mirror joins its counterpart's
-  (testset "_expand_add_dead_end_regulator on a merged iso ordered bi-bi",
-  `test/Enumeration/test_expansion_moves.jl`). The two share their rate constants until
-  `_expand_split_kinetic_group` (gives the steps of a kinetic group constants of their
-  own, same file) parts them, one move later; the uni-uni starting mechanisms with S as
-  its own inhibitor hold `EprimeSmod <--> ESmod` in the iso step's group in the same way.
-  So an iso step is alone in its group in the unregulated starting set only. A bound
-  inhibitor may well change how fast the enzyme returns to `E`; whether the first child
-  should give the mirror a group of its own is a modeling choice for the maintainer.
 - **Seven testsets leave out an assignment without asserting why.**
   `.claude/CLAUDE.md`'s enumeration-test rule 2 lets a testset give a move's children as
   state assignments if it asserts, on each assignment the move drops, the reason. Seven

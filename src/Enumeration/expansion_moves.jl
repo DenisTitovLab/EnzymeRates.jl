@@ -666,8 +666,8 @@ The metabolites, the form records and the steps of the dead-end move's child of 
 - `c`'s metabolites, with `reg` after them unless it is one;
 - `c`'s records, with one complex after them per site, in the site's conformation and
   residual;
-- `c`'s steps in their groups, with each step between two sites mirrored between their
-  complexes in the step's own group, and one new group, after `c`'s, of the
+- `c`'s steps in their groups, with each plain binding between two sites copied between
+  their complexes, in the binding's own group, and one new group, after `c`'s, of the
   rapid-equilibrium bindings of `reg` at the sites.
 """
 function _dead_end_graph(c::CandidateMechanism, reg::Symbol, sites::Vector{Int})
@@ -683,8 +683,8 @@ function _dead_end_graph(c::CandidateMechanism, reg::Symbol, sites::Vector{Int})
         complex[f] = length(forms)
     end
     steps = copy(m.steps)
-    for e in m.steps
-        all(in(sites), (e.from, e.to)) || continue
+    for (k, e) in enumerate(m.steps)
+        all(in(sites), (e.from, e.to)) && _is_plain_binding(c, k) || continue
         push!(steps, Mechanisms.Step(complex[e.from], complex[e.to], e.taken_up,
                                      e.given_off, e.rapid_equilibrium, e.kinetic_group))
     end
@@ -743,8 +743,11 @@ Each eligible inhibitor and each distinct nonempty placement give at most one ch
 plain `c` and at most three of an allosteric one, the new group `:EqualAI`, `:OnlyA` and
 `:OnlyI` in that order (`_dead_end_graph`, `_dead_end_children`). The inhibitor binds
 every form of the placement at rapid equilibrium, in one new kinetic group (one new
-constant). Each step between two placed forms is mirrored between their complexes, in the
-step's own group. The move drops a child in which a kinetic group that binds a competitive
+constant). Each plain binding between two placed forms (`_is_plain_binding`) is copied
+between their complexes, in the binding's own group. No other step is, so the inhibitor's
+complexes only bind and release, as a substrate–product dead-end complex does: they change
+no conformation and run no chemistry, and the enzyme never turns over with the inhibitor
+bound. The move drops a child in which a kinetic group that binds a competitive
 inhibitor runs in neither conformation or binds it redundantly: either way data cannot
 determine its constant.
 """

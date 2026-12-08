@@ -2798,13 +2798,10 @@ end
     # free E would duplicate ES, so the seed binds no copy. In the two merged iso variants
     # S's productive binding at E leads straight to the merged complex EprimeP, at steady
     # state in one, and S binds no Eprime form productively, so S bound at a second site
-    # of free E or free Eprime is a complex of its own. The two complexes interconvert
-    # with the iso step's constants, so the enzyme isomerizes with the second S bound and
-    # the rate at zero P stays a hyperbola in S that hides the second site's constant:
-    # this is not the substrate inhibition of an iso mechanism, S on Eprime alone, which
-    # no move builds (ROADMAP, "A competitive inhibitor of an iso mechanism always binds
-    # both conformations"). Data with S and P together determine all 5 constants each
-    # mechanism fits.
+    # of free E or free Eprime is a complex of its own. The iso step that joins E and
+    # Eprime is no binding, so no step joins ESmod and EprimeSmod: each is a dead end of
+    # its own conformation, and the rate at zero P has an S² term in its denominator,
+    # substrate inhibition. The data determine all 5 constants each mechanism fits.
     rxn = @enzyme_reaction begin
         substrates: S[C]
         products: P[C]
@@ -2816,7 +2813,7 @@ end
         steps: begin
             (E + S ⇌ ESmod, Eprime + S ⇌ EprimeSmod)
             E + S <--> EprimeP
-            (Eprime <--> E, EprimeSmod <--> ESmod)
+            Eprime <--> E
             Eprime + P ⇌ EprimeP
         end
     end
@@ -2826,7 +2823,7 @@ end
         steps: begin
             (E + S ⇌ ESmod, Eprime + S ⇌ EprimeSmod)
             E + S ⇌ EprimeP
-            (Eprime <--> E, EprimeSmod <--> ESmod)
+            Eprime <--> E
             Eprime + P <--> EprimeP
         end
     end
