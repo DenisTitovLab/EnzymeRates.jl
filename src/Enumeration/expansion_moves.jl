@@ -739,11 +739,12 @@ inhibitor at its own binding. The placement leaves out each form that holds, pro
 every substrate, every product or a substrate or product the inhibitor competes with, and
 each form that holds an inhibitor it competes with. So in an iso mechanism the inhibitor
 binds `E` forms, `Eprime` forms or both, as the metabolites it competes with do, and a
-placement may be one form alone. A reactant declared as a competitive inhibitor binds as a
-copy at a dead-end site of its own, so a form that carries only the copy of M is a site for
-an inhibitor that competes with M. The copy of M binds none of the forms where M itself is
-free, though it may compete with M: its complex there would have the composition of one
-the mechanism holds or one a fused step stands for.
+placement may be one form alone. A reactant M declared as a competitive inhibitor binds as
+a copy at a dead-end site of its own, which the placement does not count as M held
+productively, so an inhibitor that competes with M may bind a form that carries the copy.
+The copy of M binds none of the forms where M itself is free, though it may compete with
+M: its complex there would have the composition of one the mechanism holds or one a fused
+step stands for.
 
 Each eligible inhibitor and each distinct nonempty placement give at most one child of a
 plain `c` and at most three of an allosteric one, the new group `:EqualAI`, `:OnlyA` and

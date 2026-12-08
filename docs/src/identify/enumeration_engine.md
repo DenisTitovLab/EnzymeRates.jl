@@ -234,7 +234,7 @@ and an estimate of the count with iso mechanisms, a set that has not been built)
 mechanism binds every required regulator,
 `candidate_mechanisms` stops with an error that names the regulators and these two
 keywords. A uni-uni reaction whose substrate is also declared a competitive inhibitor
-has two starting mechanisms. A second `S` binds no form where `S` itself binds (move 3):
+has two starting mechanisms. A second `S` binds no form where `S` itself is free (move 3):
 in the ordinary seed that is free `E`, the one form that holds neither `S` nor `P`, so
 the seed binds none, while the two merged variants of its iso version bind it at free
 `Eprime`, which is substrate inhibition. Declaring a regulator's type in
@@ -380,10 +380,11 @@ uncompetitive with `A`. The combinations are subject to three rules:
   both conformations rescaled alike in each, and every conformation holds its free
   enzyme. A copy that duplicates a complex in the active conformation but is the
   only such complex in the inactive one keeps a visible constant, and the move keeps
-  it. Since a copy binds no form where its reactant is free (above), duplicates are
-  rare: no placement on a bi-bi starting mechanism forms one, but a second copy beside a
-  first can, as a copy of `Q` bound beside a copy of `P` at free `E` forms a complex of
-  the composition of `EPQ`.
+  it. A copy binds no form where its reactant is free (above), and duplicates are rare:
+  on the bi-bi starting mechanisms with one reactant declared its own inhibitor, no
+  placement formed one when measured, but a second copy beside a first can, as a copy of
+  `Q` bound beside a copy of `P` at free `E` forms a complex of the composition of
+  `EPQ`.
 
 The inhibitor's own binding steps form one fresh kinetic group (one new
 dissociation constant `K_R`).
