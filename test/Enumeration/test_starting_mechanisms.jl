@@ -1278,12 +1278,12 @@ end
     # Aggregate check over the whole bi-bi starting set. It bounds the bytes a candidate
     # holds and the bytes the enumeration allocates; each number below names the Julia
     # version it was measured on.
-    # On one Julia version the bytes held are the same in every process: on all three CI
-    # runners each ordinary candidate held 1,594 bytes, and the bytes allocated agreed
-    # within 2.5%. Time and peak memory depend on the machine. On the macOS CI
-    # runner the `init_mechanisms` call on a ter-ter reaction without shared sites spent
-    # 13.9-116.1 s in garbage collection in three runs of nearly the same code; ROADMAP's
-    # known issue on the slow macOS tests says their cause is not known.
+    # On one Julia version the bytes held are the same in every process: in one CI run
+    # each ordinary candidate held the same number of bytes on all three runners, and the
+    # bytes allocated agreed within 2.5%. Time and peak memory depend on the machine. On
+    # the macOS CI runner the `init_mechanisms` call on a ter-ter reaction without shared
+    # sites spent 13.9-116.1 s in garbage collection in three runs of nearly the same
+    # code; ROADMAP's known issue on the slow macOS tests says their cause is not known.
     rxn = @enzyme_reaction begin
         substrates: A[C], B[N]
         products: P[C], Q[N]
@@ -1320,19 +1320,20 @@ end
     @test length(start) == 266 && count(_testhelper_iso, start) == 27
     @test length(children) == 33
     # The bytes held per candidate, the ordinary and the iso ones apart, so that each bound
-    # is as sharp as one over a single kind. An ordinary candidate holds 1,593.6 bytes and
-    # an iso one, which has one or two forms and a step more, 1,752.4, the same in every
-    # process on Julia 1.11.9 and 1.13.4. Each bound sits 3.5% above, a margin that only
-    # allows for an untested Julia version. A field derived from the steps and stored on
-    # `Mechanism`, `Step` or the candidate's record of a form raises both: one `Int` vector
-    # on `Mechanism` takes the ordinary mean to 1,700.
+    # is as sharp as one over a single kind. An ordinary candidate holds 1,601.7 bytes and
+    # an iso one, which holds no dead-end complex on this reaction, 1,471.4, the same in
+    # every process on Julia 1.11.9 and 1.13.4. The ordinary bound sits 3.0% above its
+    # mean, a margin that only allows for an untested Julia version; the iso bound sits
+    # 23% above its mean. A field derived from the steps and stored on `Mechanism`, `Step`
+    # or the candidate's record of a form raises both: one `Int` vector on `Mechanism`
+    # takes the ordinary mean to about 1,700.
     @test held_ordinary < 1_650
     @test held_iso < 1_814
-    # More work per candidate raises the bytes allocated. Each bound sits about 25% above
-    # the larger of its values on Julia 1.11.9 and 1.13.4. The starting set: 78,130,592
-    # bytes on 1.11.9, 70,660,296 on 1.13.4.
+    # More work per candidate raises the bytes allocated. The starting set: 47,479,680
+    # bytes on Julia 1.11.9, 43,280,032 on 1.13.4; its bound sits at twice the larger.
     @test start_bytes < 97_000_000
-    # One expansion: 28,497,632 bytes on 1.11.9, 30,854,032 on 1.13.4.
+    # One expansion: 28,497,632 bytes on 1.11.9, 30,854,032 on 1.13.4; the bound sits 25%
+    # above the larger.
     @test expand_bytes < 38_500_000
 end
 
@@ -1346,11 +1347,11 @@ end
     # times as long, so the suite does not run it; ROADMAP's known issue on the ter-ter
     # starting set has its measurements.
     # Garbage collection varies with the heap, so the time budget excludes it. Without it
-    # the call took 16 s alone on a local machine on Julia 1.13.4; on the reaction without
-    # shared sites CI runners have taken 1.6 to 2.9 times as long as that machine and a
-    # macOS runner 8.7 times. The bytes the call allocates do not depend on garbage
-    # collection; peak resident memory depends on how the collector sizes the heap, so it
-    # is logged and not bounded.
+    # the call took 7.9 s on a local machine on Julia 1.13.4 and 9.8 s on 1.11.9, in a
+    # run of this file; on the reaction without shared sites CI runners have taken 1.6 to
+    # 2.9 times as long as that machine and a macOS runner 8.7 times. The bytes the call
+    # allocates do not depend on garbage collection; peak resident memory depends on how
+    # the collector sizes the heap, so it is logged and not bounded.
     rxn = @enzyme_reaction begin
         substrates: A[C], B[N], D[X]
         products: P[C], Q[N], R[X]
@@ -1364,8 +1365,8 @@ end
     @test length(run.value) == 70297
     @test count(_testhelper_iso, run.value) == 7374
     @test run.time - run.gctime < 170
-    # 46.1 GiB on Julia 1.11.9 and 41.6 GiB on 1.13.4; the bound sits 25% above the larger.
-    # More work per candidate raises it.
+    # 22.2 GiB on Julia 1.11.9 and 20.0 GiB on 1.13.4; the bound sits at 2.6 times the
+    # larger. More work per candidate raises it.
     @test run.bytes < 58 * 2^30
 end
 
@@ -3156,7 +3157,7 @@ end
 end
 
 @testset "starting mechanisms of the ping-pong bi-bi with R required" begin
-# Built once for the two testsets inside: the call takes 13 s alone.
+# Built once for the two testsets inside: the call takes 10 s in a fresh process.
 starting_with_R = EnzymeRates.Enumeration.candidate_mechanisms(
     @enzyme_reaction begin
         substrates: A[CX], B[N]

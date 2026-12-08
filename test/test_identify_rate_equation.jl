@@ -481,7 +481,9 @@ end
         @test any(f -> any(isequal(true), _testhelper_read_csv(f).L_phantom), files)
         # One row per starting mechanism. R is a required competitive inhibitor, so the
         # starting set is the one `candidate_mechanisms` gives (`seed_mechanisms`, each
-        # binding R), not the unregulated `init_mechanisms`.
+        # binding R), not the unregulated `init_mechanisms`. identify also passes
+        # `eq_complexity_filter = 337`; no starting mechanism of this reaction has a rate
+        # equation of more than 337 terms, so the call below gives the same set.
         init_df = _testhelper_read_csv("initial_mechanisms.csv")
         @test nrow(init_df) == length(EnzymeRates.Enumeration.candidate_mechanisms(
             prob.reaction; max_param_count = 8))

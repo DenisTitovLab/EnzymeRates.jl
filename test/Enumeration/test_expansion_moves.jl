@@ -11511,7 +11511,7 @@ function _testhelper_reached_versions(c, rxn)
     not_returned = Pair{EnzymeRates.Mechanism, EnzymeRates.Mechanism}[]
     reached = Dict{EnzymeRates.Mechanism, EN.CandidateMechanism}()
     # Several parents give the same child, so the guard is asked once per mechanism: of
-    # the testset's 131,271 children 36,628 are distinct.
+    # the testset's 124,040 children 35,780 are distinct.
     returned = Dict{EnzymeRates.Mechanism, Bool}()
     returns(k) = get!(() -> EN._enumerator_returns(k), returned, k.mechanism)
     level = [c]
@@ -11559,7 +11559,7 @@ end
     # hyperbolic rule (`_hyperbolic_where_required`), which the two searches for minimal
     # gaining sets read, can refuse a version only above one subunit. A group takes 3
     # states, an inhibitor's 4, so seven groups, two of them inhibitors', give 3,887
-    # versions; the samples keep the testset to about two and a half minutes.
+    # versions; the samples keep the testset to about a minute and a quarter.
     EN = EnzymeRates.Enumeration
     plain_rxn = @enzyme_reaction begin
         substrates: A[CX], B[N]

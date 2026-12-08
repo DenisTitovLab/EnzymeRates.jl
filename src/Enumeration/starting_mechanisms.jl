@@ -302,8 +302,8 @@ substrate or product bound that
 - binds neither every substrate nor every product;
 - never binds both metabolites of a declared `shared_catalytic_site` pair;
 - adds a metabolite that some step of the topology takes up or gives off at a form of the
-  same conformation, the form's label (`:E` or `:Eprime`; a covalent residual is no
-  conformation). In an iso version of a sequential topology the substrates bind only
+  same conformation, the form's label (`:E` or `:Eprime`; a covalent residual is not part
+  of the label). In an iso version of a sequential topology the substrates bind only
   `:E` forms and the products only `:Eprime` forms, so it has no dead-end form.
 
 Each competition pattern (`_competition_patterns`) keeps the dead-end forms that bind

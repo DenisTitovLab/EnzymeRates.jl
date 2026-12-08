@@ -262,10 +262,10 @@ step in a group converts together, keeping one pair of rate constants per group.
 The move emits one child per smallest set of groups whose joint flip divides a
 rapid-equilibrium segment in two. On a seed every group cuts on its own, so each
 RE group the move offers gives one child. Once splits have separated a metabolite's
-binding steps, or a catalytic step from its inhibitor-bound mirror, a single group may be
-bridged by an RE route through the others; the move then flips the bridging groups
-together, because a steady-state step whose two ends stay in one equilibrated segment
-never reaches the rate equation.
+binding steps, or a binding from its mirror between an inhibitor's complexes, a single
+group may be bridged by an RE route through the others; the move then flips the bridging
+groups together, because a steady-state step whose two ends stay in one equilibrated
+segment never reaches the rate equation.
 
 Competitive-inhibitor binding never flips, and a steady-state group must carry net flux
 (both are [Modeling choices](@ref)). A group none of whose steps would carry flux with
@@ -298,7 +298,7 @@ already carries some other ligand Y, sits in a given conformation, or carries
 a given covalent residual, against the rest. It encodes the hypothesis that
 the affinity for a metabolite depends on what is bound next to it, on the
 enzyme's conformation, or on its covalent state; with Y a competitive
-inhibitor it separates a catalytic step from its inhibitor-bound mirror.
+inhibitor it separates a binding from its mirror between the inhibitor's complexes.
 
 A single split often frees no parameter. In random-order binding, thermodynamics
 ties the new constant straight back to the old one, and the rate function is
@@ -353,10 +353,11 @@ uncompetitive with `A`. The combinations are subject to three rules:
   forms: with the inhibitor at `E` and at `EQ`, `EI + Q ⇌ EIQ` beside `E + Q ⇌ EQ`.
   Each mirror inherits its counterpart's kinetic group and adds no parameter. Nothing
   else is mirrored, neither an iso step, a chemistry isomerization, a fused binding nor
-  a Theorell–Chance step, so an inhibitor's complexes change no conformation and run no
-  chemistry, and the enzyme never turns over with the inhibitor bound: placed at free
-  `E` and free `Eprime` alone, the inhibitor gives two dead ends, one in each
-  conformation.
+  a Theorell–Chance step, so an inhibitor's complexes run no chemistry, and the enzyme
+  never turns over with the inhibitor bound. They change no conformation either: a plain
+  binding may change the conformation (see **Every step but a plain binding is
+  chemistry** below), but the engine builds none that does. Placed at free `E` and free
+  `Eprime` alone, the inhibitor gives two dead ends, one in each conformation.
   Productive steps decide competition: an inhibitor that competes with a
   substrate or product binds at forms where that metabolite is free on a productive step — a
   binding's source form, and for a Theorell–Chance step `EA + B ⇌ EQ + P`

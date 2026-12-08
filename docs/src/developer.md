@@ -808,9 +808,10 @@ testset "_hyperbolic_catalysis matches the derived denominator"
 denominator over the uni-bi enumeration and the ping-pong-capable bi-bi enumeration, which
 contains every bi-bi mechanism, iso mechanisms included. An iso mechanism needs no
 method of its own: its second conformation, `Eprime`, is part of the catalytic scheme, so
-`_hyperbolic_catalysis` reads the powers it brings, such as the `P²` of a dead-end
-complex `EAP` on `E` beside a cycle that releases `P` from `Eprime`, as it reads any
-scheme's. A future conformational type (KNF, mnemonic) adds one
+`_hyperbolic_catalysis` reads the powers it brings as it reads any scheme's. A mechanism
+written by hand can hold the `P²` of a dead-end complex `EAP` on `E` beside a cycle that
+releases `P` from `Eprime`; the enumerator builds no such complex, since no `E` form of
+that cycle binds `P`. A future conformational type (KNF, mnemonic) adds one
 `_requires_hyperbolic_catalysis` method and calls `_hyperbolic_catalysis` in its promotion
 move.
 
@@ -819,14 +820,17 @@ and allocates: the bytes each candidate of the bi-bi starting set holds
 (`Base.summarysize`), those with an iso step and the rest apart, the bytes the bi-bi
 starting set and one expansion allocate, and the bytes `init_mechanisms` allocates on a
 ter-ter reaction whose substrates each share a catalytic site with one product, each for a
-known number of candidates. The bytes a candidate holds, with an
-iso step or without, are the same in every process on Julia 1.11.9 and 1.13.4, and those
-of a candidate without an iso step are the same on every CI platform, so each bound sits
-only 3.5% above its mean: one derived `Int` vector stored on `Mechanism` trips it, as
-would any field derived from the steps on `Mechanism`, `Step` or a candidate's record. The
-allocation bounds sit about 25% above the larger of the values on the two Julia versions,
-which differ by about 10% (Julia 1.11.9 allocates 10.6% more than 1.13.4 for the bi-bi
-starting set and 10.8% more for the ter-ter call); more work per candidate trips them.
+known number of candidates. The bytes a candidate holds, with an iso step or without, are
+the same in every process on Julia 1.11.9 and 1.13.4, and those of a candidate without an
+iso step are the same on every CI platform, so the bound on a candidate without an iso
+step sits only 3.0% above its mean: one derived `Int` vector stored on `Mechanism` trips
+it, as would any field derived from the steps on `Mechanism`, `Step` or a candidate's
+record. The bound on a candidate with an iso step sits 23% above its mean. The bound on
+the bytes one expansion allocates sits 25% above the larger of its values on the two Julia
+versions, and those on the bi-bi starting set and the ter-ter call at 2.0 and 2.6 times
+the larger, so more work per candidate trips the first at a quarter more bytes and the
+other two at about twice as many. Julia 1.11.9 allocates 9.7% more than 1.13.4 for the
+bi-bi starting set and 10.8% more for the ter-ter call, and 7.6% less for one expansion.
 Time and peak resident memory depend on the machine and its collector,
 so the ter-ter testset logs both and bounds only the time outside garbage collection. On
 the macOS CI runner the call on the ter-ter reaction without shared sites spent 13.9 to

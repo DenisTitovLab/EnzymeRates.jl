@@ -33,9 +33,10 @@ Together with binding order, that gives 55 ordinary bi-bi seeds, the simplest me
 of the search, and 35,665 for a ter-ter reaction. The 55 falls short of
 9 × 7 = 63 because patterns that add the same forms to a skeleton give the same
 mechanism, and equivalent mechanisms are counted once. The iso versions give 5 bi-bi
-seeds more. An iso version binds the substrates on one conformation and the products on
-the other, so it has no dead-end complex, and the 4 ordered ones are left out, since each
-fits a constant the data cannot determine ([The enumeration engine](@ref)).
+seeds more. An iso version of a sequential topology binds the substrates on one
+conformation and the products on the other, so it has no dead-end complex, and the 4
+ordered ones are left out, since each fits a constant the data cannot determine
+([The enumeration engine](@ref)).
 
 The `shared_catalytic_site` keyword removes patterns a chemist already knows are
 impossible, such as ATP and ADP occupying one site together.
@@ -84,8 +85,8 @@ of enzyme forms, which grows with substrates, products, and dead ends together.
 ## Competitive inhibitors
 
 A declared competitive inhibitor competes with at least one substrate or product and
-binds the enzyme forms where those bind, once for each set it may compete with. One
-inhibitor adds a median of seven variants per starting mechanism of
+binds the enzyme forms where those bind, once for each distinct set of forms those give.
+One inhibitor adds a median of seven variants per starting mechanism of
 `A[C] + B[N] → P[C] + Q[N]` (4 to 15); a second inhibitor binds independently and
 roughly doubles that. Each further inhibitor multiplies the count again.
 

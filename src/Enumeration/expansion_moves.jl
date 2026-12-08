@@ -559,12 +559,12 @@ binding context, each a pair of edge lists. A context value is a ligand bound at
 context form (`_context_form`), the form's conformation or its covalent residual; it
 divides the edges whose context form carries it from the rest. A ligand is a name bound
 productively or as a modifier copy, so a reactant and its copy are two ligands, and a
-modifier separates a catalytic step from its inhibitor-bound mirror. The group's own bound
-ligand is no context. Both parts are nonempty, the first holds the group's first edge, each
-lists its edges in edge order, and values that divide alike give one bipartition. The
-bipartitions come in a fixed order, so the move's output is deterministic: by ligand
-(modifiers, then products, then substrates, each by name), then by conformation (by label),
-then by residual (by the names it adds, then those it subtracts).
+modifier separates a binding from its copy between the modifier's complexes. The group's
+own bound ligand is no context. Both parts are nonempty, the first holds the group's first
+edge, each lists its edges in edge order, and values that divide alike give one
+bipartition. The bipartitions come in a fixed order, so the move's output is
+deterministic: by ligand (modifiers, then products, then substrates, each by name), then by
+conformation (by label), then by residual (by the names it adds, then those it subtracts).
 """
 function _context_bipartitions(c::CandidateMechanism, g::Int)
     m = c.mechanism.catalytic
@@ -752,11 +752,13 @@ plain `c` and at most three of an allosteric one, the new group `:EqualAI`, `:On
 every form of the placement at rapid equilibrium, in one new kinetic group (one new
 constant). Each plain binding between two placed forms (`_is_plain_binding`) is copied
 between their complexes, in the binding's own group. No other step is, so the inhibitor's
-complexes only bind and release, as a substrate–product dead-end complex does: they change
-no conformation and run no chemistry, and the enzyme never turns over with the inhibitor
-bound. The move drops a child in which a kinetic group that binds a competitive
-inhibitor runs in neither conformation or binds it redundantly: either way data cannot
-determine its constant.
+complexes only bind and release, as a substrate–product dead-end complex does: they run no
+chemistry, and the enzyme never turns over with the inhibitor bound. They change no
+conformation where the copied bindings change none: `_is_plain_binding` does not compare
+the labels of a binding's two forms, and no plain binding of an enumerated mechanism
+changes its label. The move drops a child in which a kinetic group that binds a
+competitive inhibitor runs in neither conformation or binds it redundantly: either way
+data cannot determine its constant.
 """
 function _expand_add_dead_end_regulator(c::CandidateMechanism,
                                         rxn::Mechanisms.EnzymeReaction)
