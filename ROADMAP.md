@@ -784,9 +784,9 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   copy off a form where only the active conformation binds the reactant. Take the uni-uni
   reaction `S[C] → P[C]` with S its own inhibitor at two subunits, and the parent
   `E + S ⇌ ES` and `ES <--> EP`, both `:OnlyA`, with `E + P ⇌ EP` `:EqualAI`: the
-  inactive conformation binds P and not S. The move gives this parent no child, since S binds free E. Yet
-  `E + S ⇌ ESmod` tagged `:EqualAI` or `:OnlyI` puts S on the inactive conformation, where
-  nothing else does: `_redundant_copy_groups`
+  inactive conformation binds P and not S. The move gives this parent no child, since S
+  binds free E. Yet `E + S ⇌ ESmod` tagged `:EqualAI` or `:OnlyI` puts S on the inactive
+  conformation, where nothing else does: `_redundant_copy_groups`
   (`src/Enumeration/candidate_mechanism_type.jl`, which finds a copy whose constant the
   data cannot see) keeps both, and each adds a constant the data determine. The testsets
   "Allosteric mechanism — the copy rule keeps a copy new only in the inactive state" and
