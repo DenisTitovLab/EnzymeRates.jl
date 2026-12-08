@@ -1281,9 +1281,9 @@ end
     # On one Julia version the bytes held are the same in every process: in one CI run
     # each ordinary candidate held the same number of bytes on all three runners, and the
     # bytes allocated agreed within 2.5%. Time and peak memory depend on the machine. On
-    # the macOS CI runner the `init_mechanisms` call on a ter-ter reaction without shared
-    # sites spent 13.9-116.1 s in garbage collection in three runs of nearly the same
-    # code; ROADMAP's known issue on the slow macOS tests says their cause is not known.
+    # the macOS CI runner the next testset's ter-ter `init_mechanisms` call spent
+    # 13.9-116.1 s in garbage collection in three runs of nearly the same code; ROADMAP's
+    # known issue on the slow macOS tests says their cause is not known.
     rxn = @enzyme_reaction begin
         substrates: A[C], B[N]
         products: P[C], Q[N]
@@ -1323,51 +1323,57 @@ end
     # is as sharp as one over a single kind. An ordinary candidate holds 1,601.7 bytes and
     # an iso one, which holds no dead-end complex on this reaction, 1,471.4, the same in
     # every process on Julia 1.11.9 and 1.13.4. The ordinary bound sits 3.0% above its
-    # mean, a margin that only allows for an untested Julia version; the iso bound sits
-    # 23% above its mean. A field derived from the steps and stored on `Mechanism`, `Step`
-    # or the candidate's record of a form raises both: one `Int` vector on `Mechanism`
-    # takes the ordinary mean to about 1,700.
+    # mean and the iso bound 3.5% above its mean, margins that only allow for an untested
+    # Julia version. A field derived from the steps and stored on `Mechanism`, `Step` or
+    # the candidate's record of a form raises both: one `Int` vector on `Mechanism` takes
+    # the ordinary mean to about 1,700.
     @test held_ordinary < 1_650
-    @test held_iso < 1_814
+    @test held_iso < 1_523
     # More work per candidate raises the bytes allocated. The starting set: 47,479,680
-    # bytes on Julia 1.11.9, 43,280,032 on 1.13.4; its bound sits at twice the larger.
-    @test start_bytes < 97_000_000
+    # bytes on Julia 1.11.9, 43,280,032 on 1.13.4; its bound sits 11.6% above the larger.
+    @test start_bytes < 53_000_000
     # One expansion: 28,497,632 bytes on 1.11.9, 30,854,032 on 1.13.4; the bound sits 25%
     # above the larger.
     @test expand_bytes < 38_500_000
 end
 
-@testset "init_mechanisms on ter-ter with shared sites within its budgets" begin
+@testset "init_mechanisms on ter-ter within its time and allocation budgets" begin
+    # Aggregate pin over the whole ter-ter seed set: the 251,107 ordinary seeds and merged
+    # and Theorell–Chance variants that the guard admits, and the 18,810 iso ones.
+    # Garbage collection varies with the heap, so the time budget excludes it. Without it
+    # the call took 40 s on a local machine on Julia 1.13.4, in a run of this file, and
+    # 43 s on 1.11.9 in a process of its own; before the iso mechanisms it took 59-109 s on
+    # a CI runner, and a macOS runner that took 430 s in all would have been near 330 s.
+    # The bytes the call allocates do not depend on garbage collection; peak resident
+    # memory depends on how the collector sizes the heap, so it is logged and not bounded.
+    run = @timed EnzymeRates.Enumeration.init_mechanisms(ter_ter_rxn)
+    @info "init_mechanisms on ter-ter: $(round(run.time; digits = 1)) s, " *
+          "$(round(run.gctime; digits = 1)) s of it in garbage collection; " *
+          "$(round(run.bytes / 2^30; digits = 2)) GiB allocated; " *
+          "the process's peak resident memory $(round(Sys.maxrss() / 2^30; digits = 2)) GiB"
+    @test length(run.value) == 269917
+    @test count(_testhelper_iso, run.value) == 18810
+    @test run.time - run.gctime < 400
+    # 95.6 GiB on Julia 1.11.9 and 86.9 GiB on 1.13.4; the bound sits 17% above the larger.
+    # More work per candidate raises it.
+    @test run.bytes < 112 * 2^30
+end
+
+@testset "init_mechanisms on ter-ter with shared sites: counts" begin
     # Aggregate pin over the whole seed set of a ter-ter reaction in which each substrate
     # shares its catalytic site with one product, as a user who knows the chemistry declares
     # it: 8,827 seeds of the 223 topologies, 1,135 of their 331 iso versions (108 more hold
     # one step in every kinetic group and are left out), and their 60,335 merged and
     # Theorell–Chance variants that the guard admits; 7,374 of the 70,297 hold an iso
-    # step. The same reaction without shared sites gives 269,917 mechanisms and takes six
-    # times as long, so the suite does not run it; ROADMAP's known issue on the ter-ter
-    # starting set has its measurements.
-    # Garbage collection varies with the heap, so the time budget excludes it. Without it
-    # the call took 7.9 s on a local machine on Julia 1.13.4 and 9.8 s on 1.11.9, in a
-    # run of this file; on the reaction without shared sites CI runners have taken 1.6 to
-    # 2.9 times as long as that machine and a macOS runner 8.7 times. The bytes the call
-    # allocates do not depend on garbage collection; peak resident memory depends on how
-    # the collector sizes the heap, so it is logged and not bounded.
+    # step.
     rxn = @enzyme_reaction begin
         substrates: A[C], B[N], D[X]
         products: P[C], Q[N], R[X]
         shared_catalytic_site: (A, P), (B, Q), (D, R)
     end
-    run = @timed EnzymeRates.Enumeration.init_mechanisms(rxn)
-    @info "init_mechanisms on ter-ter with shared sites: $(round(run.time; digits = 1)) " *
-          "s, $(round(run.gctime; digits = 1)) s of it in garbage collection; " *
-          "$(round(run.bytes / 2^30; digits = 2)) GiB allocated; " *
-          "the process's peak resident memory $(round(Sys.maxrss() / 2^30; digits = 2)) GiB"
-    @test length(run.value) == 70297
-    @test count(_testhelper_iso, run.value) == 7374
-    @test run.time - run.gctime < 170
-    # 22.2 GiB on Julia 1.11.9 and 20.0 GiB on 1.13.4; the bound sits at 2.6 times the
-    # larger. More work per candidate raises it.
-    @test run.bytes < 58 * 2^30
+    start = EnzymeRates.Enumeration.init_mechanisms(rxn)
+    @test length(start) == 70297
+    @test count(_testhelper_iso, start) == 7374
 end
 
 @testset "Drops unbound regulators from init Mechanism" begin

@@ -9,7 +9,7 @@ jobs:
   test:
     name: Lowest compat bounds
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 60
     permissions: # needed to allow julia-actions/cache to proactively delete old caches that it has created
       actions: write
       contents: read

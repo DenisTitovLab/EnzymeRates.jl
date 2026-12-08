@@ -824,23 +824,22 @@ move.
 and allocates: the bytes each candidate of the bi-bi starting set holds
 (`Base.summarysize`), those with an iso step and the rest apart, the bytes the bi-bi
 starting set and one expansion allocate, and the bytes `init_mechanisms` allocates on a
-ter-ter reaction whose substrates each share a catalytic site with one product, each for a
-known number of candidates. The bytes a candidate holds, with an iso step or without, are
-the same in every process on Julia 1.11.9 and 1.13.4, and those of a candidate without an
-iso step are the same on every CI platform, so the bound on a candidate without an iso
-step sits only 3.0% above its mean: one derived `Int` vector stored on `Mechanism` trips
-it, as would any field derived from the steps on `Mechanism`, `Step` or a candidate's
-record. The bound on a candidate with an iso step sits 23% above its mean. The bound on
-the bytes one expansion allocates sits 25% above the larger of its values on the two Julia
-versions, and those on the bi-bi starting set and the ter-ter call at 2.0 and 2.6 times
-the larger, so more work per candidate trips the first at a quarter more bytes and the
-other two at 2.0 and 2.6 times as many. Julia 1.11.9 allocates 9.7% more than 1.13.4 for
-the bi-bi starting set and 10.8% more for the ter-ter call, and 7.6% less for one
-expansion. Time and peak resident memory depend on the machine and its collector,
-so the ter-ter testset logs both and bounds only the time outside garbage collection. On
-the macOS CI runner the call on the ter-ter reaction without shared sites spent 13.9 to
-116.1 s in garbage collection in three runs of nearly the same code; `ROADMAP.md` lists
-these runs under the slow macOS tests, whose cause is not known.
+ter-ter reaction, each for a known number of candidates. The bytes a candidate holds, with
+an iso step or without, are the same in every process on Julia 1.11.9 and 1.13.4, and
+those of a candidate without an iso step are the same on every CI platform, so the bound
+on a candidate without an iso step sits only 3.0% above its mean and the bound on one
+with an iso step 3.5% above its mean: one derived `Int` vector stored on `Mechanism` trips
+them, as would any field derived from the steps on `Mechanism`, `Step` or a candidate's
+record. The bound on the bytes one expansion allocates sits 25% above the larger of its
+values on the two Julia versions, and those on the bi-bi starting set and the ter-ter call
+11.6% and 17% above the larger, so more work per candidate trips each at that many more
+bytes. Julia 1.11.9 allocates 9.7% more than 1.13.4 for the bi-bi starting set and 10.0%
+more for the ter-ter call, and 7.6% less for one expansion. Time and peak resident memory
+depend on the machine and its collector, so the ter-ter testset logs both and bounds only
+the time outside garbage collection. On the macOS CI runner that call spent 13.9 to
+116.1 s in garbage collection in three runs of nearly the same code, before the iso
+mechanisms; `ROADMAP.md` lists these runs under the slow macOS tests, whose cause is not
+known.
 
 ## Optimization algorithm architecture
 

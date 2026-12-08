@@ -17,18 +17,23 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   readings are of a probe in one process, after a warm-up on ter-bi and the call with
   shared sites. A second probe that also built the starting set of the ping-pong bi-bi
   with an allosteric regulator required before the warm-up read 67 s, 29 s of it in
-  garbage collection, 87 GiB and a peak of 2.06 GiB. The suite ran this call until
-  2026-12-07, when the call returned 554,113 mechanisms and took 225 s of the suite's
-  18 minutes. No test pins the 269,917, which `docs/src/identify/combinatorics.md`
-  quotes.
-  The testset "init_mechanisms on ter-ter with shared sites within its budgets"
-  (`test/Enumeration/test_starting_mechanisms.jl`) runs in its place the same reaction
-  with `shared_catalytic_site: (A, P), (B, Q), (D, R)`, as a user who knows the chemistry
-  declares it: 70,297 mechanisms, 7,374 of them iso. In a run of that test file its call
-  takes 9.9 s, 2.0 s of it in garbage collection, on Julia 1.13.4 and 12.1 s, 2.3 s of
-  it, on 1.11.9, under a limit of 170 s outside garbage collection; it allocates 20.0 GiB
-  on 1.13.4 and 22.2 GiB on 1.11.9, under a bound of 58 GiB, and its result holds
-  184 MiB.
+  garbage collection, 87 GiB and a peak of 2.06 GiB.
+  The testset "init_mechanisms on ter-ter within its time and allocation budgets"
+  (`test/Enumeration/test_starting_mechanisms.jl`) runs this call and pins the 269,917 and
+  the 18,810, under the bounds it has on `main`: 400 s outside garbage collection and
+  112 GiB allocated. In a run of that test file on Julia 1.13.4 under
+  `--heap-size-hint=2500M` (2026-12-08) the call took 84 s, 44 s of it in garbage
+  collection, allocated 86.9 GiB, and the process had peaked at 2.15 GiB by its end; on
+  1.11.9, in a process of its own, it took 60 s, 17 s of it in garbage collection, and
+  allocated 95.6 GiB. Between 2026-12-07 and the rules for dead-end complexes (stated in
+  the sub-entry on the suite's peak, below) the suite did not run this call, which then
+  returned 554,113 mechanisms and took 225 s of the suite's 18 minutes.
+  The testset "init_mechanisms on ter-ter with shared sites: counts" (same file) pins the
+  starting set of the same reaction with
+  `shared_catalytic_site: (A, P), (B, Q), (D, R)`, as a user who knows the chemistry
+  declares it: 70,297 mechanisms, 7,374 of them iso. Its call takes 9.9 s, 2.0 s of it in
+  garbage collection, on Julia 1.13.4 and 12.1 s, 2.3 s of it, on 1.11.9; it allocates
+  20.0 GiB on 1.13.4 and 22.2 GiB on 1.11.9, and its result holds 184 MiB.
   At 0.11.1, before the iso mechanisms, the 251,107 held
   723 MiB of live heap (3,019 bytes each), and the call peaked at 1.83 GiB resident
   (1.82-1.83) and took 61.9 s (60.4-62.0), 27.6 s of it in garbage collection;
@@ -47,23 +52,25 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   mechanisms as stored: keep already-sorted input vectors instead of
   copying them, so that a mechanism shares the caller's vectors; and reuse the variants the
   flip search in `_seed_variants` already builds.
-  - **The full suite peaks at about 3.3 GB, and peaked above 4 GB in one process.**
-    Under the full-suite command of `.claude/CLAUDE.md`, with the three oracle test files
-    in a process of their own (`test/runtests.jl`), the largest process peaked at 3.34 GB
-    (3.12 GiB) in one run on 2026-12-07, Julia 1.13.4, under the rules for dead-end
-    complexes, and the larger of the two test processes at 3.39 GB (3.16 GiB) in one run
-    before them. The rules for dead-end complexes, of 2026-12-07, are four: a
-    substrate–product dead-end complex sits only on a conformation (`E` or `Eprime`) that
+  - **The full suite peaks at about 3.6 GB, and peaked above 4 GB in one process.**
+    Under the full-suite command of `.claude/CLAUDE.md`, with the three oracle test files in
+    a process of their own (`test/runtests.jl`), the largest process peaked at 3.57 GB (3.33
+    GiB) in one run on 2026-12-08, Julia 1.13.4, with the ter-ter call without shared sites
+    back in the suite; the main test process had peaked at 2.23 GiB by the end of that
+    call's testset. On 2026-12-07, with the ter-ter reaction with shared sites in that
+    call's place, the largest process peaked at 3.34 GB (3.12 GiB) in one run under the
+    rules for dead-end complexes, and the larger of the two test processes at 3.39 GB (3.16
+    GiB) in one run before them. The rules for dead-end complexes, of 2026-12-07, are four:
+    a substrate–product dead-end complex sits only on a conformation (`E` or `Eprime`) that
     binds its metabolites; a competitive inhibitor may compete with a substrate alone or a
     product alone; only plain bindings are mirrored between an inhibitor's complexes; and a
-    reactant declared its own competitive inhibitor binds no form where the reactant
-    itself is free (`_expand_substrate_product_dead_ends`,
-    `_inhibitor_competition_patterns`, `_dead_end_graph` and
-    `_expand_add_dead_end_regulator`, `src/Enumeration/`). In the run under the rules,
-    GNU time read the peak of the largest process and cannot say which; the main test
-    process had peaked at 1.51 GiB by the end of the ter-ter testset with shared sites, so
-    the oracle process or a later test file set the peak. The figures that follow are of
-    the suite in one process.
+    reactant declared its own competitive inhibitor binds no form where the reactant itself
+    is free (`_expand_substrate_product_dead_ends`, `_inhibitor_competition_patterns`,
+    `_dead_end_graph` and `_expand_add_dead_end_regulator`, `src/Enumeration/`). In the run
+    of 2026-12-07 under the rules, GNU time read the peak of the largest process and cannot
+    say which; the main test process had peaked at 1.51 GiB by the end of the ter-ter
+    testset with shared sites, so the oracle process or a later test file set the peak. The
+    figures that follow are of the suite in one process.
     With every test file run in one process under TestEnv with `--check-bounds=yes
     --heap-size-hint=2500M`, Julia 1.13.4 peaked at 4.38 GB (4.08 GiB) on 2026-12-07; by
     the end of the ter-ter testset with shared sites the process had peaked at 2.39 GiB,
@@ -77,7 +84,7 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
     (`test/Enumeration/test_starting_mechanisms.jl`) then left about 1 GB of garbage. No
     test value retained the garbage: a full collection after the testset freed it (live
     bytes fell from 0.94 to 0.055 GiB). CI runs Julia 1.11 only in the lower-bound job, on
-    a runner with more memory, so nothing checks the compat floor against the 4.6 GB that
+    a runner with more memory, so nothing checks the compat floor against the 4 GB that
     `.claude/CLAUDE.md` sets aside for the suite.
   - **macOS CI took 23-39 minutes for the tests in November 2026, up from about 8.**
     In the runs from pull request #98 to #109, Ubuntu and Windows took 15-17 minutes. The
@@ -110,10 +117,15 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
     2026-12-04 macOS took less time than Ubuntu and Windows (the next entry gives the
     times). For the maintainer: does this entry still describe a macOS problem?
 - **CI has not run the suite with the iso mechanisms, so its time there is not known.**
-  Locally, under the full-suite command of `.claude/CLAUDE.md`, the suite ran 100,514
-  tests in 9m15s in one run on 2026-12-07 under the rules for dead-end complexes (stated
-  in the entry on the suite's peak above), Julia 1.13.4, 2m08s of it for the 18,459 tests
-  of the three oracle test files in a process of their own. Before those rules it ran
+  Locally, under the full-suite command of `.claude/CLAUDE.md`, the suite ran 100,521
+  tests in 12m06s in one run on 2026-12-08 under the rules for dead-end complexes (stated
+  in the entry on the suite's peak above), Julia 1.13.4, 2m14s of it for the 18,459 tests
+  of the three oracle test files in a process of their own and 86 s for the
+  `init_mechanisms` call on the ter-ter reaction without shared sites (the first entry),
+  back in the suite that day. The day before, with the ter-ter reaction with shared sites
+  in that call's place, it ran 100,514 tests in 9m15s, 2m08s of it for the oracle files:
+  the ter-ter call costs the suite 2m50s, the call itself and the collection of what it
+  leaves. Before those rules it ran
   112,238 tests in 11m46s, 2m26s of it for the oracle files. Before that day's changes to
   the tests it took 15m49s (every test file in one process under TestEnv with
   `--check-bounds=yes --heap-size-hint=2500M`, 112,237 tests, peak 4.38 GB), and `main`
@@ -167,9 +179,11 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   oracle-checked" 6 and 32. On CI without the iso mechanisms (`main`,
   2026-12-04) the test step took 20 minutes on macOS, 27 on Ubuntu and 44 on Windows,
   against a job limit of 60. CI runners have taken 1.6 to 2.9 times as long as the local
-  machine on the ter-ter call without shared sites, and a macOS runner 8.7 times, so the
-  test and Downgrade jobs have a limit of 180 minutes; CI has not run with the iso
-  mechanisms. One option was not taken and is the maintainer's: draw smaller samples of
+  machine on the ter-ter call without shared sites, and a macOS runner 8.7 times. The
+  test and Downgrade jobs keep `main`'s limit of 60 minutes, and CI has not run with the
+  iso mechanisms: the suite takes 12m06s locally against `main`'s 10m54s of tests, so the
+  first run will show whether Windows, at 44 minutes on `main`, stays inside the limit.
+  One option was not taken and is the maintainer's: draw smaller samples of
   iso mechanisms in the sampled testsets, which check fewer mechanisms.
 - **A steady-state step that only reaches dead-end forms fits both rate constants.**
   When a steady-state step's only role is to reach forms that lead nowhere else, as
@@ -833,7 +847,7 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   `_testhelper_all_equal_ai_cancels_l` in that file asserts the reason, as the iso
   testsets there do, and could be called in each.
 - **Time and memory guards print `@info` lines in a passing run.**
-  "init_mechanisms on ter-ter with shared sites within its budgets"
+  "init_mechanisms on ter-ter within its time and allocation budgets"
   (`test/Enumeration/test_starting_mechanisms.jl`) and "expansion moves: ter-ter
   random-order seed within budget" (`test/Enumeration/test_expansion_moves.jl`) log their
   times with `@info`, against `.claude/CLAUDE.md`'s rule that test output is pristine. The
@@ -1197,6 +1211,21 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   population: the dead-end move 48 second copies, the split move one child of each of the
   60 mechanisms, and the relaxing move 156 of the 15,883 children of a third of their
   tagging children. Measured by probes on 2026-12-07.
+  Probes on 2026-12-08 looked three moves deep (the split and dead-end moves, from the
+  starting set) for a parent the enumerator builds on which the test drops a child, and
+  found none: not among the 31,960,083 tagging children of the 46,897 mechanisms with two
+  kinetic groups that bind an inhibitor, for the bi-bi `A[C] + B[N] → P[C] + Q[N]` with A
+  and I declared; not among the 663,901 children of the 396 such mechanisms of the
+  ping-pong reaction above with A and I declared in which some complex of a copy has a
+  productive twin; and not among the 165,934 children of the 324 such mechanisms two moves
+  deep with P, Q and I declared. The one testset that sees the drop, "to_allosteric drops
+  a reactant copy an :OnlyI inhibitor makes redundant" (same test file), runs the move on
+  a parent written by hand with A's copy at free E, which the dead-end move does not
+  build. Two things speak for keeping the call. No argument shows that no parent can make
+  it drop a child. And without it such a child would be returned and fitted, and the
+  search would stop with an error when it expands it: `candidate_mechanisms` checks each
+  parent for a redundant copy before the moves run (`_assert_emission_rules`, same source
+  file).
 ## Decided against
 
 - **Scheduled CI and Downgrade runs.**
