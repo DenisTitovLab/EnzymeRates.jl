@@ -83,10 +83,11 @@ of enzyme forms, which grows with substrates, products, and dead ends together.
 
 ## Competitive inhibitors
 
-A declared competitive inhibitor can bind any set of the enzyme forms that hold
-the metabolite it competes with. One inhibitor adds a median of about four
-variants per mechanism; a second inhibitor binds independently and roughly
-doubles that. Each further inhibitor multiplies the count again.
+A declared competitive inhibitor competes with at least one substrate or product and
+binds the enzyme forms where those bind, once for each set it may compete with. One
+inhibitor adds a median of seven variants per starting mechanism of
+`A[C] + B[N] → P[C] + Q[N]` (4 to 15); a second inhibitor binds independently and
+roughly doubles that. Each further inhibitor multiplies the count again.
 
 ## Allosteric regulation
 

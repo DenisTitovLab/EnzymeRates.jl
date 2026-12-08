@@ -166,18 +166,19 @@ end
         -> Vector{Tuple{Set{Symbol},Set{Symbol},Set{Symbol}}}
 
 Every pattern of competition for a new inhibitor, as the substrates, the products and the
-existing inhibitors it competes with: at least one substrate, at least one product, and any
-subset of the existing inhibitors.
+existing inhibitors it competes with: at least one substrate or product, and any subset of
+the existing inhibitors.
 """
 function _inhibitor_competition_patterns(
     sub_names::Set{Symbol},
     prod_names::Set{Symbol},
     existing_inhibitors::Vector{Symbol},
 )
-    subs = _subsets(sort(collect(sub_names)))[2:end]
-    prods = _subsets(sort(collect(prod_names)))[2:end]
+    subs = _subsets(sort(collect(sub_names)))
+    prods = _subsets(sort(collect(prod_names)))
     inhs = _subsets(sort(existing_inhibitors))
-    [(Set(s), Set(p), Set(i)) for s in subs for p in prods for i in inhs]
+    [(Set(s), Set(p), Set(i)) for s in subs for p in prods for i in inhs
+     if !(isempty(s) && isempty(p))]
 end
 
 """
@@ -731,13 +732,16 @@ The dead-end move: the children of candidate `c` that bind one more competitive 
 of `rxn`, one that `c` binds neither as a modifier copy nor at a regulatory site. A ligand
 of a regulatory site belongs there, so this move leaves it out, while the regulator move
 (`_expand_add_allosteric_regulator`) takes a name bound as a copy. Each competition pattern
-(`_inhibitor_competition_patterns`) places the inhibitor at the forms where a metabolite it
-competes with is free (`_forms_where_free`): a substrate or product on a productive step,
-an existing inhibitor at its own binding. The placement leaves out each form that holds,
-productively, every substrate, every product or a substrate or product the inhibitor
-competes with, and each form that holds an inhibitor it competes with. A reactant declared
-as a competitive inhibitor binds as a copy at a dead-end site of its own, so a form that
-carries only the copy of M is a site for an inhibitor that competes with M.
+(`_inhibitor_competition_patterns`: at least one substrate or product, and any of the
+inhibitors `c` binds) places the inhibitor at the forms where a metabolite it competes with
+is free (`_forms_where_free`): a substrate or product on a productive step, an existing
+inhibitor at its own binding. The placement leaves out each form that holds, productively,
+every substrate, every product or a substrate or product the inhibitor competes with, and
+each form that holds an inhibitor it competes with. So the inhibitor binds only the
+conformations that bind a metabolite it competes with, and a placement may be one form
+alone. A reactant declared as a competitive inhibitor binds as a copy at a dead-end site of
+its own, so a form that carries only the copy of M is a site for an inhibitor that
+competes with M.
 
 Each eligible inhibitor and each distinct nonempty placement give at most one child of a
 plain `c` and at most three of an allosteric one, the new group `:EqualAI`, `:OnlyA` and

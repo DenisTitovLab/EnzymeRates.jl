@@ -1530,8 +1530,8 @@ end
     # A substrate declared as a dead-end inhibitor binds its inhibitor site under
     # the substrate's own name. Its bindings put A² and A³ into the derived
     # denominator, but those powers come from the inhibitor site, which the
-    # predicate leaves out: the four placements on the ordered scheme pass, with
-    # degrees 1, 2, 2 and 3. A binds at steady state, so EA sits in a segment of
+    # predicate leaves out: the six placements on the ordered scheme pass, with
+    # degrees 1, 2, 2, 2, 2 and 3. A binds at steady state, so EA sits in a segment of
     # its own and E·A* is no twin of it: the copy at E alone is emitted, and it adds
     # a phantom (10 fitted, rank 7, over the parent's 9 and 7).
     rxn_a_inhibits = @enzyme_reaction begin
@@ -1550,11 +1550,12 @@ end
     _testhelper_den_a_degree(k) = (L = EnzymeRates.Derivation._memo_law(k);
         maximum(numerator(EnzymeRates.Derivation._mexp(mono, L.vars.index[:A]))
                 for mono in keys(L.D.terms)))
-    @test length(with_a) == 4
+    @test length(with_a) == 6
     @test Set(_testhelper_copy_sites.(with_a)) ==
-        Set([Set([:E]), Set([:E, :EQ]), Set([:EA, :EQ]), Set([:E, :EA])])
+        Set([Set([:E]), Set([:EA]), Set([:EQ]), Set([:E, :EQ]), Set([:EA, :EQ]),
+             Set([:E, :EA])])
     @test all(EnzymeRates.Enumeration._hyperbolic_catalysis, _testhelper_candidate.(with_a))
-    @test sort(_testhelper_den_a_degree.(with_a)) == [1, 2, 2, 3]
+    @test sort(_testhelper_den_a_degree.(with_a)) == [1, 2, 2, 2, 2, 3]
     at_e(ks) = only(k for k in ks if _testhelper_copy_sites(k) == Set([:E]))
     @test _testhelper_identifiable_rank(ordered_ss) == 7 &&
           _testhelper_fitted(ordered_ss) == 9
@@ -1563,16 +1564,18 @@ end
 
     # Inhibitor-bound forms leave, but catalytic-site powers stay: adding the
     # inhibitor role of A to the abortive-complex scheme keeps it non-hyperbolic.
-    # EA is formed at steady state, so E·A* has no twin and no placement is
-    # redundant: all four are emitted. At {E, EQ}, where EQ·A* duplicates the
-    # abortive EAQ, the copy adds an identifiable constant (11 fitted, rank 9, over
+    # EA is formed at steady state, so E·A* has no twin. EQ·A* duplicates the abortive
+    # EAQ, which the rapid-equilibrium EQ + A ⇌ EAQ forms alone in its group, so the copy
+    # at EQ alone, where it competes with P alone, is redundant and is dropped; every
+    # other placement forms a complex without a twin, and the five are emitted. At
+    # {E, EQ} the copy adds an identifiable constant (11 fitted, rank 9, over
     # the parent's 10 and 8); at E alone it adds a phantom (11 fitted, rank 8).
     dead_end_with_a =
         _testhelper_move(EnzymeRates.Enumeration._expand_add_dead_end_regulator, dead_end,
                          rxn_a_inhibits)
-    @test length(dead_end_with_a) == 4
+    @test length(dead_end_with_a) == 5
     @test Set(_testhelper_copy_sites.(dead_end_with_a)) ==
-        Set([Set([:E]), Set([:E, :EQ]), Set([:EA, :EQ]), Set([:E, :EA])])
+        Set([Set([:E]), Set([:EA]), Set([:E, :EQ]), Set([:EA, :EQ]), Set([:E, :EA])])
     @test !any(EnzymeRates.Enumeration._hyperbolic_catalysis,
                _testhelper_candidate.(dead_end_with_a))
     at_e_eq = only(k for k in dead_end_with_a

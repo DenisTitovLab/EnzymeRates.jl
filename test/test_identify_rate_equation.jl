@@ -479,10 +479,12 @@ end
                          :fit_source_id => String))
         # Iteration 1 holds an L phantom, so the L_phantom branch below runs.
         @test any(f -> any(isequal(true), _testhelper_read_csv(f).L_phantom), files)
+        # One row per starting mechanism. R is a required competitive inhibitor, so the
+        # starting set is the one `candidate_mechanisms` gives (`seed_mechanisms`, each
+        # binding R), not the unregulated `init_mechanisms`.
         init_df = _testhelper_read_csv("initial_mechanisms.csv")
-        @test nrow(init_df) == length(unique!(
-            collect(_testhelper_mechanisms(
-                EnzymeRates.Enumeration.init_mechanisms(prob.reaction)))))
+        @test nrow(init_df) == length(EnzymeRates.Enumeration.candidate_mechanisms(
+            prob.reaction; max_param_count = 8))
         @test "key" in names(init_df)
         @test !("fit_inherited_from_estimate" in names(init_df))
         texts = Dict{String, Set{String}}()

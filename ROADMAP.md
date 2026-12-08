@@ -192,9 +192,9 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
     consistent built reading are rejected with `_TOO_MANY_READINGS`, whatever their law: 27
     of the 2,000 ter-ter taggings, 2 of 3,000 ter-bi, 1 of 3,000 bi-ter and 3 of the
     admission tests' mechanisms. Of the children the moves give the starting mechanisms of
-    `A[C] + B[N] → P[C] + Q[N]` with the competitive inhibitors A and I declared, 8,551 of
-    the ordinary ones (those without an iso step) and 1,367 of the iso ones, the guard
-    rejects none with `_TOO_MANY_READINGS` (testset "754 of 8551 ordinary and 156 of 1367
+    `A[C] + B[N] → P[C] + Q[N]` with the competitive inhibitors A and I declared, 9,068 of
+    the ordinary ones (those without an iso step) and 1,602 of the iso ones, the guard
+    rejects none with `_TOO_MANY_READINGS` (testset "754 of 9068 ordinary and 156 of 1602
     iso children fail the guard; only an inhibitor's group is :OnlyI",
     `test/test_oracles.jl`). At 0.11.1, on the ordinary mechanisms, no
     starting mechanism was left without an allosteric child: with no regulator declared
@@ -356,7 +356,7 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   at 0.11.0; identify fits all of them in its first batch. Those times and peaks were
   measured once each in a fresh process (compilation included) on the maintainer's
   machine, Julia 1.13.4, `--heap-size-hint=2500M`. With `R` alone required it returns
-  22,074 (14,078 at 0.11.1, 6,428 at 0.11.0), and with `I` alone 2,071 (1,548 at 0.11.1
+  22,074 (14,078 at 0.11.1, 6,428 at 0.11.0), and with `I` alone 2,755 (1,548 at 0.11.1
   and 0.11.0; testset "seed_mechanisms starts from the base tier",
   `test/Enumeration/test_starting_mechanisms.jl`). With both required and the iso
   mechanisms, the set was not built: if it grew as the set with `R` alone did, 1.6 times,
@@ -623,24 +623,6 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   and 20 that are not. Neither is adopted, and a phantom child is not filtered (Ideas,
   "Count identifiable parameters with an exact modular rank"). Measured by probes on
   2026-12-07, not by the suite.
-- **A competitive inhibitor of an iso mechanism always binds both conformations.**
-  `_expand_add_dead_end_regulator` (adds an inhibitor's dead-end complexes,
-  `src/Enumeration/expansion_moves.jl`) places an inhibitor where a substrate and a
-  product it competes with are free, and it competes with at least one of each. Where the
-  substrates bind `E` forms and the products `Eprime` forms, every placement holds a form
-  of each conformation: all 147 iso starting mechanisms of `A[C] + B[N] → P[C] + Q[N]`
-  with an inhibitor I bind I on both. The search therefore lacks the inhibitor that binds
-  one conformation alone. For a uni-uni reaction that declares S its own competitive
-  inhibitor it holds two merged iso mechanisms that bind a second S at free `E` and at
-  free `Eprime`, `ESmod` and `EprimeSmod`. The mechanism with S on `Eprime` alone,
-  `Eprime + S ⇌ EprimeSmod` beside `E + S <--> EprimeP`, `Eprime + P ⇌ EprimeP` and
-  `Eprime <--> E`, has an S² term in its denominator, the substrate inhibition of an iso
-  mechanism; written by hand it fits 5 constants that the data determine, and no move
-  builds it. A dead-end complex of a substrate and a product sits only on a conformation
-  that binds both in the catalytic cycle (`_expand_substrate_product_dead_ends`,
-  `src/Enumeration/starting_mechanisms.jl`), so none of the 27 iso bi-bi starting
-  mechanisms holds one. Whether to place an inhibitor on one conformation is the
-  maintainer's call. Measured by probes outside the suite on 2026-12-07.
 - **Whether identify reads the fit of an L phantom whose inactive conformation lacks the
   iso step is not known.**
   At one catalytic subunit an allosteric child whose iso step's group is `:OnlyA` turns

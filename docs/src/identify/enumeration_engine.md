@@ -234,11 +234,12 @@ and an estimate of the count with iso mechanisms, a set that has not been built)
 mechanism binds every required regulator,
 `candidate_mechanisms` stops with an error that names the regulators and these two
 keywords. A uni-uni reaction whose substrate is also declared a competitive inhibitor
-has two starting mechanisms. In its ordinary seed a second `S` at free `E` would
-duplicate `ES` (move 3), but the two merged variants of its iso version bind it at free `E`
-and at free `Eprime`, which is substrate inhibition. Declaring a regulator's type in the
-reaction — `::Activator` or `::Inhibitor` — pins it to one allosteric state and shrinks
-the set further. The [Identify tutorial](@ref) works a concrete example.
+has five starting mechanisms. In its ordinary seed a second `S` at free `E` would
+duplicate `ES` (move 3), but the two merged variants of its iso version bind it at free
+`Eprime`, alone or with free `E`, which is substrate inhibition, and the variant whose `S`
+binds `E` at steady state also binds it at free `E` alone. Declaring a regulator's type in
+the reaction — `::Activator` or `::Inhibitor` — pins it to one allosteric state and
+shrinks the set further. The [Identify tutorial](@ref) works a concrete example.
 
 ## The seven expansion moves
 
@@ -325,8 +326,16 @@ is never emitted.
 
 Adds binding steps for a competitive inhibitor declared in the reaction, as a
 dead-end complex with the enzyme. The move enumerates the combinations of enzyme
-species the inhibitor can bind, emitting one child mechanism per combination,
-subject to three rules:
+species the inhibitor can bind, emitting one child mechanism per combination.
+Each combination follows from what the inhibitor competes with: at least one
+substrate or product, and any of the inhibitors already bound. It binds the forms
+where those bind. In the iso version of a sequential mechanism the substrates bind
+`E` forms and the products `Eprime` forms, so an inhibitor that competes with
+substrates alone binds `E` forms, one that competes with products alone binds
+`Eprime` forms, and one that competes with both binds forms of both conformations.
+In an ordinary mechanism the inhibitor can bind one form alone: in the ordered bi-bi
+an inhibitor that competes with `B` alone binds `EA` alone, competitive with `B` and
+uncompetitive with `A`. The combinations are subject to three rules:
 
 - **Binding capacity.** The inhibitor is not added to a form that already holds
   every substrate or every product, counting productive bindings only. A
@@ -368,7 +377,9 @@ subject to three rules:
   only such complex in the inactive one keeps a visible constant, and the move keeps
   it. On the ordinary uni-uni seed every placement of a copy of `S` is redundant. In the
   merged variants of its iso version `S` binds free `E` straight into `EprimeP`, so no
-  productive complex holds `S`, and the copy is kept at free `E` and at free `Eprime`.
+  productive complex holds `S`, and the copy is kept at free `Eprime`, alone or with free
+  `E`. At free `E` alone it duplicates `EprimeP` where that binding is at rapid
+  equilibrium, and is dropped there.
 
 The inhibitor's own binding steps form one fresh kinetic group (one new
 dissociation constant `K_R`).

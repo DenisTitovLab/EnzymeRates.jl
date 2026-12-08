@@ -2215,58 +2215,70 @@ end
     @test length(variants) == 3
     @test Set(variants) == Set([b, p, tc])
 
-    # The same seed with the dead-end complex EAP, whose binding joins P's group. The
-    # merged base adds EA + P ⇌ EAP to Pˣ, which stays a unit through its EprimeQ + P
-    # step; the verdicts are those above, so {Bˣ} and {Pˣ} are again the smallest sets.
-    # ELIM leaves EA + P ⇌ EAP alone in P's group, where it carries no flux, so it is no
-    # unit and stays RE beside the {TC} flip. The merged variants fit 6, as without EAP,
-    # since EA + P shares the constants of P's group; the Theorell–Chance variant fits
-    # one more than without it, 6, for the constant of EA + P ⇌ EAP.
-    seed_eap = @enzyme_mechanism begin
-        substrates: A, B; products: P, Q
+    # The same seed with the competitive inhibitor I bound at EA and at EprimeQ in one
+    # group, an E form and an Eprime form, where the dead-end move places it when I
+    # competes with B and P. I's group carries no flux, so it is no unit
+    # (`_minimal_flips`) and stays RE beside every flip; both bases keep EA and EprimeQ,
+    # and the verdicts are those above. So the variants are those above with I's group,
+    # each the dead-end move's child of its variant: the merged variants fit 6 + 1 = 7 and
+    # the Theorell–Chance variant 5 + 1 = 6.
+    rxn_i = @enzyme_reaction begin
+        substrates: A[C], B[N]
+        products: P[C], Q[N]
+        competitive_inhibitors: I
+    end
+    seed_i = @enzyme_mechanism begin
+        substrates: A, B; products: P, Q; modifiers: I
         steps: begin
             E + A ⇌ EA
             EA + B ⇌ EAB
             EAB <--> EprimePQ
-            (EprimeQ + P ⇌ EprimePQ, EA + P ⇌ EAP)
+            EprimeQ + P ⇌ EprimePQ
             Eprime + Q ⇌ EprimeQ
             Eprime <--> E
+            (EA + I ⇌ EAI, EprimeQ + I ⇌ EprimeIQ)
         end
     end
-    b_eap = @enzyme_mechanism begin
-        substrates: A, B; products: P, Q
+    b_i = @enzyme_mechanism begin
+        substrates: A, B; products: P, Q; modifiers: I
         steps: begin
             E + A ⇌ EA
             EA + B <--> EprimePQ
-            (EprimeQ + P ⇌ EprimePQ, EA + P ⇌ EAP)
+            EprimeQ + P ⇌ EprimePQ
             Eprime + Q ⇌ EprimeQ
             Eprime <--> E
+            (EA + I ⇌ EAI, EprimeQ + I ⇌ EprimeIQ)
         end
     end
-    p_eap = @enzyme_mechanism begin
-        substrates: A, B; products: P, Q
+    p_i = @enzyme_mechanism begin
+        substrates: A, B; products: P, Q; modifiers: I
         steps: begin
             E + A ⇌ EA
             EA + B ⇌ EprimePQ
-            (EprimeQ + P <--> EprimePQ, EA + P <--> EAP)
+            EprimeQ + P <--> EprimePQ
             Eprime + Q ⇌ EprimeQ
             Eprime <--> E
+            (EA + I ⇌ EAI, EprimeQ + I ⇌ EprimeIQ)
         end
     end
-    tc_eap = @enzyme_mechanism begin
-        substrates: A, B; products: P, Q
+    tc_i = @enzyme_mechanism begin
+        substrates: A, B; products: P, Q; modifiers: I
         steps: begin
             E + A ⇌ EA
             EA + B <--> EprimeQ + P
-            EA + P ⇌ EAP
             Eprime + Q ⇌ EprimeQ
             Eprime <--> E
+            (EA + I ⇌ EAI, EprimeQ + I ⇌ EprimeIQ)
         end
     end
-    variants_eap = _testhelper_move(ER._seed_variants, seed_eap, bi_bi_rxn)
-    @test length(variants_eap) == 3
-    @test Set(variants_eap) == Set([b_eap, p_eap, tc_eap])
-    for (v, n) in ((b, 6), (p, 6), (tc, 5), (b_eap, 6), (p_eap, 6), (tc_eap, 6))
+    @test seed_i in _testhelper_move(ER._expand_add_dead_end_regulator, seed, rxn_i)
+    variants_i = _testhelper_move(ER._seed_variants, seed_i, rxn_i)
+    @test length(variants_i) == 3
+    @test Set(variants_i) == Set([b_i, p_i, tc_i])
+    for (v, v_i) in ((b, b_i), (p, p_i), (tc, tc_i))
+        @test v_i in _testhelper_move(ER._expand_add_dead_end_regulator, v, rxn_i)
+    end
+    for (v, n) in ((b, 6), (p, 6), (tc, 5), (b_i, 7), (p_i, 7), (tc_i, 6))
         @test (_testhelper_fitted(v), _testhelper_identifiable_rank(v)) == (n, n)
         @test !_testhelper_degenerate(v)
     end
@@ -2756,11 +2768,13 @@ end
                 _testhelper_candidate(s))
         end
         # Floor is base + n_required_comp (no L). Uni-uni has three starting mechanisms,
-        # its seed and the two merged variants of its iso version, and each is the base of
-        # one seed, in the same order.
+        # its seed and the two merged variants of its iso version. I binds free E of the
+        # seed, and free E, free Eprime or both of each variant, as it competes with A,
+        # with B or with both, so the seeds come one, three and three from the bases in
+        # their order.
         inits = _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(rxn))
-        @test length(inits) == 3 && length(seeds) == 3
-        for (s, base) in zip(seeds, inits)
+        @test length(inits) == 3 && length(seeds) == 7
+        for (s, base) in zip(seeds, inits[[1, 2, 2, 2, 3, 3, 3]])
             fp = parameters(s)
             @test length(fp) == _testhelper_fitted(base) + 1
             @test !(:L in fp)
@@ -2798,10 +2812,15 @@ end
     # free E would duplicate ES, so the seed binds no copy. In the two merged iso variants
     # S's productive binding at E leads straight to the merged complex EprimeP, at steady
     # state in one, and S binds no Eprime form productively, so S bound at a second site
-    # of free E or free Eprime is a complex of its own. The iso step that joins E and
-    # Eprime is no binding, so no step joins ESmod and EprimeSmod: each is a dead end of
-    # its own conformation, and the rate at zero P has an S² term in its denominator,
-    # substrate inhibition. The data determine all 5 constants each mechanism fits.
+    # of free Eprime is a complex of its own. The copy competes with S, with P or with
+    # both, so it binds free E, free Eprime or both. The iso step that joins E and Eprime
+    # is no binding, so no step joins ESmod and EprimeSmod: each is a dead end of its own
+    # conformation, and with the copy on Eprime the rate at zero P has an S² term in its
+    # denominator, substrate inhibition. At free E alone the copy duplicates EprimeP
+    # where S binds E at rapid equilibrium, and the move drops it; where S binds E at
+    # steady state no rapid-equilibrium route makes EprimeP its twin, so the move keeps
+    # it, and the data determine 4 of the 5 constants it fits. They determine all 5 in
+    # every other mechanism.
     rxn = @enzyme_reaction begin
         substrates: S[C]
         products: P[C]
@@ -2827,13 +2846,44 @@ end
             Eprime + P <--> EprimeP
         end
     end
+    s_slow_eprime = @enzyme_mechanism begin
+        substrates: S
+        products: P
+        steps: begin
+            Eprime + S ⇌ EprimeSmod
+            E + S <--> EprimeP
+            Eprime <--> E
+            Eprime + P ⇌ EprimeP
+        end
+    end
+    p_slow_eprime = @enzyme_mechanism begin
+        substrates: S
+        products: P
+        steps: begin
+            Eprime + S ⇌ EprimeSmod
+            E + S ⇌ EprimeP
+            Eprime <--> E
+            Eprime + P <--> EprimeP
+        end
+    end
+    s_slow_e = @enzyme_mechanism begin
+        substrates: S
+        products: P
+        steps: begin
+            E + S ⇌ ESmod
+            E + S <--> EprimeP
+            Eprime <--> E
+            Eprime + P ⇌ EprimeP
+        end
+    end
     seeds = _testhelper_mechanisms(
         EnzymeRates.Enumeration.seed_mechanisms(rxn, Set{Symbol}(), Set([:S])))
-    @test length(seeds) == 2
-    @test Set(seeds) == Set([s_slow, p_slow])
-    for m in (s_slow, p_slow)
+    @test length(seeds) == 5
+    @test Set(seeds) == Set([s_slow, p_slow, s_slow_eprime, p_slow_eprime, s_slow_e])
+    for m in (s_slow, p_slow, s_slow_eprime, p_slow_eprime)
         @test (_testhelper_fitted(m), _testhelper_identifiable_rank(m)) == (5, 5)
     end
+    @test (_testhelper_fitted(s_slow_e), _testhelper_identifiable_rank(s_slow_e)) == (5, 4)
 end
 
 @testset "seed_mechanisms binds a bi-bi substrate as its own inhibitor" begin
@@ -3082,7 +3132,7 @@ starting_with_R = EnzymeRates.Enumeration.candidate_mechanisms(
         competitive_inhibitors: I
         oligomeric_state: (1, 2)
     end
-    @test length(ER.Enumeration.candidate_mechanisms(rxn_inhibited)) == 2071
+    @test length(ER.Enumeration.candidate_mechanisms(rxn_inhibited)) == 2755
 end
 
 @testset "starting mechanisms hold one half-reaction :OnlyA and a :NonequalAI pair" begin
@@ -3411,21 +3461,97 @@ end
 end
 
 @testset "candidate_mechanisms starts from seeds that bind every required regulator" begin
-    # Aggregate regression pin over a whole seed set. A required competitive inhibitor
-    # makes the beam start from `seed_mechanisms`; the unregulated `init_mechanisms`
-    # mechanisms are not among them. Each of the three binds I in one seed.
+    # A required competitive inhibitor makes the beam start from `seed_mechanisms`; the
+    # unregulated `init_mechanisms` mechanisms are not among them. Of those three, the
+    # ordinary seed, where S and P are free only at E, binds I at E, and each merged
+    # variant of the iso version binds I where it competes with S (free E), with P (free
+    # Eprime) or with both. Seven mechanisms, and the data determine every constant each
+    # fits.
     ER = EnzymeRates
     rxn = @enzyme_reaction begin
         substrates: S[C]
         products: P[C]
         competitive_inhibitors: I
     end
+    ordinary = @enzyme_mechanism begin
+        substrates: S; products: P; modifiers: I
+        steps: begin
+            E + S ⇌ ES
+            ES <--> EP
+            E + P ⇌ EP
+            E + I ⇌ EI
+        end
+    end
+    # The iso variant with S's binding into EprimeP at steady state, I at E, at Eprime and
+    # at both.
+    s_slow_e = @enzyme_mechanism begin
+        substrates: S; products: P; modifiers: I
+        steps: begin
+            E + S <--> EprimeP
+            Eprime <--> E
+            Eprime + P ⇌ EprimeP
+            E + I ⇌ EI
+        end
+    end
+    s_slow_eprime = @enzyme_mechanism begin
+        substrates: S; products: P; modifiers: I
+        steps: begin
+            E + S <--> EprimeP
+            Eprime <--> E
+            Eprime + P ⇌ EprimeP
+            Eprime + I ⇌ EprimeI
+        end
+    end
+    s_slow_both = @enzyme_mechanism begin
+        substrates: S; products: P; modifiers: I
+        steps: begin
+            E + S <--> EprimeP
+            Eprime <--> E
+            Eprime + P ⇌ EprimeP
+            (E + I ⇌ EI, Eprime + I ⇌ EprimeI)
+        end
+    end
+    # The iso variant with P's binding into EprimeP at steady state, the same three.
+    p_slow_e = @enzyme_mechanism begin
+        substrates: S; products: P; modifiers: I
+        steps: begin
+            E + S ⇌ EprimeP
+            Eprime <--> E
+            Eprime + P <--> EprimeP
+            E + I ⇌ EI
+        end
+    end
+    p_slow_eprime = @enzyme_mechanism begin
+        substrates: S; products: P; modifiers: I
+        steps: begin
+            E + S ⇌ EprimeP
+            Eprime <--> E
+            Eprime + P <--> EprimeP
+            Eprime + I ⇌ EprimeI
+        end
+    end
+    p_slow_both = @enzyme_mechanism begin
+        substrates: S; products: P; modifiers: I
+        steps: begin
+            E + S ⇌ EprimeP
+            Eprime <--> E
+            Eprime + P <--> EprimeP
+            (E + I ⇌ EI, Eprime + I ⇌ EprimeI)
+        end
+    end
+    expected = [ordinary, s_slow_e, s_slow_eprime, s_slow_both, p_slow_e, p_slow_eprime,
+                p_slow_both]
     base = [c.mechanism for c in ER.Enumeration.candidate_mechanisms(rxn)]
-    @test length(base) == 3
+    @test length(base) == 7
+    @test Set(base) == Set(expected)
+    @test allunique(expected)
     @test all(m -> :I in ER.Enumeration._bound_comp_inhibitors(_testhelper_candidate(m)),
               base)
     @test Set(base) == Set(_testhelper_mechanisms(
         ER.Enumeration.seed_mechanisms(rxn, Set{Symbol}(), Set([:I]))))
+    for m in expected
+        @test _testhelper_identifiable_rank(m) == _testhelper_fitted(m)
+    end
 end
 
 @testset "rank of the iso starting mechanisms" begin
