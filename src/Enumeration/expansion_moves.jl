@@ -737,11 +737,13 @@ inhibitors `c` binds) places the inhibitor at the forms where a metabolite it co
 is free (`_forms_where_free`): a substrate or product on a productive step, an existing
 inhibitor at its own binding. The placement leaves out each form that holds, productively,
 every substrate, every product or a substrate or product the inhibitor competes with, and
-each form that holds an inhibitor it competes with. So the inhibitor binds only the
-conformations that bind a metabolite it competes with, and a placement may be one form
-alone. A reactant declared as a competitive inhibitor binds as a copy at a dead-end site of
-its own, so a form that carries only the copy of M is a site for an inhibitor that
-competes with M.
+each form that holds an inhibitor it competes with. So in an iso mechanism the inhibitor
+binds `E` forms, `Eprime` forms or both, as the metabolites it competes with do, and a
+placement may be one form alone. A reactant declared as a competitive inhibitor binds as a
+copy at a dead-end site of its own, so a form that carries only the copy of M is a site for
+an inhibitor that competes with M. The copy of M binds none of the forms where M itself is
+free, though it may compete with M: its complex there would have the composition of one
+the mechanism holds or one a fused step stands for.
 
 Each eligible inhibitor and each distinct nonempty placement give at most one child of a
 plain `c` and at most three of an allosteric one, the new group `:EqualAI`, `:OnlyA` and
@@ -770,8 +772,8 @@ function _expand_add_dead_end_regulator(c::CandidateMechanism,
     productive = [Set(f.productive) for f in c.forms]
     inhibiting = [Set(f.copies) for f in c.forms]
 
-    # The sites of each competition pattern in form order, once each in pattern order.
-    placements = Vector{Int}[]
+    # The sites of each competition pattern, in form order.
+    pattern_sites = Vector{Int}[]
     for (comp_subs, comp_prods, comp_inhibitors) in
             _inhibitor_competition_patterns(sub_names, prod_names, collect(bound_regs))
         comp_reactants = union(comp_subs, comp_prods)
@@ -782,17 +784,24 @@ function _expand_add_dead_end_regulator(c::CandidateMechanism,
         for inh in comp_inhibitors
             target_forms .|= _forms_where_free(c, inh, true)
         end
-        push!(placements, [f for f in findall(target_forms)
-                           if !issubset(sub_names, productive[f]) &&
-                              !issubset(prod_names, productive[f]) &&
-                              isempty(intersect(productive[f], comp_reactants)) &&
-                              isempty(intersect(inhibiting[f], comp_inhibitors))])
+        push!(pattern_sites, [f for f in findall(target_forms)
+                              if !issubset(sub_names, productive[f]) &&
+                                 !issubset(prod_names, productive[f]) &&
+                                 isempty(intersect(productive[f], comp_reactants)) &&
+                                 isempty(intersect(inhibiting[f], comp_inhibitors))])
     end
-    unique!(filter!(!isempty, placements))
 
     results = CandidateMechanism[]
-    for reg in eligible_regs, sites in placements
-        append!(results, _dead_end_children(c.mechanism, _dead_end_graph(c, reg, sites)...))
+    for reg in eligible_regs
+        # The forms where `reg` is free on a productive step: none for a foreign
+        # inhibitor, so only a reactant's copy loses sites here.
+        reactant_free = _forms_where_free(c, reg, false)
+        placements = unique!(filter!(!isempty, [filter(f -> !reactant_free[f], sites)
+                                                for sites in pattern_sites]))
+        for sites in placements
+            append!(results,
+                    _dead_end_children(c.mechanism, _dead_end_graph(c, reg, sites)...))
+        end
     end
     results
 end

@@ -1530,10 +1530,12 @@ end
     # A substrate declared as a dead-end inhibitor binds its inhibitor site under
     # the substrate's own name. Its bindings put A² and A³ into the derived
     # denominator, but those powers come from the inhibitor site, which the
-    # predicate leaves out: the six placements on the ordered scheme pass, with
-    # degrees 1, 2, 2, 2, 2 and 3. A binds at steady state, so EA sits in a segment of
-    # its own and E·A* is no twin of it: the copy at E alone is emitted, and it adds
-    # a phantom (10 fitted, rank 7, over the parent's 9 and 7).
+    # predicate leaves out. A binds E, so the dead-end move places the copy at EA, at EQ
+    # and at both, each with degree 2; the copy at E, at E and EQ and at E and EA,
+    # written by hand below, has degree 1, 2 and 3, and all six pass. A binds at steady
+    # state, so EA sits in a segment of its own and E·A* is no twin of it: the copy at E
+    # alone adds a phantom (10 fitted, rank 7, over the parent's 9 and 7), and the move
+    # leaves it out because A binds there.
     rxn_a_inhibits = @enzyme_reaction begin
         substrates: A[C], B[N]
         products: P[C], Q[N]
@@ -1550,39 +1552,149 @@ end
     _testhelper_den_a_degree(k) = (L = EnzymeRates.Derivation._memo_law(k);
         maximum(numerator(EnzymeRates.Derivation._mexp(mono, L.vars.index[:A]))
                 for mono in keys(L.D.terms)))
-    @test length(with_a) == 6
+    @test length(with_a) == 3
     @test Set(_testhelper_copy_sites.(with_a)) ==
-        Set([Set([:E]), Set([:EA]), Set([:EQ]), Set([:E, :EQ]), Set([:EA, :EQ]),
-             Set([:E, :EA])])
-    @test all(EnzymeRates.Enumeration._hyperbolic_catalysis, _testhelper_candidate.(with_a))
-    @test sort(_testhelper_den_a_degree.(with_a)) == [1, 2, 2, 2, 2, 3]
-    at_e(ks) = only(k for k in ks if _testhelper_copy_sites(k) == Set([:E]))
+        Set([Set([:EA]), Set([:EQ]), Set([:EA, :EQ])])
+    ss_at_e = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A <--> EA
+            EA + B <--> EAB
+            E + Q <--> EQ
+            EQ + P <--> EPQ
+            EAB <--> EPQ
+            E + A ⇌ EAmod
+        end
+    end
+    ss_at_e_eq = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A <--> EA
+            EA + B <--> EAB
+            (E + Q <--> EQ, EAmod + Q <--> EAmodQ)
+            EQ + P <--> EPQ
+            EAB <--> EPQ
+            (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ)
+        end
+    end
+    ss_at_e_ea = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            (E + A <--> EA, EAmod + A <--> EAAmod)
+            EA + B <--> EAB
+            E + Q <--> EQ
+            EQ + P <--> EPQ
+            EAB <--> EPQ
+            (E + A ⇌ EAmod, EA + A ⇌ EAAmod)
+        end
+    end
+    by_hand = [ss_at_e, ss_at_e_eq, ss_at_e_ea]
+    @test all(EnzymeRates.Enumeration._hyperbolic_catalysis,
+              _testhelper_candidate.([with_a; by_hand]))
+    @test _testhelper_den_a_degree.(with_a) == [2, 2, 2]
+    @test _testhelper_den_a_degree.(by_hand) == [1, 2, 3]
     @test _testhelper_identifiable_rank(ordered_ss) == 7 &&
           _testhelper_fitted(ordered_ss) == 9
-    @test _testhelper_identifiable_rank(at_e(with_a)) == 7 &&
-          _testhelper_fitted(at_e(with_a)) == 10
+    @test _testhelper_identifiable_rank(ss_at_e) == 7 && _testhelper_fitted(ss_at_e) == 10
 
     # Inhibitor-bound forms leave, but catalytic-site powers stay: adding the
     # inhibitor role of A to the abortive-complex scheme keeps it non-hyperbolic.
-    # EA is formed at steady state, so E·A* has no twin. EQ·A* duplicates the abortive
-    # EAQ, which the rapid-equilibrium EQ + A ⇌ EAQ forms alone in its group, so the copy
-    # at EQ alone, where it competes with P alone, is redundant and is dropped; every
-    # other placement forms a complex without a twin, and the five are emitted. At
-    # {E, EQ} the copy adds an identifiable constant (11 fitted, rank 9, over
-    # the parent's 10 and 8); at E alone it adds a phantom (11 fitted, rank 8).
+    # A binds E and, into EAQ, EQ, so the move places the copy at EA alone, where it adds
+    # an identifiable constant (11 fitted, rank 9, over the parent's 10 and 8). The
+    # placements that hold E or EQ are written by hand below, and none is hyperbolic
+    # either. EA is formed at steady state, so E·A* has no twin. EQ·A* duplicates the
+    # abortive EAQ, which the rapid-equilibrium EQ + A ⇌ EAQ forms alone in its group, so
+    # the copy at EQ alone, where it competes with P alone, is redundant; every other
+    # placement forms a complex without a twin. At {E, EQ} the copy adds an identifiable
+    # constant (11 fitted, rank 9); at E alone it adds a phantom (11 fitted, rank 8).
     dead_end_with_a =
         _testhelper_move(EnzymeRates.Enumeration._expand_add_dead_end_regulator, dead_end,
                          rxn_a_inhibits)
-    @test length(dead_end_with_a) == 5
-    @test Set(_testhelper_copy_sites.(dead_end_with_a)) ==
-        Set([Set([:E]), Set([:EA]), Set([:E, :EQ]), Set([:EA, :EQ]), Set([:E, :EA])])
+    @test length(dead_end_with_a) == 1
+    @test Set(_testhelper_copy_sites.(dead_end_with_a)) == Set([Set([:EA])])
+    de_at_e = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A <--> EA
+            EA + B <--> EAB
+            E + Q <--> EQ
+            EQ + P <--> EPQ
+            EAB <--> EPQ
+            EQ + A ⇌ EAQ
+            E + A ⇌ EAmod
+        end
+    end
+    de_at_e_eq = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A <--> EA
+            EA + B <--> EAB
+            (E + Q <--> EQ, EAmod + Q <--> EAmodQ)
+            EQ + P <--> EPQ
+            EAB <--> EPQ
+            EQ + A ⇌ EAQ
+            (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ)
+        end
+    end
+    de_at_ea_eq = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A <--> EA
+            EA + B <--> EAB
+            E + Q <--> EQ
+            EQ + P <--> EPQ
+            EAB <--> EPQ
+            EQ + A ⇌ EAQ
+            (EA + A ⇌ EAAmod, EQ + A ⇌ EAmodQ)
+        end
+    end
+    de_at_e_ea = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            (E + A <--> EA, EAmod + A <--> EAAmod)
+            EA + B <--> EAB
+            E + Q <--> EQ
+            EQ + P <--> EPQ
+            EAB <--> EPQ
+            EQ + A ⇌ EAQ
+            (E + A ⇌ EAmod, EA + A ⇌ EAAmod)
+        end
+    end
+    de_at_eq = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A <--> EA
+            EA + B <--> EAB
+            E + Q <--> EQ
+            EQ + P <--> EPQ
+            EAB <--> EPQ
+            EQ + A ⇌ EAQ
+            EQ + A ⇌ EAmodQ
+        end
+    end
     @test !any(EnzymeRates.Enumeration._hyperbolic_catalysis,
-               _testhelper_candidate.(dead_end_with_a))
-    at_e_eq = only(k for k in dead_end_with_a
-                   if _testhelper_copy_sites(k) == Set([:E, :EQ]))
+               _testhelper_candidate.([dead_end_with_a; de_at_e; de_at_e_eq; de_at_ea_eq;
+                                       de_at_e_ea]))
+    @test !isempty(EnzymeRates.Enumeration._redundant_copy_groups(
+        _testhelper_candidate(de_at_eq)))
+    for k in (de_at_e, de_at_e_eq, de_at_ea_eq, de_at_e_ea)
+        @test isempty(
+            EnzymeRates.Enumeration._redundant_copy_groups(_testhelper_candidate(k)))
+    end
     @test _testhelper_identifiable_rank(dead_end) == 8 && _testhelper_fitted(dead_end) == 10
-    @test _testhelper_identifiable_rank(at_e_eq) == 9 && _testhelper_fitted(at_e_eq) == 11
-    @test _testhelper_identifiable_rank(at_e(dead_end_with_a)) == 8
+    @test _testhelper_identifiable_rank(only(dead_end_with_a)) == 9 &&
+          _testhelper_fitted(only(dead_end_with_a)) == 11
+    @test _testhelper_identifiable_rank(de_at_e_eq) == 9 &&
+          _testhelper_fitted(de_at_e_eq) == 11
+    @test _testhelper_identifiable_rank(de_at_e) == 8
 
     # An allosteric mechanism passes when each conformation's law does. The merged
     # abortive ping-pong at two subunits, Q's binding and the second half-reaction

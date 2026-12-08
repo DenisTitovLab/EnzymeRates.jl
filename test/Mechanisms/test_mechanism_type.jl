@@ -3027,7 +3027,7 @@ let population = _testhelper_census_population(),
     # The census's first populations: each graph decodes from its Sig and builds again
     # from the forms and steps it writes back. The count: the six reactions' init
     # mechanisms, then the bi-bi reaction's children.
-    @test length(population) == 6378 + 9398
+    @test length(population) == 6378 + 8394
     @test all(_testhelper_decode(ER.Derivation._sig_of(x)) == x for x in population)
     @test all(_testhelper_build(_testhelper_written(x)) == x for x in population)
 end

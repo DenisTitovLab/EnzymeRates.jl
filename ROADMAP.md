@@ -192,9 +192,9 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
     consistent built reading are rejected with `_TOO_MANY_READINGS`, whatever their law: 27
     of the 2,000 ter-ter taggings, 2 of 3,000 ter-bi, 1 of 3,000 bi-ter and 3 of the
     admission tests' mechanisms. Of the children the moves give the starting mechanisms of
-    `A[C] + B[N] → P[C] + Q[N]` with the competitive inhibitors A and I declared, 9,068 of
-    the ordinary ones (those without an iso step) and 1,602 of the iso ones, the guard
-    rejects none with `_TOO_MANY_READINGS` (testset "754 of 9068 ordinary and 156 of 1602
+    `A[C] + B[N] → P[C] + Q[N]` with the competitive inhibitors A and I declared, 8,167 of
+    the ordinary ones (those without an iso step) and 1,499 of the iso ones, the guard
+    rejects none with `_TOO_MANY_READINGS` (testset "754 of 8167 ordinary and 156 of 1499
     iso children fail the guard; only an inhibitor's group is :OnlyI",
     `test/test_oracles.jl`). At 0.11.1, on the ordinary mechanisms, no
     starting mechanism was left without an allosteric child: with no regulator declared
@@ -690,11 +690,15 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   inhibitor got this error from `candidate_mechanisms`, which advised marking S optional
   with `optional_competitive_inhibitors`: in the ordinary seed a second S at free E would
   duplicate ES. Now it gets 2 starting mechanisms and no error. Both are iso, the two
-  merged iso variants with the second S at free E and at free `Eprime` (testset
+  merged iso variants with the second S at free `Eprime` (testset
   "seed_mechanisms: a uni-uni substrate inhibits its iso mechanisms",
   `test/Enumeration/test_starting_mechanisms.jl`), and no ordinary mechanism is among
-  them. No expansion move removes an iso step, so the search for that reaction considers
-  iso mechanisms only, and no message says so. Uni-uni with P, or S and P, as their own
+  them: a reactant's copy binds no form where the reactant itself is free, and every
+  other form of the ordinary seed holds S or P. Uni-uni with P as its own inhibitor
+  likewise gets the two merged iso variants, with the second P at free E (testset
+  "candidate_mechanisms: a uni-uni product inhibits its iso mechanisms", same file). No
+  expansion move removes an iso step, so the search for these reactions considers iso
+  mechanisms only, and no message says so. Uni-uni with S and P as their own
   inhibitors, uni-uni with S as its own inhibitor and a catalytic site shared by S and P,
   uni-bi with S, bi-uni with P, and uni-uni with S as a required allosteric regulator also
   have starting mechanisms. The error stays in `seed_mechanisms` (the starting mechanisms

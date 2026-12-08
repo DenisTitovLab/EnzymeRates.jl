@@ -234,10 +234,10 @@ and an estimate of the count with iso mechanisms, a set that has not been built)
 mechanism binds every required regulator,
 `candidate_mechanisms` stops with an error that names the regulators and these two
 keywords. A uni-uni reaction whose substrate is also declared a competitive inhibitor
-has five starting mechanisms. In its ordinary seed a second `S` at free `E` would
-duplicate `ES` (move 3), but the two merged variants of its iso version bind it at free
-`Eprime`, alone or with free `E`, which is substrate inhibition, and the variant whose `S`
-binds `E` at steady state also binds it at free `E` alone. Declaring a regulator's type in
+has two starting mechanisms. A second `S` binds no form where `S` itself binds (move 3):
+in the ordinary seed that is free `E`, the one form that holds neither `S` nor `P`, so
+the seed binds none, while the two merged variants of its iso version bind it at free
+`Eprime`, which is substrate inhibition. Declaring a regulator's type in
 the reaction — `::Activator` or `::Inhibitor` — pins it to one allosteric state and
 shrinks the set further. The [Identify tutorial](@ref) works a concrete example.
 
@@ -341,7 +341,12 @@ uncompetitive with `A`. The combinations are subject to three rules:
   every substrate or every product, counting productive bindings only. A
   substrate or product declared as its own competitive inhibitor binds as a copy
   at a dead-end site of its own, apart from the reactant's catalytic site, so a
-  copy fills no catalytic site.
+  copy fills no catalytic site. The copy binds none of the forms where the reactant
+  itself is free, though it may compete with the reactant: a copy of `A` never binds
+  free `E` of the ordered bi-bi, and a copy of `P` never binds `EQ` beside the
+  Theorell–Chance step `EA + B ⇌ EQ + P`. Its complex there would have the composition
+  of one the mechanism holds or one a fused step stands for (`EPQ` here), so it would
+  only reweigh a term of the rate equation.
 - **Mirror steps.** If the inhibitor binds two enzyme forms that a plain binding
   joins, one whose second form is its first with the ligand it takes up added,
   a mirror step, a copy of the binding, is added between the two inhibitor-bound
@@ -375,11 +380,10 @@ uncompetitive with `A`. The combinations are subject to three rules:
   both conformations rescaled alike in each, and every conformation holds its free
   enzyme. A copy that duplicates a complex in the active conformation but is the
   only such complex in the inactive one keeps a visible constant, and the move keeps
-  it. On the ordinary uni-uni seed every placement of a copy of `S` is redundant. In the
-  merged variants of its iso version `S` binds free `E` straight into `EprimeP`, so no
-  productive complex holds `S`, and the copy is kept at free `Eprime`, alone or with free
-  `E`. At free `E` alone it duplicates `EprimeP` where that binding is at rapid
-  equilibrium, and is dropped there.
+  it. Since a copy binds no form where its reactant is free (above), duplicates are
+  rare: no placement on a bi-bi starting mechanism forms one, but a second copy beside a
+  first can, as a copy of `Q` bound beside a copy of `P` at free `E` forms a complex of
+  the composition of `EPQ`.
 
 The inhibitor's own binding steps form one fresh kinetic group (one new
 dissociation constant `K_R`).

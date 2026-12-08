@@ -2808,43 +2808,21 @@ end
 end
 
 @testset "seed_mechanisms: a uni-uni substrate inhibits its iso mechanisms" begin
-    # Uni-uni with S as its own competitive inhibitor. In the ordinary seed a second S at
-    # free E would duplicate ES, so the seed binds no copy. In the two merged iso variants
-    # S's productive binding at E leads straight to the merged complex EprimeP, at steady
-    # state in one, and S binds no Eprime form productively, so S bound at a second site
-    # of free Eprime is a complex of its own. The copy competes with S, with P or with
-    # both, so it binds free E, free Eprime or both. The iso step that joins E and Eprime
-    # is no binding, so no step joins ESmod and EprimeSmod: each is a dead end of its own
-    # conformation, and with the copy on Eprime the rate at zero P has an S² term in its
-    # denominator, substrate inhibition. At free E alone the copy duplicates EprimeP
-    # where S binds E at rapid equilibrium, and the move drops it; where S binds E at
-    # steady state no rapid-equilibrium route makes EprimeP its twin, so the move keeps
-    # it, and the data determine 4 of the 5 constants it fits. They determine all 5 in
-    # every other mechanism.
+    # Uni-uni with S as its own competitive inhibitor. A copy of S binds no form where S
+    # itself is free: free E in the ordinary seed and in each iso variant. In the ordinary
+    # seed every form but E holds S or P, so the seed binds no copy. In the two merged iso
+    # variants S's productive binding at E leads straight to the merged complex EprimeP,
+    # at steady state in one, and S binds no Eprime form productively, so S bound at a
+    # second site of free Eprime is a complex of its own: the copy competing with P, or
+    # with S and P, binds free Eprime alone. Its complex is a dead end, so the rate at
+    # zero P has an S² term in its denominator, substrate inhibition, and the data
+    # determine all 5 constants each mechanism fits. The copy at free E would only
+    # reweigh the term of EprimeP, and where S binds E at steady state the data would
+    # determine 4 of its 5 constants.
     rxn = @enzyme_reaction begin
         substrates: S[C]
         products: P[C]
         competitive_inhibitors: S
-    end
-    s_slow = @enzyme_mechanism begin
-        substrates: S
-        products: P
-        steps: begin
-            (E + S ⇌ ESmod, Eprime + S ⇌ EprimeSmod)
-            E + S <--> EprimeP
-            Eprime <--> E
-            Eprime + P ⇌ EprimeP
-        end
-    end
-    p_slow = @enzyme_mechanism begin
-        substrates: S
-        products: P
-        steps: begin
-            (E + S ⇌ ESmod, Eprime + S ⇌ EprimeSmod)
-            E + S ⇌ EprimeP
-            Eprime <--> E
-            Eprime + P <--> EprimeP
-        end
     end
     s_slow_eprime = @enzyme_mechanism begin
         substrates: S
@@ -2878,12 +2856,53 @@ end
     end
     seeds = _testhelper_mechanisms(
         EnzymeRates.Enumeration.seed_mechanisms(rxn, Set{Symbol}(), Set([:S])))
-    @test length(seeds) == 5
-    @test Set(seeds) == Set([s_slow, p_slow, s_slow_eprime, p_slow_eprime, s_slow_e])
-    for m in (s_slow, p_slow, s_slow_eprime, p_slow_eprime)
+    @test length(seeds) == 2
+    @test Set(seeds) == Set([s_slow_eprime, p_slow_eprime])
+    for m in (s_slow_eprime, p_slow_eprime)
         @test (_testhelper_fitted(m), _testhelper_identifiable_rank(m)) == (5, 5)
     end
     @test (_testhelper_fitted(s_slow_e), _testhelper_identifiable_rank(s_slow_e)) == (5, 4)
+end
+
+@testset "candidate_mechanisms: a uni-uni product inhibits its iso mechanisms" begin
+    # Uni-uni with P as its own competitive inhibitor, the mirror of the testset above. In
+    # the ordinary seed P binds free E, and every other form holds S or P, so the seed
+    # binds no copy. In the two merged iso variants P binds free Eprime alone, so a copy of
+    # P binds there in no pattern; competing with S, or with S and P, it binds free E,
+    # where it is a complex of its own: product inhibition with a P² term in the rate's
+    # denominator at zero S. Two mechanisms, both iso, and the data determine all 5
+    # constants each fits.
+    rxn = @enzyme_reaction begin
+        substrates: S[C]
+        products: P[C]
+        competitive_inhibitors: P
+    end
+    s_slow_e = @enzyme_mechanism begin
+        substrates: S
+        products: P
+        steps: begin
+            E + P ⇌ EPmod
+            E + S <--> EprimeP
+            Eprime <--> E
+            Eprime + P ⇌ EprimeP
+        end
+    end
+    p_slow_e = @enzyme_mechanism begin
+        substrates: S
+        products: P
+        steps: begin
+            E + P ⇌ EPmod
+            E + S ⇌ EprimeP
+            Eprime <--> E
+            Eprime + P <--> EprimeP
+        end
+    end
+    found = _testhelper_mechanisms(EnzymeRates.Enumeration.candidate_mechanisms(rxn))
+    @test length(found) == 2
+    @test Set(found) == Set([s_slow_e, p_slow_e])
+    for m in found
+        @test (_testhelper_fitted(m), _testhelper_identifiable_rank(m)) == (5, 5)
+    end
 end
 
 @testset "seed_mechanisms binds a bi-bi substrate as its own inhibitor" begin
@@ -2900,6 +2919,34 @@ end
         _testhelper_candidate(m)) === nothing, seeds)
     @test all(m -> :A in EnzymeRates.Enumeration._bound_comp_inhibitors(
         _testhelper_candidate(m)), seeds)
+end
+
+@testset "candidate_mechanisms: a bi-bi substrate's copy competes with the substrate" begin
+    # Bi-bi with A as its own inhibitor. A copy of A binds no form where A is free, but it
+    # may still compete with A. In the Theorell–Chance mechanism below, where B's binding
+    # gives off Q and leaves EP, A is free at E, B at EA, Q at EA (into the dead-end
+    # complex EAQ) and at EP, and P at E. The copy competing with A and Q binds where Q is
+    # free but neither A nor Q sits: EP alone, since EA holds A and A binds E. Its site
+    # overlaps those of A and Q, and the data determine all 7 constants.
+    rxn = @enzyme_reaction begin
+        substrates: A[C], B[N]
+        products: P[C], Q[N]
+        competitive_inhibitors: A
+    end
+    at_EP = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A <--> EA
+            E + P <--> EP
+            EA + Q ⇌ EAQ
+            EA + B <--> EP + Q
+            EP + A ⇌ EAmodP
+        end
+    end
+    found = _testhelper_mechanisms(EnzymeRates.Enumeration.candidate_mechanisms(rxn))
+    @test at_EP in found
+    @test (_testhelper_fitted(at_EP), _testhelper_identifiable_rank(at_EP)) == (7, 7)
 end
 
 @testset "seed_mechanisms grows the merged and Theorell–Chance seeds" begin

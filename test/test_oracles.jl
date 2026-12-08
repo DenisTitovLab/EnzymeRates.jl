@@ -1325,21 +1325,21 @@ let children = [c
                 for m in _testhelper_mechanisms(
                     EnzymeRates.Enumeration.init_mechanisms(_testhelper_inhibitor_rxn))
                 for c in _testhelper_plain_moves(m, _testhelper_inhibitor_rxn)]
-@testset "754 of 9068 ordinary and 156 of 1602 iso children fail the guard; only an \
+@testset "754 of 8167 ordinary and 156 of 1499 iso children fail the guard; only an \
           inhibitor's group is :OnlyI" begin
-    # The moves give the census bi-bi seeds with inhibitors A and I 9068 children of the
-    # ordinary seeds and 1602 of the iso ones. The guard rejects 754 and 156 of them,
+    # The moves give the census bi-bi seeds with inhibitors A and I 8167 children of the
+    # ordinary seeds and 1499 of the iso ones. The guard rejects 754 and 156 of them,
     # which candidate_mechanisms drops: the tagging move emits every set of :OnlyA groups
     # without testing it. The rejected children counted by their fault are an aggregate
     # regression pin over the declaration's whole seed set (CLAUDE.md enumeration rule 1's
     # exception), as are the counts. An allosteric child tags :OnlyI only a group that
     # binds a competitive inhibitor.
     D = EnzymeRates.Derivation
-    @test length(children) == 9068 + 1602
+    @test length(children) == 8167 + 1499
     for (iso, n, n_rejected, by_fault) in (
-            (false, 9068, 754,
+            (false, 8167, 754,
              Dict(D._FILLED => 152, D._BRIDGE => 110, D._FAST_STEP_PINNED => 492)),
-            (true, 1602, 156,
+            (true, 1499, 156,
              Dict(D._FILLED => 38, D._BRIDGE => 42, D._FAST_STEP_PINNED => 76)))
         kind = filter(c -> _testhelper_iso(c) == iso, children)
         rejected = filter(!_testhelper_is_valid, kind)
