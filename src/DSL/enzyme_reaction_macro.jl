@@ -43,7 +43,8 @@ names without a separator, so the names may not spell one string two ways: with 
 `CoA` and `AcCoA`, E with Ac and CoA bound and E with AcCoA bound would both be
 `EAcCoA`. The search rejects such a reaction when it starts and names both spellings
 (`Ac + CoA and AcCoA both spell AcCoA`); rename one (`Acetyl`). A reactant bound where it
-does not react is written `Xmod` in a form's name, which counts as a name too.
+does not react is written `Xmod` in a form's name, which counts as a name too, and so does
+`prime`: a form of the enzyme's second conformation is named `Eprime`, then what it binds.
 
 A reaction prints as the block that builds it, its names sorted:
 

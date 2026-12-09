@@ -173,7 +173,7 @@ function _chemistry_equilibrates_both_sides(
     end
     # The forms joined by RE isomerizations, one node per segment; a merged complex
     # outside every RE isomerization is a node of its own.
-    isos = BitVector([re[k] && _is_iso(m.steps[k]) for k in eachindex(m.steps)])
+    isos = BitVector([re[k] && _is_isomerization(m.steps[k]) for k in eachindex(m.steps)])
     s = Mechanisms.rapid_equilibrium_segments(m, isos, isos)
     nodes = [s.segments; [[x] for x in _merged_complexes(c, subs, on)
                           if s.segment_of[x] == 0]]
@@ -730,7 +730,18 @@ end
 
 # ─── Steps, subsets, merged complexes and bound regulators ──────────────
 
-_is_iso(s::Mechanisms.Step) = isempty(s.taken_up) && isempty(s.given_off)
+"""Whether step `s` is an isomerization: it takes up and gives off nothing. It holds for a
+chemistry isomerization and for an iso step (`_is_iso_step`) alike."""
+_is_isomerization(s::Mechanisms.Step) = isempty(s.taken_up) && isempty(s.given_off)
+
+"""Whether step `s`, between forms whose records are `forms`, is an iso step: an
+isomerization (`_is_isomerization`) between two forms whose records differ only in their
+conformation label, such as `Eprime <--> E`."""
+function _is_iso_step(forms::Vector{_FormRecord}, s::Mechanisms.Step)
+    f, t = forms[s.from], forms[s.to]
+    _is_isomerization(s) && f.productive == t.productive && f.copies == t.copies &&
+        f.adds == t.adds && f.subtracts == t.subtracts
+end
 
 """Whether step `s` takes up one metabolite and gives off none: a binding, plain or fused
 (`_is_plain_binding`)."""

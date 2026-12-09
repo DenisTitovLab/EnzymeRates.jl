@@ -248,7 +248,7 @@ both pairs under "Known issues", with the use in each that would have to go.
 | Plotting | `plot_rate_equation_on_data.jl` | plot\_rate\_equation\_on\_data and the plain description of each measurement group's panel it prepares; ext/EnzymeRatesMakieExt.jl draws the panels with Makie. | ★ `plot_rate_equation_on_data` |  |
 | Enumeration | `candidate_mechanism_type.jl` | CandidateMechanism, a mechanism with the enumerator's record of each form, the structural tests of a candidate, and the helpers the moves and the seeds share. | `CandidateMechanism` |  |
 | Enumeration | `expansion_moves.jl` | A candidate's children, candidate\_mechanisms(reaction, parent), and the moves that make them: RE→SS flips, group splits, regulators, states, site merges. | `candidate_mechanisms` | `candidate_mechanism_type` (23) |
-| Enumeration | `starting_mechanisms.jl` | The starting mechanisms of a reaction, candidate\_mechanisms(reaction): catalytic topologies, dead-end decorations, merged and Theorell–Chance variants, seeds. | `candidate_mechanisms` | `candidate_mechanism_type` (22), `expansion_moves` (6) |
+| Enumeration | `starting_mechanisms.jl` | The starting mechanisms of a reaction, candidate\_mechanisms(reaction): catalytic topologies, iso versions, dead ends, merged and Theorell–Chance variants, seeds. | `candidate_mechanisms` | `candidate_mechanism_type` (23), `expansion_moves` (6) |
 | Fitting | `fit_rate_equation.jl` | Fitting rate equations to experimental data and scaling them to a reference scale: FittingProblem, the loss, multi-start fits and test\_rate\_equation. | ★ `fit_rate_equation`, ★ `FittingProblem`, `test_rate_equation` |  |
 | Derivation | `thermodynamic_constraints.jl` | A mechanism's constants under the joint thermodynamic solve: their types and names, the solve, parameters, their units and the dependent constants' values. | ★ `parameters`, ★ `dependent_parameter_values`, `fitted_parameter_count`, `parameter_units` | `rate_equation_correctness_guard` (1) |
 | Derivation | `rate_equation_derivation.jl` | A mechanism's rate law: sparse polynomials, the law on edge masks and the MWC law, its code (compile\_rate\_equation), its text and the unit rule it prints by. | ★ `compile_rate_equation`, ★ `rate_equation_string`, ★ `parameters`, `RateEquationTooLargeError`, `rate_equation_term_count` | `thermodynamic_constraints` (5), `rate_equation_correctness_guard` (3) |
@@ -717,7 +717,8 @@ mechanism constructor. The moves that tag a mechanism or change its regulatory s
 the parent's catalytic scheme, so the constructor runs only the state and site checks.
 
 The enumerator refuses a reaction whose names spell one string two ways, such as `NAD`, `P`
-and `NADP` (`_check_decodable_names`, run by `candidate_mechanisms`). Its exits and its
+and `NADP` (`_check_decodable_names`, run by `candidate_mechanisms`); `prime`, which names
+the second conformation, counts as a name. Its exits and its
 flip, split, tagging and relaxing searches drop a mechanism that `_enumerator_keeps`
 refuses. It refuses one the guard rejects (see [Well-posedness guard](@ref)). It also
 refuses an allosteric mechanism in which a conformation keeps a form, other than free E,
@@ -773,11 +774,15 @@ share one fit, an L phantom's key aside: identify fits one mechanism per key
 rank exists only in the test suite, as an oracle for the proofs and the L-phantom
 certificate; nothing in `src/` estimates identifiability numerically.
 
-`init_mechanisms` appends to the seeds their merged and Theorell–Chance variants
-(`_seed_variants`, plain `Mechanism`s only), whose rules [The enumeration engine](@ref)
-states. A candidate's tests run cheapest first. `_seed_candidate_screen` runs three of
-them on index arrays, with a weighted union-find (`has_nonzero_weight_cycle`), and the flux
-test also reads only the flags. Only a candidate that passes those four is built and goes
+`init_mechanisms` builds its seeds from the catalytic topologies (`_catalytic_topologies`)
+and their iso versions (`_iso_versions`), and appends to the seeds their merged and
+Theorell–Chance variants (`_seed_variants`, plain `Mechanism`s only), whose rules
+[The enumeration engine](@ref) states. An iso step (`_is_iso_step`) is an isomerization
+between two forms whose records differ only in their conformation label, such as
+`Eprime <--> E`; the merge leaves it in place, at steady state. A candidate's tests run
+cheapest first. `_seed_candidate_screen` runs three of them on index arrays, with a
+weighted union-find (`has_nonzero_weight_cycle`), and the flux test also reads only the
+flags. Only a candidate that passes those four is built and goes
 through the guard (`_minimal_flips`). `_degenerate`, the failure of condition V or C on the
 active-state graph, marks the starting mechanisms that `candidate_mechanisms`
 (`_base_tier`) replaces by their flip children that are not degenerate, before
@@ -801,23 +806,40 @@ most 1" with reachability checks (`_all_reach`) rather than a max-arborescence s
 testset "_hyperbolic_catalysis matches the derived denominator"
 (`test/Enumeration/test_candidate_mechanism_type.jl`) checks it against the derived
 denominator over the uni-bi enumeration and the ping-pong-capable bi-bi enumeration, which
-contains every bi-bi mechanism. A future conformational type (KNF, mnemonic, slow
-isomerization) adds one `_requires_hyperbolic_catalysis` method and calls
-`_hyperbolic_catalysis` in its promotion move.
+contains every bi-bi mechanism, iso mechanisms included. An iso mechanism needs no
+method of its own: its second conformation, `Eprime`, is part of the catalytic scheme, so
+`_hyperbolic_catalysis` reads the powers it brings as it reads any scheme's. A mechanism
+written by hand can hold the `P²` of a substrate–product dead-end complex `EAP` on `E`
+beside a cycle that releases `P` from `Eprime`. The enumerator builds no such dead-end
+complex (`_expand_substrate_product_dead_ends`), since no `E` form of that cycle binds `P`.
+With `P` declared its own competitive inhibitor it does put a copy of `P` there, as in
+`EA + P ⇌ EAPmod` beside `EAB <--> EprimePQ`: a complex of the composition of `EAP` that
+brings the same power, which `_hyperbolic_catalysis` leaves out, since a modifier binds a
+site of its own.
+A future conformational type (KNF, mnemonic) adds one
+`_requires_hyperbolic_catalysis` method and calls `_hyperbolic_catalysis` in its promotion
+move.
 
 `test/Enumeration/test_starting_mechanisms.jl` bounds the memory the enumeration holds
 and allocates: the bytes each candidate of the bi-bi starting set holds
-(`Base.summarysize`), the bytes the bi-bi starting set and one expansion allocate, and the
-bytes the ter-ter `init_mechanisms` call allocates, each for a known number of candidates.
-The bytes held are the same in every process, on Julia 1.11.9 and 1.13.4 and on every CI
-platform, so their bound sits only 3.5% above them: one derived `Int` vector stored on
-`Mechanism` trips it, as would any field derived from the steps on `Mechanism`, `Step` or a
-candidate's record. The allocation bounds sit 25% above the larger of the values on the two
-Julia versions, which differ by about 10%; more work per candidate trips them. Time and
-peak resident memory depend on the machine and its collector, so the ter-ter testset logs
-both and bounds only the time outside garbage collection. On the macOS CI runner the
-ter-ter call spent 13.9 to 116.1 s in garbage collection in three runs of nearly the same
-code; `ROADMAP.md` lists these runs under the slow macOS tests, whose cause is not known.
+(`Base.summarysize`), those with an iso step and the rest apart, the bytes the bi-bi
+starting set and one expansion allocate, and the bytes `init_mechanisms` allocates on a
+ter-ter reaction, each for a known number of candidates. The bytes a candidate holds, with
+an iso step or without, are the same in every process on Julia 1.11.9 and 1.13.4, and
+those of a candidate without an iso step are the same on every CI platform, so the bound
+on a candidate without an iso step sits only 3.0% above its mean and the bound on one
+with an iso step 3.5% above its mean: one derived `Int` vector stored on `Mechanism` trips
+them, as would any field derived from the steps on `Mechanism`, `Step` or a candidate's
+record. The bound on the bytes one expansion allocates sits 25% above the larger of its
+values on the two Julia versions, and those on the bi-bi starting set and the ter-ter call
+11.6% and 17% above the larger, so more work per candidate trips each at that many more
+bytes. Julia 1.11.9 allocates 9.7% more than 1.13.4 for the bi-bi starting set and 10.0%
+more for the ter-ter call, and 7.6% less for one expansion. Time and peak resident memory
+depend on the machine and its collector, so the ter-ter testset logs both and bounds only
+the time outside garbage collection. On the macOS CI runner that call spent 13.9 to
+116.1 s in garbage collection in three runs of nearly the same code, before the iso
+mechanisms; `ROADMAP.md` lists these runs under the slow macOS tests, whose cause is not
+known.
 
 ## Optimization algorithm architecture
 

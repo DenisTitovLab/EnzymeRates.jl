@@ -248,9 +248,10 @@ an approved interface change.
   a compiled rate law and how many method instances each mechanism's fit compiles. Code
   specialized per mechanism trips it.
 - **Enumeration memory.** `test/Enumeration/test_starting_mechanisms.jl` bounds the bytes
-  each bi-bi starting candidate holds, 3.5% above today's, and the bytes the bi-bi starting
-  set, one expansion and the ter-ter `init_mechanisms` call allocate. A field derived from
-  the steps stored on a mechanism or candidate, or more work per candidate, trips it.
+  a bi-bi starting candidate holds, at most 3.5% above today's mean, for the candidates
+  with an iso step and the rest apart, and the bytes the bi-bi starting set, one expansion
+  and the ter-ter `init_mechanisms` call allocate. A field derived from the steps stored on
+  a mechanism or candidate, or more work per candidate, trips it.
 
 Propose a new guard when the maintainer corrects something a deterministic check could
 have caught, when existing code breaks a rule in this file, or when you are about to add a
@@ -329,8 +330,8 @@ timeout 1200 julia --project -e 'using Pkg; Pkg.test(julia_args=["--heap-size-hi
 
 ```bash
 # Focused run of one test file (warm: skips the full suite's precompile and JIT; the
-# longest file takes about 75 s). TestEnv activates the test environment in place. A
-# module's tests live in test/<Module>/; a file directly in test/ is named
+# longest file takes about 3 minutes). TestEnv activates the test environment in place.
+# A module's tests live in test/<Module>/; a file directly in test/ is named
 # test/<file>.jl instead.
 julia --project -e 'using TestEnv; TestEnv.activate(); using Test, EnzymeRates, LinearAlgebra, Random; include("test/testhelpers.jl"); include("test/<Module>/<file>.jl")'
 ```
@@ -341,7 +342,8 @@ julia --project -e 'using TestEnv; TestEnv.activate(); using Test, EnzymeRates, 
   file you name. Keep helpers and fixtures that several test files use in
   `test/testhelpers.jl`.
 - Run one Julia process at a time: the machine has 7.7 GB and no swap, and the full suite
-  needs about 4 GB free.
+  needs about 4 GB free. The suite itself starts a second process for the three test
+  files that run the BigFloat oracles (`test/runtests.jl`).
 - Run the full suite in the background under `timeout 1200`, wait for its exit notice and
   read the result before reporting.
 - `TestEnv` is installed once in the default environment:

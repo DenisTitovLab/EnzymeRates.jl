@@ -1,5 +1,5 @@
 # ABOUTME: The starting mechanisms of a reaction, candidate_mechanisms(reaction): catalytic
-# ABOUTME: topologies, dead-end decorations, merged and Theorell–Chance variants, seeds.
+# ABOUTME: topologies, iso versions, dead ends, merged and Theorell–Chance variants, seeds.
 
 # ─── Catalytic topologies ───────────────────────────────────────────────
 
@@ -133,9 +133,9 @@ function _catalytic_topologies(reaction::Mechanisms.EnzymeReaction)
     walk!(walk!, form(Symbol[], Symbol[], Symbol[], Symbol[]), Symbol[], Symbol[],
           Symbol[], Symbol[], Mechanisms.Step[])
 
-    iso_groups = Dict{Set{Mechanisms.Step}, Vector{Vector{Mechanisms.Step}}}()
+    chemistry_groups = Dict{Set{Mechanisms.Step}, Vector{Vector{Mechanisms.Step}}}()
     for path in paths
-        push!(get!(iso_groups, Set(filter(_is_iso, path)),
+        push!(get!(chemistry_groups, Set(filter(_is_isomerization, path)),
                    Vector{Mechanisms.Step}[]), path)
     end
 
@@ -150,9 +150,9 @@ function _catalytic_topologies(reaction::Mechanisms.EnzymeReaction)
     # steps back to an earlier level; every path binds every substrate and
     # releases every product once.
     #
-    # Iterate iso_groups deterministically (smaller iso-step counts first, then by
-    # their iso steps' forms in content order) so topology output order is stable — a
-    # `Set`'s iteration order is not.
+    # Iterate chemistry_groups deterministically (smaller isomerization counts first, then
+    # by their isomerizations' forms in content order) so topology output order is stable —
+    # a `Set`'s iteration order is not.
     level_of(wo) = Dict{Symbol,Int}(m => i for (i, level) in enumerate(wo) for m in level)
     sub_levels = level_of.(_weak_orderings(sub_names))
     prod_levels = level_of.(_weak_orderings(prod_names))
@@ -169,12 +169,13 @@ function _catalytic_topologies(reaction::Mechanisms.EnzymeReaction)
                       f.label === :E),
                     f.label, f.productive, f.adds, f.subtracts))
     form_pair(s) = (key(s.from), key(s.to))
-    sorted_iso_pats = sort!(collect(keys(iso_groups));
-                            by = pat -> (length(pat), sort([form_pair(s) for s in pat])))
+    sorted_chemistry_pats = sort!(collect(keys(chemistry_groups));
+                                  by = pat -> (length(pat),
+                                               sort([form_pair(s) for s in pat])))
     result = @NamedTuple{forms::Vector{_FormRecord}, steps::Vector{Mechanisms.Step}}[]
-    for iso_pat in sorted_iso_pats
+    for chemistry_pat in sorted_chemistry_pats
         group = [(path, route_order(path, sub_names), route_order(path, prod_names))
-                 for path in iso_groups[iso_pat]]
+                 for path in chemistry_groups[chemistry_pat]]
         seen_topos = Set{Set{Mechanisms.Step}}()
         for sl in sub_levels, pl in prod_levels
             topo_keys = Set{Mechanisms.Step}()
@@ -186,12 +187,13 @@ function _catalytic_topologies(reaction::Mechanisms.EnzymeReaction)
             push!(seen_topos, topo_keys)
 
             steps = sort!(collect(topo_keys);
-                          by = s -> (_is_iso(s), form_pair(s)...))
+                          by = s -> (_is_isomerization(s), form_pair(s)...))
 
-            # The first iso step is the (single) SS step; every other step is RE.
-            iso_idx = findfirst(_is_iso, steps)
+            # The first chemistry isomerization is the (single) SS step; every other step
+            # is RE.
+            ss_chemistry = findfirst(_is_isomerization, steps)
             push!(result, _trimmed(forms, Mechanisms.Step[
-                Mechanisms.Step(s.from, s.to, s.taken_up, s.given_off, i != iso_idx, 0)
+                Mechanisms.Step(s.from, s.to, s.taken_up, s.given_off, i != ss_chemistry, 0)
                 for (i, s) in enumerate(steps)]))
         end
     end
@@ -199,6 +201,71 @@ function _catalytic_topologies(reaction::Mechanisms.EnzymeReaction)
                              "$(join(prod_names, " + ")): every route needs an " *
                              "isomerization converting more than three substrates, or " *
                              "more than three products counting a covalent residue as one")
+    result
+end
+
+"""
+    _iso_versions(topos) -> Vector{@NamedTuple{forms, steps}}
+
+The iso versions of the catalytic topologies `topos` (`_catalytic_topologies`): one per
+topology and non-empty set of its chemistry isomerizations. A version moves the product
+side of each isomerization of its set onto the second conformation, label `:Eprime`: the
+form the isomerization leads to and each form reached from it by releasing products. The
+last release then leaves the bare form, with nothing bound (free `E`, or the covalent form
+after a ping-pong's half-reaction), on `:Eprime`, and a steady-state iso step
+(`_is_iso_step`) returns it to that bare form on `:E`. Each step keeps its flag. Each
+version is a written graph (`_trimmed`), its iso steps after the topology's steps, every
+step's group 0. The versions come in the order of `topos`, and a topology's by the number
+of iso steps, then by the order of their isomerizations in its steps.
+"""
+function _iso_versions(
+    topos::Vector{@NamedTuple{forms::Vector{_FormRecord}, steps::Vector{Mechanisms.Step}}},
+)
+    result = @NamedTuple{forms::Vector{_FormRecord}, steps::Vector{Mechanisms.Step}}[]
+    for topo in topos
+        chemistry = findall(_is_isomerization, topo.steps)
+        for set in sort!(_subsets(chemistry)[2:end]; by = v -> (length(v), v))
+            forms, steps = copy(topo.forms), copy(topo.steps)
+            # Each rewrite keeps the step order and appends, so `set` keeps indexing the
+            # chemistry isomerizations.
+            for c in set
+                # The product side: the form `c` leads to and each form reached from it
+                # backwards along a binding, which a release is written as, up to the one
+                # bare form `t`. The side's forms hold products only (rule C8), so each such
+                # binding is the release of a product.
+                side, bare, todo = Int[], Int[], [steps[c].to]
+                while !isempty(todo)
+                    x = pop!(todo)
+                    (x in side || x in bare) && continue
+                    if isempty(forms[x].productive)
+                        push!(bare, x)
+                        continue
+                    end
+                    push!(side, x)
+                    for s in steps
+                        s.to == x && _is_binding(s) && push!(todo, s.from)
+                    end
+                end
+                t = only(bare)
+                prime = Dict{Int, Int}()
+                for x in [side; t]
+                    f = forms[x]
+                    push!(forms, _FormRecord(:Eprime, f.productive, f.copies, f.adds,
+                                             f.subtracts))
+                    prime[x] = length(forms)
+                end
+                for (k, s) in enumerate(steps)
+                    from_moves = s.from in side || (s.from == t && s.to in side)
+                    steps[k] = Mechanisms.Step(from_moves ? prime[s.from] : s.from,
+                                               s.to in side ? prime[s.to] : s.to,
+                                               s.taken_up, s.given_off,
+                                               s.rapid_equilibrium, 0)
+                end
+                push!(steps, Mechanisms.Step(prime[t], t, Int[], Int[], false, 0))
+            end
+            push!(result, _trimmed(forms, steps))
+        end
+    end
     result
 end
 
@@ -233,7 +300,11 @@ substrate or product bound that
 
 - binds at least one substrate and at least one product;
 - binds neither every substrate nor every product;
-- never binds both metabolites of a declared `shared_catalytic_site` pair.
+- never binds both metabolites of a declared `shared_catalytic_site` pair;
+- adds a metabolite that some step of the topology takes up or gives off at a form of the
+  same conformation, the form's label (`:E` or `:Eprime`; a covalent residual is not part
+  of the label). In an iso version of a sequential topology the substrates bind only
+  `:E` forms and the products only `:Eprime` forms, so it has no dead-end form.
 
 Each competition pattern (`_competition_patterns`) keeps the dead-end forms that bind
 none of its (substrate, product) pairs, and each distinct set of kept forms gives one
@@ -241,12 +312,14 @@ mechanism: the topology plus a rapid-equilibrium binding step between every two 
 forms with the same conformation and residual that differ by one bound metabolite. A
 step's lists index the reaction's substrates, then its products, as the topologies' do.
 
-Two preconditions hold for the topologies of `_catalytic_topologies`: every binding is
-rapid equilibrium, and every isomerization joins a substrate-only form to a
-product-only form. The first gives a binding between two dead-end forms the flag of the
-topology binding it parallels. The second keeps every dead-end form off the catalytic
-cycle and leaves no isomerization a dead-end parallel, so bindings are the only steps
-the dead-end forms need.
+Two preconditions hold for the topologies of `_catalytic_topologies` and their iso
+versions (`_iso_versions`): every binding is rapid equilibrium, and every chemistry
+isomerization joins a substrate-only form to a product-only form. The first gives a
+binding between two dead-end forms the flag of the topology binding it parallels. The
+second keeps every dead-end form off the catalytic cycle and leaves no chemistry
+isomerization a dead-end parallel. An iso step (`_is_iso_step`) joins two bare forms and a
+dead-end form binds two metabolites or more, so no iso step has one either, and bindings
+are the only steps the dead-end forms need.
 """
 function _expand_substrate_product_dead_ends(
     topos::Vector{@NamedTuple{forms::Vector{_FormRecord}, steps::Vector{Mechanisms.Step}}},
@@ -274,10 +347,18 @@ function _expand_substrate_product_dead_ends(
         # A topology binds no modifier, so a form's bound names are its productive ones.
         held(x::Int) = Set(forms[x].productive)
         catalytic = unique!([x for s in topo.steps for x in (s.from, s.to)])
+        # The metabolites some step takes up or gives off at a form of each conformation. A
+        # metabolite the cycle never binds in a conformation has no site there, so it joins
+        # no dead-end complex in it.
+        binds = Dict{Symbol, Set{Symbol}}()
+        for s in topo.steps, x in (s.from, s.to)
+            union!(get!(Set{Symbol}, binds, forms[x].label),
+                   reactants[[s.taken_up; s.given_off]])
+        end
         dead_ends = Int[]
         for x in catalytic, m in mets
             b = held(x)
-            m in b && continue
+            (m in b || !(m in binds[forms[x].label])) && continue
             push!(b, m)
             subs, prods = intersect(b, sub_names), intersect(b, prod_names)
             (isempty(subs) || isempty(prods) || subs == sub_names || prods == prod_names) &&
@@ -340,7 +421,7 @@ is a group of its own.
 function _seed_groups(steps::Vector{Mechanisms.Step})
     label = Dict{Tuple{Vector{Int}, Vector{Int}, Bool, Int}, Int}()
     [get!(label,
-          (s.taken_up, s.given_off, s.rapid_equilibrium, _is_iso(s) ? j : 0),
+          (s.taken_up, s.given_off, s.rapid_equilibrium, _is_isomerization(s) ? j : 0),
           length(label) + 1)
      for (j, s) in enumerate(steps)]
 end
@@ -386,11 +467,13 @@ seed, a plain mechanism `m`: a function of a candidate's rapid-equilibrium flags
 edge of `m`, some turned steady state) that is true when the candidate has no
 rapid-equilibrium turnover cycle (`has_turnover_cycle`), a maximal rate both ways
 (`_has_vmax`) and no chemistry in equilibrium with both sides
-(`_chemistry_equilibrates_both_sides`). Errors when the base holds an isomerization.
+(`_chemistry_equilibrates_both_sides`). An iso step (`_is_iso_step`) takes part as any
+other edge. Errors when the base holds a chemistry isomerization.
 
 It reads each edge once per base, so a candidate costs a few passes over arrays. A base
-holds no isomerization, so each chemistry node is a merged complex or a Theorell–Chance
-step. A set of edges holds a turnover cycle iff it closes a cycle of nonzero weight
+holds no chemistry isomerization, so each chemistry node is a merged complex or a
+Theorell–Chance step; an iso step exchanges no metabolite and is no chemistry node. A set
+of edges holds a turnover cycle iff it closes a cycle of nonzero weight
 (`has_nonzero_weight_cycle`). Each maximal-rate test runs on the candidate's
 rapid-equilibrium edges and more, and adding edges never removes such a cycle, so a
 turnover cycle of the candidate fails both tests.
@@ -398,9 +481,9 @@ turnover cycle of the candidate fails both tests.
 function _seed_candidate_screen(c::CandidateMechanism)
     m = c.mechanism.catalytic
     ks = eachindex(m.steps)
-    any(k -> _is_iso(m.steps[k]), ks) &&
-        error("_seed_candidate_screen: the seed base holds an isomerization; a base " *
-              "has every isomerization merged")
+    any(k -> _is_isomerization(m.steps[k]) && !_is_iso_step(c.forms, m.steps[k]), ks) &&
+        error("_seed_candidate_screen: the seed base holds a chemistry isomerization; a " *
+              "base has every chemistry isomerization merged")
     subs, prods = m.substrates, m.products
     from = [m.steps[k].from for k in ks]
     to = [m.steps[k].to for k in ks]
@@ -431,19 +514,21 @@ end
 """
 The bases of the variants of the seed candidate `c`, a plain mechanism `m`, each a written
 graph of the records of `c`'s forms (`_trimmed`) with its group labels numbered 1, 2, …
-(`_numbered_groups`). The merged base comes first: every isomerization of `m` merged onto
-its product side (`_merge_isomerization`), every step at rapid equilibrium. Then comes one
-Theorell–Chance base per merged complex that `_eliminate_form` can eliminate, in the order
-of the isomerizations.
+(`_numbered_groups`). The merged base comes first: every chemistry isomerization of `m`
+merged onto its product side (`_merge_isomerization`), every step at rapid equilibrium but
+the iso steps (`_is_iso_step`), which stay steady state. Then comes one Theorell–Chance
+base per merged complex that `_eliminate_form` can eliminate, in the order of the
+chemistry isomerizations.
 """
 function _seed_bases(c::CandidateMechanism)
     m = c.mechanism.catalytic
-    isos = filter(_is_iso, m.steps)
-    joined = foldl(_merge_isomerization, isos; init = m.steps)
-    merged = Mechanisms.Step[Mechanisms.Step(s.from, s.to, s.taken_up, s.given_off, true,
-                                             s.kinetic_group) for s in joined]
+    chemistry = filter(s -> _is_isomerization(s) && !_is_iso_step(c.forms, s), m.steps)
+    joined = foldl(_merge_isomerization, chemistry; init = m.steps)
+    merged = Mechanisms.Step[Mechanisms.Step(s.from, s.to, s.taken_up, s.given_off,
+                                             !_is_iso_step(c.forms, s), s.kinetic_group)
+                             for s in joined]
     bases = [merged]
-    for s in isos
+    for s in chemistry
         tc = _eliminate_form(merged, s.to, m.substrates)
         tc === nothing || push!(bases, tc)
     end
@@ -499,16 +584,25 @@ The unregulated starting mechanisms of `reaction`, as candidates of plain mechan
 come the seeds that `_enumerator_keeps` accepts. Then come the merged and Theorell–Chance
 variants of every seed (`_seed_variants`), in the seeds' order, each once; the flip search
 has run the same test on each of them. A seed is a catalytic topology
-(`_catalytic_topologies`) with a set of dead-end forms
-(`_expand_substrate_product_dead_ends`), its one steady-state step a chemistry
-isomerization, and its steps grouped by `_seed_groups`. Errors when the reaction has no
-catalytic topology.
+(`_catalytic_topologies`) or an iso version of one (`_iso_versions`) with a set of
+dead-end forms (`_expand_substrate_product_dead_ends`), its first chemistry isomerization
+and its iso steps at steady state, and its steps grouped by `_seed_groups`. The seeds of
+the topologies come before those of the iso versions, and so do their variants.
+
+Two kinds of iso mechanism are left out. An iso seed in which every kinetic group holds
+one step fits a constant the data cannot determine; its variants stay. Every iso seed of a
+sequential topology that binds its substrates in one order and releases its products in
+one order is such a seed, since an iso version of a sequential topology has no dead-end
+form. A variant in which another step joins the two forms of an iso step, the uni-uni
+`E + S <--> Eprime + P` beside `Eprime <--> E`, repeats the rate equation of an ordinary
+seed. Errors when the reaction has no catalytic topology.
 """
 function init_mechanisms(r::Mechanisms.EnzymeReaction)
     # A seed's steps index the reactants, substrates first (`_catalytic_topologies`).
     reactants = Symbol[[s.name for s in r.substrates]; [p.name for p in r.products]]
     ns = length(r.substrates)
-    seeds = _expand_substrate_product_dead_ends(_catalytic_topologies(r), r)
+    topos = _catalytic_topologies(r)
+    seeds = _expand_substrate_product_dead_ends([topos; _iso_versions(topos)], r)
     mechs = CandidateMechanism[
         _candidate(reactants, s.forms, collect(1:ns), collect((ns + 1):length(reactants)),
                    Mechanisms.Step[Mechanisms.Step(e.from, e.to, e.taken_up, e.given_off,
@@ -516,10 +610,24 @@ function init_mechanisms(r::Mechanisms.EnzymeReaction)
                                    for (e, g) in zip(s.steps, _seed_groups(s.steps))])
         for s in seeds]
     foreach(c -> _assert_atom_conserving(c, r), mechs)
+    # In an iso seed with one step in every kinetic group, a change of constants can shift
+    # the enzyme between its two conformations and leave the rate equation alone: no group
+    # has a second step to pin it. Every such seed measured on bi-bi and ter-ter is a
+    # phantom.
+    lone_step_iso_seed(c) =
+        any(s -> _is_iso_step(c.forms, s), c.mechanism.catalytic.steps) &&
+        all(ks -> length(ks) == 1, _kinetic_groups(c.mechanism.catalytic))
+    # A variant in which another step joins the two forms of an iso step repeats the rate
+    # equation of an ordinary seed.
+    iso_step_paralleled(v) = any(v.mechanism.catalytic.steps) do s
+        _is_iso_step(v.forms, s) &&
+            count(e -> minmax(e.from, e.to) == minmax(s.from, s.to),
+                  v.mechanism.catalytic.steps) > 1
+    end
     seen = Set(mechs)
-    out = filter(c -> _enumerator_keeps(c.mechanism), mechs)
+    out = filter(c -> !lone_step_iso_seed(c) && _enumerator_keeps(c.mechanism), mechs)
     for c in unique(mechs), v in _seed_variants(c, r)
-        v in seen && continue
+        (v in seen || iso_step_paralleled(v)) && continue
         push!(seen, v)
         push!(out, v)
     end
@@ -587,10 +695,11 @@ function seed_mechanisms(rxn::Mechanisms.EnzymeReaction, required_allo::Set{Symb
         error("candidate_mechanisms: no mechanism binds every required regulator " *
               "(competitive inhibitors: " * list(required_comp) *
               "; allosteric regulators: " * list(required_allo) * "). A substrate or " *
-              "product declared as a competitive inhibitor binds only where its complex " *
-              "is not redundant; a uni-uni seed has no such site. Mark a regulator " *
-              "optional with `optional_competitive_inhibitors` or " *
-              "`optional_allosteric_regulators`, or remove its declaration")
+              "product declared as a competitive inhibitor binds only enzyme forms it " *
+              "does not bind as a substrate or product, and only where its complex is " *
+              "not redundant. Mark a regulator optional with " *
+              "`optional_competitive_inhibitors` or `optional_allosteric_regulators`, " *
+              "or remove its declaration")
     end
     filter!(_enumerator_returns, seeds)
 end
@@ -687,17 +796,19 @@ metabolites the form binds without a separator (`EAB`, `_form_name`), so two for
 share a name (the `@enzyme_reaction` docstring gives an example). Each substrate and
 product is its own label; a competitive inhibitor that is also a reactant binds as its
 modifier copy, named `Xmod`; an allosteric regulator binds no form, so its name takes no
-part. The Sardinas–Patterson test decides it, and the error spells both splits.
+part. A form on the second conformation is named `Eprime`, then what it binds, so `prime`
+is a label too. The Sardinas–Patterson test decides it, and the error spells both splits.
 """
 function _check_decodable_names(rxn::Mechanisms.EnzymeReaction)
     reactants = Symbol[[r.name for r in rxn.substrates]; [r.name for r in rxn.products]]
-    # Each label and the metabolite it stands for, as the error names it.
+    # Each label and what it stands for, as the error names it.
     written = Dict{String, String}()
     copy_label(n) = n in reactants ? "$(n)mod" => "$(n)mod ($n's modifier copy)" :
                                      String(n) => String(n)
     for (label, text) in [[String(n) => String(n) for n in reactants];
                           [copy_label(r.name) for r in rxn.regulators
-                           if r.kind === :competitive]]
+                           if r.kind === :competitive];
+                          "prime" => "prime (the label of the second conformation)"]
         other = get!(written, label, text)
         other == text || _spelled_twice_error([other], [text], label)
     end
@@ -721,8 +832,8 @@ function _check_decodable_names(rxn::Mechanisms.EnzymeReaction)
     end
 end
 
-"""Error that the label splits `a` and `b`, each a list of the metabolites the labels stand
-for, both spell `spelled`."""
+"""Error that the label splits `a` and `b`, each a list of what the labels stand for, both
+spell `spelled`."""
 function _spelled_twice_error(a::Vector{String}, b::Vector{String}, spelled::String)
     error("candidate_mechanisms: $(join(a, " + ")) and $(join(b, " + ")) both spell " *
           "$spelled: enzyme forms and their constants join the names of the metabolites " *

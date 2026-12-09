@@ -479,10 +479,14 @@ end
                          :fit_source_id => String))
         # Iteration 1 holds an L phantom, so the L_phantom branch below runs.
         @test any(f -> any(isequal(true), _testhelper_read_csv(f).L_phantom), files)
+        # One row per starting mechanism. R is a required competitive inhibitor, so the
+        # starting set is the one `candidate_mechanisms` gives (`seed_mechanisms`, each
+        # binding R), not the unregulated `init_mechanisms`. identify also passes
+        # `eq_complexity_filter = 337`; no starting mechanism of this reaction has a rate
+        # equation of more than 337 terms, so the call below gives the same set.
         init_df = _testhelper_read_csv("initial_mechanisms.csv")
-        @test nrow(init_df) == length(unique!(
-            collect(_testhelper_mechanisms(
-                EnzymeRates.Enumeration.init_mechanisms(prob.reaction)))))
+        @test nrow(init_df) == length(EnzymeRates.Enumeration.candidate_mechanisms(
+            prob.reaction; max_param_count = 8))
         @test "key" in names(init_df)
         @test !("fit_inherited_from_estimate" in names(init_df))
         texts = Dict{String, Set{String}}()
@@ -829,6 +833,52 @@ end
     @test res isa IdentifyRateEquationResults
     @test nrow(res.cv_results) >= 1
     @test all(isfinite, res.cv_results.cv_score)
+end
+
+@testset "identify_rate_equation selects an iso mechanism" begin
+    # S binds at steady state into EprimeP, the product-bound second conformation, P
+    # leaves it at rapid equilibrium, and the iso step returns Eprime to E. With k1 and km1
+    # the S binding's rate constants, K_P the P binding's dissociation constant, and k2
+    # and km2 the iso step's rate constants, mass action gives the rate
+    # (k1·k2·S − km1·km2·P/K_P) / D with D = k2 + km2 + k1·S + (km1 + km2)·P/K_P +
+    # k1·S·P/K_P, and the Haldane relation k1·k2·K_P = km1·km2·Keq sets km2. At the
+    # constants below D/(k2 + km2) = 1 + 9.09·S + 10·P + 90.9·S·P. The ordinary seed's
+    # denominator, 1 + S/K_S + P/K_P, has no S·P term. The rates are noiseless, on a grid
+    # of S and P that sets both high together, five groups each holding every S and every
+    # P once, and the search runs with the settings of the "mechanism recovery" testset.
+    iso = @enzyme_mechanism begin
+        substrates: S
+        products: P
+        steps: begin
+            E + S <--> EprimeP
+            Eprime + P ⇌ EprimeP
+            Eprime <--> E
+        end
+    end
+    k1, km1, k2, K_P, Keq = 10.0, 1.0, 1.0, 0.1, 10.0
+    km2 = k1 * k2 * K_P / (km1 * Keq)
+    params = (k_E_S_to_EprimeP = k1, k_EprimeP_to_E_S = km1, k_Eprime_to_E = k2,
+              K_EprimeP_to_Eprime_P = K_P)
+    rate = compile_rate_equation(iso)
+    s_levels, p_levels = [16.0, 4.0, 1.0, 0.2, 0.05], [0.0, 0.2, 1.0, 4.0, 16.0]
+    grid = [(i, j) for i in 1:5 for j in 1:5]
+    S = [s_levels[i] for (i, _) in grid]
+    P = [p_levels[j] for (_, j) in grid]
+    data = (group = [mod(i + j, 5) + 1 for (i, j) in grid], S = S, P = P,
+            Rate = [rate((S = s, P = p), params, Keq) for (s, p) in zip(S, P)])
+    den = k2 .+ km2 .+ k1 .* S .+ (km1 + km2) .* P ./ K_P .+ k1 .* S .* P ./ K_P
+    @test data.Rate ≈ (k1 * k2 .* S .- km1 * km2 .* P ./ K_P) ./ den
+    @test [k1, (km1 + km2) / K_P, k1 / K_P] ./ (k2 + km2) ≈ [9.0909, 10.0, 90.909] rtol=1e-4
+    prob = IdentifyRateEquationProblem(_testhelper_uni_rxn, data, Keq;
+                                       reference = _testhelper_row_reference(data))
+    Random.seed!(42)
+    res = mktempdir() do tmp
+        identify_rate_equation(prob; optimizer = CMAEvolutionStrategyOpt(),
+            min_beam_width = 1, loss_rel_threshold = 1.0, loss_abs_threshold = 0.0,
+            max_param_count = 8, n_cv_candidates = 1, n_restarts = 1, maxtime = 1.0,
+            save_dir = tmp, show_progress = false)
+    end
+    @test _testhelper_iso(res.best)
 end
 
 # The number of method instances, inferred or compiled, of the methods EnzymeRates and
@@ -1418,9 +1468,10 @@ end
 end
 
 @testset "an expansion batch with no child within the cap is reported (M2)" begin
-    # uni-uni base mechanism has 3 params; every child has 4. With
-    # max_param_count=3 the base fits but the enumerator returns no child — no rows, no
-    # CSV — so the batch must still log its header and pre-fit summary.
+    # The uni-uni seed has 3 params; the two iso starting mechanisms and every child of
+    # the seed have 4. With max_param_count=3 the seed alone fits and the enumerator
+    # returns no child — no rows, no CSV — so the batch must still log its header and
+    # pre-fit summary.
     prob = _testhelper_uni_prob(NamedTuple)
     tmp = mktempdir()
     # An explicit non-default loss_parsimony_threshold proves the keyword is accepted
@@ -2493,7 +2544,7 @@ end
         products: P[C]
         competitive_inhibitors: I
     end
-    # The seed's children as parents: their own children overlap, so the
+    # The seeds' children as parents: their own children overlap, so the
     # first-parent dedup and attribution are exercised.
     parents = _testhelper_children(
         rxn, _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(rxn)))

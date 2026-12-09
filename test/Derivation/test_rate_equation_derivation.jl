@@ -432,23 +432,30 @@ end
 function _testhelper_test_reference_qssa(
     spec::_testhelper_MechanismTestSpec; n_trials=20, seed=42
 )
-    m = spec.mechanism
     # Reference QSSA only works for all-SS mechanisms
-    _testhelper_has_re_steps(m) && return
-    met_names = spec.metabolite_names
+    _testhelper_has_re_steps(spec.mechanism) && return
+    _testhelper_test_reference_qssa(spec.mechanism; rtol=spec.reference_rtol, n_trials,
+                                    seed)
+end
+
+"""The compiled rate law of `m`, every step at steady state, against the Laplacian-cofactor
+steady state (`_testhelper_reference_qssa`) at `n_trials` random points, to `rtol`."""
+function _testhelper_test_reference_qssa(
+    m::EnzymeRates.Mechanism; rtol=1e-8, n_trials=20, seed=42
+)
     @testset "Reference QSSA" begin
         rng = Random.MersenneTwister(seed)
         rate = compile_rate_equation(m)
         @test all(1:n_trials) do _
             params, Keq, concs, all_params =
                 _testhelper_random_independent_params_concs(
-                    m, met_names; rng=rng)
+                    m, metabolites(m); rng=rng)
             # _testhelper_reference_qssa reads stored-step k$(i)f/k$(i)r keys
             pos_params = _testhelper_stored_params(m, all_params)
             isapprox(
                 rate(concs, params, Keq),
                 _testhelper_reference_qssa(m, pos_params, concs);
-                rtol=spec.reference_rtol)
+                rtol)
         end
     end
 end
@@ -508,7 +515,7 @@ end
 """The number of terms in the denominator of `m`'s derived rate law after the solve is
 substituted: an MWC law counts both conformations, an inactive conformation that is free E
 alone counting 1."""
-function _testhelper_denominator_terms(m)
+function _testhelper_denominator_term_count(m)
     L = EnzymeRates.Derivation._memo_law(m)
     L isa EnzymeRates.Derivation._Law && return EnzymeRates.Derivation._nterms(L.D)
     EnzymeRates.Derivation._nterms(L.active.D) +
@@ -534,7 +541,7 @@ function _testhelper_test_performance(spec::_testhelper_MechanismTestSpec)
         allocs, _ = _testhelper_test_rate_equation_performance(
             compile_rate_equation(m), params, Keq, concs)
         @test allocs == 0
-        n = _testhelper_denominator_terms(m)
+        n = _testhelper_denominator_term_count(m)
         (; law, per_row, allowed) = _testhelper_gate_readings(m)
         @test law < _testhelper_rate_equation_time_limit(n)
         @test _testhelper_loss_allocations(_testhelper_loss_problem(m)) == 0
@@ -1137,6 +1144,267 @@ end
     end
 end
 
+# ── Iso mechanisms ────────────────────────────────────────────────────────────────────
+# In an iso mechanism the chemistry leaves the enzyme in a second conformation, whose forms
+# are named `Eprime…`, and a steady-state iso step returns the form with nothing bound to
+# the first: `Eprime <--> E`, or `Eprime_res_plusA_minusP <--> E_res_plusA_minusP` at the
+# covalent form after a ping-pong's first half-reaction. To the derivation it is a
+# mechanism with more forms.
+
+@testset "iso ordered bi-bi matches its hand-derived rate equation" begin
+    m, raw = @_testhelper_with_raw @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A ⇌ EA
+            EA + B ⇌ EAB
+            EAB <--> EprimePQ
+            EprimePQ ⇌ EprimeQ + P
+            EprimeQ ⇌ Eprime + Q
+            Eprime <--> E
+        end
+    end
+    # The rapid-equilibrium bindings join the forms into two segments, E·(1, a, ab) with
+    # a = A/K1 and ab = a·B/K2, and Eprime·(1, q, pq) with q = Q/K5 and pq = q·P/K4. The
+    # chemistry (k3f, k3r) and the iso step (k6f for Eprime → E, k6r back) join the two in a
+    # cycle of two nodes, whose steady state gives v = (k3f·k6f·ab − k3r·k6r·pq) / den with
+    # den = k3f·ab·(1 + q + pq) + k6f·(1 + a + ab) + k3r·pq·(1 + a + ab) + k6r·(1 + q + pq),
+    # expanded below. k3r comes from the Haldane relation
+    # Keq = k3f·k6f·K4·K5 / (k3r·k6r·K1·K2), not from the package's dependent value.
+    function _testhelper_rate_iso_ordered_bi_bi(p, c)
+        (; K1, K2, k3f, K4, K5, k6f, k6r, Keq) = p
+        k3r = k3f * k6f * K4 * K5 / (k6r * K1 * K2 * Keq)
+        a = c.A / K1
+        ab = a * c.B / K2
+        q = c.Q / K5
+        pq = q * c.P / K4
+        (k3f * k6f * ab - k3r * k6r * pq) /
+            ((k6f + k6r) + k6f * a + (k3f + k6f) * ab + k6r * q + (k3r + k6r) * pq +
+             k3r * a * pq + k3f * ab * q + (k3f + k3r) * ab * pq)
+    end
+    rng = Random.MersenneTwister(1001)
+    rate = compile_rate_equation(m)
+    @test all(1:20) do _
+        params, Keq, concs, all_params =
+            _testhelper_random_independent_params_concs(m, [:A, :B, :P, :Q]; rng)
+        p = merge(_testhelper_written_params(m, all_params; raw), (; Keq))
+        isapprox(rate(concs, params, Keq), _testhelper_rate_iso_ordered_bi_bi(p, concs);
+                 rtol = 1e-10)
+    end
+end
+
+@testset "an iso mechanism with a dead-end complex" begin
+    m = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A ⇌ EA
+            EA + B ⇌ EAB
+            EAB <--> EprimePQ
+            EprimePQ ⇌ EprimeQ + P
+            EprimeQ ⇌ Eprime + Q
+            Eprime <--> E
+            EA + P ⇌ EAP
+        end
+    end
+    # The exact mass-action steady state, each rapid-equilibrium step a fast pair
+    # (`_testhelper_reference_qssa` reads rate constants for every step).
+    _testhelper_check_law_against_oracle(m)
+    # P binds EA in the first conformation and leaves EprimePQ in the second, which are not
+    # at equilibrium with each other. In the hand derivation of the testset above, EAP adds
+    # a·P/K7 to the first segment's 1 + a + ab, which k6f and k3r·pq multiply: the
+    # denominator gains A·P and A·P²·Q.
+    @test _testhelper_denominator_terms(m, [:A, :B, :P, :Q]) ==
+          Set(["", "A", "Q", "A·B", "P·Q", "A·P", "A·B·Q", "A·P·Q", "A·B·P·Q", "A·P^2·Q"])
+end
+
+@testset "Segel's iso schemes add the terms of Table IX-5" begin
+    # Segel, Enzyme Kinetics (1975), Table IX-5: the denominator terms that the iso version
+    # of a bi-bi scheme adds to the ordinary one, every step at steady state. An iso version
+    # moves the product side of a chemistry step onto Eprime and returns Eprime to the bare
+    # form by an iso step. A ping-pong's covalent form F is `E_res_plusA_minusP`; Segel's
+    # names for its iso versions are Iso Tetra Uni (iso step at E), Uni Uni Iso Uni Uni (at
+    # F) and Di-Iso (at both).
+    ordered = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A <--> EA
+            EA + B <--> EPQ
+            EPQ <--> EQ + P
+            EQ <--> E + Q
+        end
+    end
+    iso_ordered = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A <--> EA
+            EA + B <--> EprimePQ
+            EprimePQ <--> EprimeQ + P
+            EprimeQ <--> Eprime + Q
+            Eprime <--> E
+        end
+    end
+    theorell_chance = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A <--> EA
+            EA + B <--> EQ + P
+            EQ <--> E + Q
+        end
+    end
+    iso_theorell_chance = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A <--> EA
+            EA + B <--> EprimeQ + P
+            EprimeQ <--> Eprime + Q
+            Eprime <--> E
+        end
+    end
+    ping_pong = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A <--> EP_res_plusA_minusP
+            EP_res_plusA_minusP <--> E_res_plusA_minusP + P
+            E_res_plusA_minusP + B <--> EQ
+            EQ <--> E + Q
+        end
+    end
+    ping_pong_iso_at_E = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A <--> EP_res_plusA_minusP
+            EP_res_plusA_minusP <--> E_res_plusA_minusP + P
+            E_res_plusA_minusP + B <--> EprimeQ
+            EprimeQ <--> Eprime + Q
+            Eprime <--> E
+        end
+    end
+    ping_pong_iso_at_F = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A <--> EprimeP_res_plusA_minusP
+            EprimeP_res_plusA_minusP <--> Eprime_res_plusA_minusP + P
+            Eprime_res_plusA_minusP <--> E_res_plusA_minusP
+            E_res_plusA_minusP + B <--> EQ
+            EQ <--> E + Q
+        end
+    end
+    ping_pong_iso_at_both = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A <--> EprimeP_res_plusA_minusP
+            EprimeP_res_plusA_minusP <--> Eprime_res_plusA_minusP + P
+            Eprime_res_plusA_minusP <--> E_res_plusA_minusP
+            E_res_plusA_minusP + B <--> EprimeQ
+            EprimeQ <--> Eprime + Q
+            Eprime <--> E
+        end
+    end
+    mets = [:A, :B, :P, :Q]
+    for (name, ordinary, iso, added) in (
+            ("ordered bi-bi", ordered, iso_ordered, ["A·B·Q", "A·P·Q", "A·B·P·Q"]),
+            ("Theorell–Chance", theorell_chance, iso_theorell_chance, ["A·B·Q", "A·P·Q"]),
+            ("ping-pong, iso step at E", ping_pong, ping_pong_iso_at_E,
+             ["A·Q", "A·B·Q", "A·P·Q"]),
+            ("ping-pong, iso step at F", ping_pong, ping_pong_iso_at_F,
+             ["B·P", "A·B·P", "B·P·Q"]),
+            ("ping-pong, iso steps at both", ping_pong, ping_pong_iso_at_both,
+             ["A·Q", "A·B·Q", "A·P·Q", "B·P", "A·B·P", "B·P·Q"]))
+        @testset "$name" begin
+            _testhelper_test_reference_qssa(iso)
+            ordinary_terms = _testhelper_denominator_terms(ordinary, mets)
+            @test isdisjoint(added, ordinary_terms)
+            @test _testhelper_denominator_terms(iso, mets) == ordinary_terms ∪ added
+        end
+    end
+end
+
+@testset "a ping-pong of three half-reactions with an iso step after each" begin
+    # A[XGH] + B[Y] + C[Z] → P[X] + Q[YG] + R[ZH]: A leaves G and H on the enzyme and goes
+    # as P, B takes G and goes as Q, and C takes H and goes as R. A covalent form is named,
+    # as the enumerator names it, by what its residue took up and gave off. The product
+    # side of each half-reaction is on Eprime, and an iso step returns its bare form to E.
+    m = @enzyme_mechanism begin
+        substrates: A, B, C
+        products: P, Q, R
+        steps: begin
+            E + A <--> EA
+            EA <--> EprimeP_res_plusA_minusP
+            EprimeP_res_plusA_minusP <--> Eprime_res_plusA_minusP + P
+            Eprime_res_plusA_minusP <--> E_res_plusA_minusP
+            E_res_plusA_minusP + B <--> EB_res_plusA_minusP
+            EB_res_plusA_minusP <--> EprimeQ_res_plusA_plusB_minusP_minusQ
+            EprimeQ_res_plusA_plusB_minusP_minusQ <-->
+                Eprime_res_plusA_plusB_minusP_minusQ + Q
+            Eprime_res_plusA_plusB_minusP_minusQ <--> E_res_plusA_plusB_minusP_minusQ
+            E_res_plusA_plusB_minusP_minusQ + C <--> EC_res_plusA_plusB_minusP_minusQ
+            EC_res_plusA_plusB_minusP_minusQ <--> EprimeR
+            EprimeR <--> Eprime + R
+            Eprime <--> E
+        end
+    end
+    _testhelper_test_reference_qssa(m)
+end
+
+@testset "an allosteric iso mechanism" begin
+    # The merged iso ordered bi-bi with its iso step's kinetic group :OnlyA, so that the
+    # inactive conformation cannot return Eprime to E, and :NonequalAI, so that the iso step
+    # runs at constants of its own in each conformation. At one and two catalytic subunits
+    # each law equals the steady state of the concerted network of its protomers
+    # (`_testhelper_protomer_rate`), and the compiled law equals it in Float64.
+    only_a = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        oligomeric_state: 2
+        steps: begin
+            E + A ⇌ EA                 :: EqualAI
+            EA + B <--> EprimePQ       :: EqualAI
+            EprimeQ + P ⇌ EprimePQ     :: EqualAI
+            Eprime + Q ⇌ EprimeQ       :: EqualAI
+            Eprime <--> E              :: OnlyA
+        end
+    end
+    nonequal = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        oligomeric_state: 2
+        steps: begin
+            E + A ⇌ EA                 :: EqualAI
+            EA + B <--> EprimePQ       :: EqualAI
+            EprimeQ + P ⇌ EprimePQ     :: EqualAI
+            Eprime + Q ⇌ EprimeQ       :: EqualAI
+            Eprime <--> E              :: NonequalAI
+        end
+    end
+    for (i, sub) in enumerate((_testhelper_single_subunit(only_a), only_a,
+                               _testhelper_single_subunit(nonequal), nonequal))
+        n = sub.allosteric.oligomeric_state
+        s = EnzymeRates.Derivation._solve(sub)
+        A = EnzymeRates.Derivation._law(sub, s)
+        rate = compile_rate_equation(sub)
+        rng = Random.MersenneTwister(i)
+        for _ in 1:3
+            point, concs, params = _testhelper_law_inputs(sub, s.fitted, rng)
+            oracle = setprecision(() -> _testhelper_protomer_rate(sub, point, concs; n),
+                                  BigFloat, 256)
+            law = _testhelper_evaluate_law(A, merge(params, concs))
+            @test abs(law - oracle) <= big(10)^-20 * abs(oracle)
+            c64, p64, keq64 = _testhelper_float64_inputs(s.fitted, params, concs,
+                                                         Tuple(metabolites(sub)))
+            @test isapprox(rate(c64, p64, keq64), Float64(oracle); rtol = 1e-8)
+        end
+    end
+end
+
 # ── Regression: every inactive-state parameter must be defined ──────────────
 # Allosteric mechanisms from an LDH `identify_rate_equation` run crashed with
 # `UndefVarError` on undefined I-state parameters: the I-state polynomials
@@ -1290,9 +1558,9 @@ _testhelper_generated_rate_return(m) =
 end
 
 @testset "the rate law's time per call grows at most in proportion to its size" begin
-    @test _testhelper_denominator_terms.(_testhelper_largest_enumerated_mechanisms) ==
+    @test _testhelper_denominator_term_count.(_testhelper_largest_enumerated_mechanisms) ==
           [396, 396, 396]
-    @test _testhelper_denominator_terms.(_testhelper_large_ter_bi_mechanisms) ==
+    @test _testhelper_denominator_term_count.(_testhelper_large_ter_bi_mechanisms) ==
           [589, 799, 858]
     for (i, m) in enumerate(vcat(_testhelper_largest_enumerated_mechanisms,
                                  _testhelper_large_ter_bi_mechanisms))
@@ -1300,7 +1568,7 @@ end
             m, collect(metabolites(m)); rng = Random.MersenneTwister(42))
         allocs, _ = _testhelper_test_rate_equation_performance(
             compile_rate_equation(m), params, Keq, concs)
-        n = _testhelper_denominator_terms(m)
+        n = _testhelper_denominator_term_count(m)
         (; law, per_row, allowed) = _testhelper_gate_readings(m)
         @test allocs == 0
         @test law < _testhelper_rate_equation_time_limit(n)
@@ -2257,9 +2525,9 @@ end
     # Roundtrip through the type-parameter form preserves everything.
     @test ER.Derivation._mechanism_from_sig(typeof(rate).parameters[1]) == m
 
-    # A regulator that no step binds is no part of a mechanism, so the init mechanism
-    # of a reaction that declares one compiles to the law of the reaction's without
-    # it.
+    # A regulator that no step binds is no part of a mechanism, so each init mechanism
+    # of a reaction that declares one compiles to the law of the reaction's without it:
+    # the ordinary seed first, then the two merged variants of its iso version.
     without_u = @enzyme_reaction begin
         substrates: S[C]
         products: P[C]
@@ -2269,10 +2537,13 @@ end
         products: P[C]
         competitive_inhibitors: U
     end
-    @test compile_rate_equation(
-        only(_testhelper_mechanisms(ER.Enumeration.init_mechanisms(with_u)))) ===
-          compile_rate_equation(
-              only(_testhelper_mechanisms(ER.Enumeration.init_mechanisms(without_u))))
+    laws_with = compile_rate_equation.(
+        _testhelper_mechanisms(ER.Enumeration.init_mechanisms(with_u)))
+    laws_without = compile_rate_equation.(
+        _testhelper_mechanisms(ER.Enumeration.init_mechanisms(without_u)))
+    @test length(laws_with) == length(laws_without) == 3
+    @test all(laws_with .=== laws_without)
+    @test !_testhelper_iso(ER.Enumeration.init_mechanisms(with_u)[1])
 end
 
 # ── Polynomials ───────────────────────────────────────────────────────────────────────

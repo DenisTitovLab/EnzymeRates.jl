@@ -29,7 +29,8 @@ never expanded either.
 
 Errors when
 - the reaction's metabolite names spell one string two ways (such as `Ac`, `CoA` and
-  `AcCoA`), so that two forms would share a name (first method);
+  `AcCoA`), so that two forms would share a name; `prime` counts as a name, since a form of
+  the second conformation is named `Eprime`, then what it binds (first method);
 - the reaction has no catalytic cycle: every route needs an isomerization converting more
   than three substrates, or more than three products counting a covalent residue as one
   (first method);
@@ -165,18 +166,19 @@ end
         -> Vector{Tuple{Set{Symbol},Set{Symbol},Set{Symbol}}}
 
 Every pattern of competition for a new inhibitor, as the substrates, the products and the
-existing inhibitors it competes with: at least one substrate, at least one product, and any
-subset of the existing inhibitors.
+existing inhibitors it competes with: at least one substrate or product, and any subset of
+the existing inhibitors.
 """
 function _inhibitor_competition_patterns(
     sub_names::Set{Symbol},
     prod_names::Set{Symbol},
     existing_inhibitors::Vector{Symbol},
 )
-    subs = _subsets(sort(collect(sub_names)))[2:end]
-    prods = _subsets(sort(collect(prod_names)))[2:end]
+    subs = _subsets(sort(collect(sub_names)))
+    prods = _subsets(sort(collect(prod_names)))
     inhs = _subsets(sort(existing_inhibitors))
-    [(Set(s), Set(p), Set(i)) for s in subs for p in prods for i in inhs]
+    [(Set(s), Set(p), Set(i)) for s in subs for p in prods for i in inhs
+     if !(isempty(s) && isempty(p))]
 end
 
 """
@@ -251,7 +253,7 @@ function _chain_flank_groups(am::Mechanisms.Mechanism)
     end
     out = Set{Int}()
     for k0 in eachindex(m.steps)
-        lone[k0] != 0 && _is_iso(m.steps[k0]) &&
+        lone[k0] != 0 && _is_isomerization(m.steps[k0]) &&
             !m.steps[k0].rapid_equilibrium || continue
         f1, f2 = flank.(k0, (m.steps[k0].from, m.steps[k0].to))
         f1 == 0 || f2 == 0 || union!(out, (f1, f2))
@@ -557,12 +559,12 @@ binding context, each a pair of edge lists. A context value is a ligand bound at
 context form (`_context_form`), the form's conformation or its covalent residual; it
 divides the edges whose context form carries it from the rest. A ligand is a name bound
 productively or as a modifier copy, so a reactant and its copy are two ligands, and a
-modifier separates a catalytic step from its inhibitor-bound mirror. The group's own bound
-ligand is no context. Both parts are nonempty, the first holds the group's first edge, each
-lists its edges in edge order, and values that divide alike give one bipartition. The
-bipartitions come in a fixed order, so the move's output is deterministic: by ligand
-(modifiers, then products, then substrates, each by name), then by conformation (by label),
-then by residual (by the names it adds, then those it subtracts).
+modifier separates a binding from its mirror between the modifier's complexes. The group's
+own bound ligand is no context. Both parts are nonempty, the first holds the group's first
+edge, each lists its edges in edge order, and values that divide alike give one
+bipartition. The bipartitions come in a fixed order, so the move's output is
+deterministic: by ligand (modifiers, then products, then substrates, each by name), then by
+conformation (by label), then by residual (by the names it adds, then those it subtracts).
 """
 function _context_bipartitions(c::CandidateMechanism, g::Int)
     m = c.mechanism.catalytic
@@ -665,8 +667,8 @@ The metabolites, the form records and the steps of the dead-end move's child of 
 - `c`'s metabolites, with `reg` after them unless it is one;
 - `c`'s records, with one complex after them per site, in the site's conformation and
   residual;
-- `c`'s steps in their groups, with each step between two sites mirrored between their
-  complexes in the step's own group, and one new group, after `c`'s, of the
+- `c`'s steps in their groups, with each plain binding between two sites mirrored between
+  their complexes, in the binding's own group, and one new group, after `c`'s, of the
   rapid-equilibrium bindings of `reg` at the sites.
 """
 function _dead_end_graph(c::CandidateMechanism, reg::Symbol, sites::Vector{Int})
@@ -682,8 +684,8 @@ function _dead_end_graph(c::CandidateMechanism, reg::Symbol, sites::Vector{Int})
         complex[f] = length(forms)
     end
     steps = copy(m.steps)
-    for e in m.steps
-        all(in(sites), (e.from, e.to)) || continue
+    for (k, e) in enumerate(m.steps)
+        all(in(sites), (e.from, e.to)) && _is_plain_binding(c, k) || continue
         push!(steps, Mechanisms.Step(complex[e.from], complex[e.to], e.taken_up,
                                      e.given_off, e.rapid_equilibrium, e.kinetic_group))
     end
@@ -730,22 +732,31 @@ The dead-end move: the children of candidate `c` that bind one more competitive 
 of `rxn`, one that `c` binds neither as a modifier copy nor at a regulatory site. A ligand
 of a regulatory site belongs there, so this move leaves it out, while the regulator move
 (`_expand_add_allosteric_regulator`) takes a name bound as a copy. Each competition pattern
-(`_inhibitor_competition_patterns`) places the inhibitor at the forms where a metabolite it
-competes with is free (`_forms_where_free`): a substrate or product on a productive step,
-an existing inhibitor at its own binding. The placement leaves out each form that holds,
-productively, every substrate, every product or a substrate or product the inhibitor
-competes with, and each form that holds an inhibitor it competes with. A reactant declared
-as a competitive inhibitor binds as a copy at a dead-end site of its own, so a form that
-carries only the copy of M is a site for an inhibitor that competes with M.
+(`_inhibitor_competition_patterns`: at least one substrate or product, and any of the
+inhibitors `c` binds) places the inhibitor at the forms where a metabolite it competes with
+is free (`_forms_where_free`): a substrate or product on a productive step, an existing
+inhibitor at its own binding. The placement leaves out each form that holds, productively,
+every substrate, every product or a substrate or product the inhibitor competes with, and
+each form that holds an inhibitor it competes with. So in an iso mechanism the inhibitor
+binds `E` forms, `Eprime` forms or both, as the metabolites it competes with do, and a
+placement may be one form alone. A reactant M declared as a competitive inhibitor binds as
+a copy at a dead-end site of its own, which the placement does not count as M held
+productively, so an inhibitor that competes with M may bind a form that carries the copy.
+The copy of M binds none of the forms where M itself is free, though it may compete with
+M: its complex there would have the composition of one the mechanism holds or one a fused
+step stands for.
 
 Each eligible inhibitor and each distinct nonempty placement give at most one child of a
 plain `c` and at most three of an allosteric one, the new group `:EqualAI`, `:OnlyA` and
 `:OnlyI` in that order (`_dead_end_graph`, `_dead_end_children`). The inhibitor binds
 every form of the placement at rapid equilibrium, in one new kinetic group (one new
-constant). Each step between two placed forms is mirrored between their complexes, in the
-step's own group. The move drops a child in which a kinetic group that binds a competitive
-inhibitor runs in neither conformation or binds it redundantly: either way data cannot
-determine its constant.
+constant). Each plain binding between two placed forms (`_is_plain_binding`) is mirrored
+between their complexes, in the binding's own group. No other step is, so the inhibitor's
+complexes only bind and release, as a substrate–product dead-end complex does: they run no
+chemistry, and the enzyme never turns over with the inhibitor bound. They change no
+conformation, since no plain binding the enumerator builds changes one. The move drops a
+child in which a kinetic group that binds a competitive inhibitor runs in neither
+conformation or binds it redundantly: either way data cannot determine its constant.
 """
 function _expand_add_dead_end_regulator(c::CandidateMechanism,
                                         rxn::Mechanisms.EnzymeReaction)
@@ -762,8 +773,8 @@ function _expand_add_dead_end_regulator(c::CandidateMechanism,
     productive = [Set(f.productive) for f in c.forms]
     inhibiting = [Set(f.copies) for f in c.forms]
 
-    # The sites of each competition pattern in form order, once each in pattern order.
-    placements = Vector{Int}[]
+    # The sites of each competition pattern, in form order.
+    pattern_sites = Vector{Int}[]
     for (comp_subs, comp_prods, comp_inhibitors) in
             _inhibitor_competition_patterns(sub_names, prod_names, collect(bound_regs))
         comp_reactants = union(comp_subs, comp_prods)
@@ -774,17 +785,24 @@ function _expand_add_dead_end_regulator(c::CandidateMechanism,
         for inh in comp_inhibitors
             target_forms .|= _forms_where_free(c, inh, true)
         end
-        push!(placements, [f for f in findall(target_forms)
-                           if !issubset(sub_names, productive[f]) &&
-                              !issubset(prod_names, productive[f]) &&
-                              isempty(intersect(productive[f], comp_reactants)) &&
-                              isempty(intersect(inhibiting[f], comp_inhibitors))])
+        push!(pattern_sites, [f for f in findall(target_forms)
+                              if !issubset(sub_names, productive[f]) &&
+                                 !issubset(prod_names, productive[f]) &&
+                                 isempty(intersect(productive[f], comp_reactants)) &&
+                                 isempty(intersect(inhibiting[f], comp_inhibitors))])
     end
-    unique!(filter!(!isempty, placements))
 
     results = CandidateMechanism[]
-    for reg in eligible_regs, sites in placements
-        append!(results, _dead_end_children(c.mechanism, _dead_end_graph(c, reg, sites)...))
+    for reg in eligible_regs
+        # The forms where `reg` is free on a productive step: none for a foreign
+        # inhibitor, so only a reactant's copy loses sites here.
+        reactant_free = _forms_where_free(c, reg, false)
+        placements = unique!(filter!(!isempty, [filter(f -> !reactant_free[f], sites)
+                                                for sites in pattern_sites]))
+        for sites in placements
+            append!(results,
+                    _dead_end_children(c.mechanism, _dead_end_graph(c, reg, sites)...))
+        end
     end
     results
 end

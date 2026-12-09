@@ -1002,6 +1002,13 @@ function _testhelper_phantom_map_holds(am; rng)
     end
 end
 
+# The record read from a form's name, by the name, the reactants and the metabolites of its
+# mechanism. The suite reads a few thousand names 2.5 million times; a record is never
+# changed, so the candidates of one reaction share them.
+const _testhelper_form_records =
+    Dict{Tuple{Symbol, Vector{Symbol}, Vector{Symbol}},
+         EnzymeRates.Enumeration._FormRecord}()
+
 """
 The candidate (`Enumeration.CandidateMechanism`) of the mechanism `m`, plain or
 allosteric, written by hand, to hand to `candidate_mechanisms` or a move as a parent. Its
@@ -1017,31 +1024,36 @@ plain mechanism.
 function _testhelper_candidate(m::EnzymeRates.Mechanism)
     cm = m.catalytic
     reactants = cm.metabolites[[cm.substrates; cm.products]]
-    # What each piece of a name's bound part may be: (text, metabolite, copy).
-    pieces = [[(String(x), x, false) for x in reactants];
-              [(String(x) * "mod", x, true) for x in reactants];
-              [(String(x), x, true) for x in cm.metabolites if !(x in reactants)]]
     records = map(cm.enzyme_forms) do form
-        name = String(form)
-        head, residual = occursin("_res", name) ?
-                         split(name, "_res"; limit = 2) : (name, "")
-        terms = split(residual, '_'; keepempty = false)
-        all(t -> startswith(t, "plus") || startswith(t, "minus"), terms) ||
-            error("_testhelper_candidate: cannot read the residual of the form $name")
-        adds = Symbol[Symbol(chopprefix(t, "plus")) for t in terms if startswith(t, "plus")]
-        subtracts = Symbol[Symbol(chopprefix(t, "minus"))
-                           for t in terms if startswith(t, "minus")]
-        label = match(r"^[A-Z][a-z0-9]*", head)
-        label === nothing && error("_testhelper_candidate: the form $name has no label")
-        readings = [(head[1:i], bound) for i in 1:ncodeunits(label.match)
-                    for bound in _testhelper_bound_readings(head[(i + 1):end], pieces)]
-        length(readings) == 1 ||
-            error("_testhelper_candidate: the form name $name reads " *
-                  "$(length(readings)) ways under the naming rule, not one")
-        text, bound = only(readings)
-        EnzymeRates.Enumeration._FormRecord(
-            Symbol(text), sort!(Symbol[x for (x, copy) in bound if !copy]),
-            sort!(Symbol[x for (x, copy) in bound if copy]), sort!(adds), sort!(subtracts))
+        get!(_testhelper_form_records, (form, reactants, cm.metabolites)) do
+            # What each piece of a name's bound part may be: (text, metabolite, copy).
+            pieces = [[(String(x), x, false) for x in reactants];
+                      [(String(x) * "mod", x, true) for x in reactants];
+                      [(String(x), x, true) for x in cm.metabolites if !(x in reactants)]]
+            name = String(form)
+            head, residual = occursin("_res", name) ?
+                             split(name, "_res"; limit = 2) : (name, "")
+            terms = split(residual, '_'; keepempty = false)
+            all(t -> startswith(t, "plus") || startswith(t, "minus"), terms) ||
+                error("_testhelper_candidate: cannot read the residual of the form $name")
+            adds = Symbol[Symbol(chopprefix(t, "plus"))
+                          for t in terms if startswith(t, "plus")]
+            subtracts = Symbol[Symbol(chopprefix(t, "minus"))
+                               for t in terms if startswith(t, "minus")]
+            label = match(r"^[A-Z][a-z0-9]*", head)
+            label === nothing &&
+                error("_testhelper_candidate: the form $name has no label")
+            readings = [(head[1:i], bound) for i in 1:ncodeunits(label.match)
+                        for bound in _testhelper_bound_readings(head[(i + 1):end], pieces)]
+            length(readings) == 1 ||
+                error("_testhelper_candidate: the form name $name reads " *
+                      "$(length(readings)) ways under the naming rule, not one")
+            text, bound = only(readings)
+            EnzymeRates.Enumeration._FormRecord(
+                Symbol(text), sort!(Symbol[x for (x, copy) in bound if !copy]),
+                sort!(Symbol[x for (x, copy) in bound if copy]), sort!(adds),
+                sort!(subtracts))
+        end
     end
     EnzymeRates.Enumeration.CandidateMechanism(m, records)
 end
@@ -1991,10 +2003,14 @@ function _testhelper_epath_verdict(m; rng, face::Set{Symbol} = Set{Symbol}(),
         speeds = _testhelper_draw_speeds(am, rng)
         outcomes, ends = Symbol[], BigFloat[]
         for d in directions
+            # The five orders of the limits ask for the network at the same values of ε.
+            built = Dict{BigFloat, _testhelper_Network}()
             function _testhelper_eps_network(ε)
-                _testhelper_network(am, point, c0; speeds, mode = :vanish, ε,
-                                    potentials = d.potentials, sigma = d.sigma,
-                                    theta = d.theta, reading = switch_off)
+                get!(built, ε) do
+                    _testhelper_network(am, point, c0; speeds, mode = :vanish, ε,
+                                        potentials = d.potentials, sigma = d.sigma,
+                                        theta = d.theta, reading = switch_off)
+                end
             end
             nw = _testhelper_eps_network(big(10)^-2)
             _testhelper_steady_rate(nw; Λ = big(1.0)).nclasses > 1 && return :nonunique
@@ -2617,6 +2633,48 @@ function _testhelper_evaluate_law(A::EnzymeRates.Derivation._AlloLaw,
         QI, DI = value(A.inactive.Q), value(A.inactive.D)
         value(A.H) * (fI^n * QA * DA^(n - 1) * WA + L * fA^n * QI * DI^(n - 1) * WI) /
             (fI^n * DA^n * WA + L * fA^n * DI^n * WI)
+    end
+end
+
+"""
+    _testhelper_denominator_terms(m, metabolite_order) -> Set{String}
+
+The monomials of the denominator of the rate law of the plain mechanism `m`, each written
+over `metabolite_order` (every metabolite of `m`, in the order a monomial names them) like
+`"A·P^2·Q"`, the constant term as `""`. They are read from the law's values, not from the
+package's printed law: at random constants, `(∏ substrates − ∏ products / Keq) / v` is
+interpolated on the grid `1:3` of each concentration by a polynomial of degree at most 2 in
+each, in 256-bit BigFloat, the precision of `_testhelper_evaluate_law`. Errors when the
+interpolant misses it off the grid, as it does when the denominator is no such polynomial
+or the numerator holds more than the mass-action factor.
+"""
+function _testhelper_denominator_terms(m, metabolite_order)
+    setprecision(BigFloat, 256) do
+        rng = Random.MersenneTwister(1)
+        params, Keq = _testhelper_random_independent_params(m; rng)
+        law = EnzymeRates.Derivation._memo_law(m)
+        g = _testhelper_graph(m)
+        function _testhelper_denominator(x)
+            env = Dict{Symbol, BigFloat}(k => v for (k, v) in pairs(params))
+            env[:Keq] = Keq
+            merge!(env, Dict(zip(metabolite_order, x)))
+            (prod(env[s] for s in g.substrates) - prod(env[p] for p in g.products) / Keq) /
+                _testhelper_evaluate_law(law, env)
+        end
+        n = length(metabolite_order)
+        exponents = vec(collect(Iterators.product(ntuple(_ -> 0:2, n)...)))
+        monomials(x) = [prod(x .^ e) for e in exponents]
+        grid = [BigFloat.(1 .+ collect(e)) for e in exponents]
+        coefficients = permutedims(reduce(hcat, monomials.(grid))) \
+                       _testhelper_denominator.(grid)
+        tol = big(10)^-60 * maximum(abs, coefficients)
+        x = [big(3) / 2 + big(i) / 7 for i in 1:n]
+        abs(monomials(x)' * coefficients - _testhelper_denominator(x)) <= tol ||
+            error("the denominator of $m is no polynomial of degree at most 2 in each " *
+                  "metabolite, or its numerator holds more than the mass-action factor")
+        Set(join((e == 1 ? "$s" : "$s^$e" for (s, e) in zip(metabolite_order, ex) if e > 0),
+                 "·")
+            for (ex, c) in zip(exponents, coefficients) if abs(c) > tol)
     end
 end
 
@@ -5708,11 +5766,29 @@ function _testhelper_is_fused(c, e)
       sort!([_testhelper_bound(f); x]) == sort!(_testhelper_bound(t)))
 end
 
-# Whether `m` holds an isomerization step. It reads the graph's steps, not
-# `_testhelper_graph`: the population tests call it on every child of two expansion
-# levels, where building the test reader each time would dominate their run time.
-_testhelper_holds_iso(m) =
-    any(EnzymeRates.Mechanisms._is_iso, m.catalytic.steps)
+# Whether the mechanism `m`, or that of the candidate `c`, is an iso mechanism: some form
+# of it is on the second conformation, Eprime.
+_testhelper_iso(m::EnzymeRates.Mechanism) =
+    any(f -> startswith(String(f), "Eprime"), m.catalytic.enzyme_forms)
+_testhelper_iso(c::EnzymeRates.Enumeration.CandidateMechanism) =
+    _testhelper_iso(c.mechanism)
+
+# Whether the candidate `c`, or the candidate of the mechanism `m`
+# (`_testhelper_candidate`), holds a chemistry isomerization, as a seed does: an
+# isomerization that is not an iso step.
+_testhelper_holds_chemistry(c::EnzymeRates.Enumeration.CandidateMechanism) =
+    any(s -> EnzymeRates.Enumeration._is_isomerization(s) &&
+             !EnzymeRates.Enumeration._is_iso_step(c.forms, s), c.mechanism.catalytic.steps)
+_testhelper_holds_chemistry(m::EnzymeRates.Mechanism) =
+    _testhelper_holds_chemistry(_testhelper_candidate(m))
+
+# The number of iso steps (`_is_iso_step`) of the candidate `c`, or of the candidate of the
+# mechanism `m` (`_testhelper_candidate`).
+_testhelper_iso_steps(c::EnzymeRates.Enumeration.CandidateMechanism) =
+    count(s -> EnzymeRates.Enumeration._is_iso_step(c.forms, s),
+          c.mechanism.catalytic.steps)
+_testhelper_iso_steps(m::EnzymeRates.Mechanism) =
+    _testhelper_iso_steps(_testhelper_candidate(m))
 
 # The rapid-equilibrium flags of each kinetic group's edges of `m`, group by group.
 _testhelper_group_flags(m) = (cm = m.catalytic;

@@ -8,35 +8,87 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
 ## Known issues
 
 - **The ter-ter starting set is large to hold.**
-  The ter-ter `init_mechanisms` testset (`test/Enumeration/test_starting_mechanisms.jl`)
-  keeps 251,107 mechanisms, which hold 723 MiB of live heap (3,019 bytes each). Its call
-  peaks at 1.83 GiB resident (1.82-1.83) and takes 61.9 s (60.4-62.0), 27.6 s of it in
-  garbage collection, against a time limit of 400 s that excludes garbage collection.
-  `candidate_mechanisms` on the ter-ter reaction returns 271,621 candidates in 104.0 s
-  (103.2-104.5), 56.9 s of it in garbage collection, peaks at 2.09 GiB resident
-  (2.09-2.10), and its result holds 930 MiB. These are medians of three runs, ranges in
-  brackets, by `claude-scratchpad/lean-mechanism-spike/gate/measure_terter.jl` on the
-  maintainer's machine (a fresh process per run under `--startup-file=no` and
-  `--heap-size-hint=2500M`, Julia 1.13.4, a warm-up on ter-bi). The testset "the
-  enumeration holds and allocates a bounded number of bytes" in the same file bounds the
-  bytes each candidate of the bi-bi starting set holds (`Base.summarysize`), and the bytes
-  that set and one expansion allocate; the ter-ter testset bounds the bytes its call
-  allocates. Two options may cut the time, by amounts not
-  measured on the mechanisms as stored: keep already-sorted input vectors instead of
+  `init_mechanisms` on the ter-ter reaction `A[C] + B[N] + D[X] → P[C] + Q[N] + R[X]`
+  returns 269,917 mechanisms: 251,107 ordinary ones, without an iso step, and 18,810 iso
+  mechanisms. Run after a warm-up (Julia 1.13.4, `--heap-size-hint=3000M`, 2026-12-07), the
+  call takes 63 s, 25 s of it in garbage collection; outside it, 38 s against 34 s for the
+  251,107 alone. It allocates 87 GiB against 81 GiB and leaves 1,878 MiB live after a
+  full collection, against 1,488 MiB; the process peaked at 1.98 GiB resident. These
+  readings are of a probe in one process, after a warm-up on ter-bi and the call with
+  shared sites. A second probe that also built the starting set of the ping-pong bi-bi
+  with an allosteric regulator required before the warm-up read 67 s, 29 s of it in
+  garbage collection, 87 GiB and a peak of 2.06 GiB.
+  The testset "init_mechanisms on ter-ter within its time and allocation budgets"
+  (`test/Enumeration/test_starting_mechanisms.jl`) runs this call and pins the 269,917 and
+  the 18,810, under the bounds it has on `main`: 400 s outside garbage collection and
+  112 GiB allocated. In a run of that test file on Julia 1.13.4 under
+  `--heap-size-hint=2500M` (2026-12-08) the call took 84 s, 44 s of it in garbage
+  collection, allocated 86.9 GiB, and the process had peaked at 2.15 GiB by its end; on
+  1.11.9, in a process of its own, it took 60 s, 17 s of it in garbage collection, and
+  allocated 95.6 GiB. Between 2026-12-07 and the rules for dead-end complexes (stated in
+  the sub-entry on the suite's peak, below) the suite did not run this call, which then
+  returned 554,113 mechanisms and took 225 s of the suite's 18 minutes.
+  The testset "init_mechanisms on ter-ter with shared sites: counts" (same file) pins the
+  starting set of the same reaction with
+  `shared_catalytic_site: (A, P), (B, Q), (D, R)`, as a user who knows the chemistry
+  declares it: 70,297 mechanisms, 7,374 of them iso. Its call takes 9.9 s, 2.0 s of it in
+  garbage collection, on Julia 1.13.4 and 12.1 s, 2.3 s of it, on 1.11.9; it allocates
+  20.0 GiB on 1.13.4 and 22.2 GiB on 1.11.9, and its result holds 184 MiB.
+  At 0.11.1, before the iso mechanisms, the 251,107 held
+  723 MiB of live heap (3,019 bytes each), and the call peaked at 1.83 GiB resident
+  (1.82-1.83) and took 61.9 s (60.4-62.0), 27.6 s of it in garbage collection;
+  `candidate_mechanisms` on the
+  ter-ter reaction returned 271,621 candidates in 104.0 s (103.2-104.5), 56.9 s of it in
+  garbage collection, peaked at 2.09 GiB resident (2.09-2.10), and its result held
+  930 MiB. These 0.11.1 numbers are medians of three runs, ranges in brackets, by
+  `claude-scratchpad/lean-mechanism-spike/gate/measure_terter.jl` on the maintainer's
+  machine (a fresh process per run under `--startup-file=no` and
+  `--heap-size-hint=2500M`, Julia 1.13.4, a warm-up on ter-bi); `candidate_mechanisms` on
+  ter-ter was not measured with the iso mechanisms. The testset "the enumeration holds and
+  allocates a bounded number of bytes" in the same file bounds the bytes each candidate of
+  the bi-bi starting set holds (`Base.summarysize`), the ordinary and the iso ones apart,
+  and the bytes that set and one expansion allocate; the ter-ter testset bounds the bytes
+  its call allocates. Two options may cut the time, by amounts not measured on the
+  mechanisms as stored: keep already-sorted input vectors instead of
   copying them, so that a mechanism shares the caller's vectors; and reuse the variants the
   flip search in `_seed_variants` already builds.
-  - **On Julia 1.11 the full suite can peak above 4 GB.**
-    With the full-suite command in `.claude/CLAUDE.md`, Julia 1.11.9 peaked at 4.12-4.15 GB
-    (3.84-3.86 GiB) in two runs; Julia 1.12 and 1.13 peaked at 4.0 and 3.8 GB in one run
-    each, when the stored facts grew the retained mechanisms (2.6-3.0 and 2.6-2.7 GB before
-    them). The ter-ter `init_mechanisms` testset
-    (`test/Enumeration/test_starting_mechanisms.jl`) leaves about 1 GB of garbage. No test
-    value retains the garbage: a full collection after the testset frees it (live bytes fall
-    from 0.94 to 0.055 GiB). CI runs Julia 1.11 only in the lower-bound job, on a runner
-    with more memory, so nothing checks the compat floor against the 4 GB that
+  - **The full suite peaks at about 3.6 GB, and peaked above 4 GB in one process.**
+    Under the full-suite command of `.claude/CLAUDE.md`, with the three oracle test files in
+    a process of their own (`test/runtests.jl`), the largest process peaked at 3.57 GB (3.33
+    GiB) in one run on 2026-12-08, Julia 1.13.4, with the ter-ter call without shared sites
+    back in the suite; the main test process had peaked at 2.23 GiB by the end of that
+    call's testset. On 2026-12-07, with the ter-ter reaction with shared sites in that
+    call's place, the largest process peaked at 3.34 GB (3.12 GiB) in one run under the
+    rules for dead-end complexes, and the larger of the two test processes at 3.39 GB (3.16
+    GiB) in one run before them. The rules for dead-end complexes, of 2026-12-07, are four:
+    a substrate–product dead-end complex sits only on a conformation (`E` or `Eprime`) that
+    binds its metabolites; a competitive inhibitor may compete with a substrate alone or a
+    product alone; only plain bindings are mirrored between an inhibitor's complexes; and a
+    reactant declared its own competitive inhibitor binds no form where the reactant itself
+    is free (`_expand_substrate_product_dead_ends`, `_inhibitor_competition_patterns`,
+    `_dead_end_graph` and `_expand_add_dead_end_regulator`, `src/Enumeration/`). In the run
+    of 2026-12-07 under the rules, GNU time read the peak of the largest process and cannot
+    say which; the main test process had peaked at 1.51 GiB by the end of the ter-ter
+    testset with shared sites, so the oracle process or a later test file set the peak. The
+    figures that follow are of the suite in one process.
+    With every test file run in one process under TestEnv with `--check-bounds=yes
+    --heap-size-hint=2500M`, Julia 1.13.4 peaked at 4.38 GB (4.08 GiB) on 2026-12-07; by
+    the end of the ter-ter testset with shared sites the process had peaked at 2.39 GiB,
+    so later test files set the peak. With the ter-ter reaction without shared sites the
+    full-suite command in `.claude/CLAUDE.md` peaked at 4.61 GB (4.29 GiB) on 2026-12-05,
+    and the process had peaked at 4.32 GB (4.02 GiB) by the end of that testset; `main`
+    without the iso mechanisms (3b64a802) peaked at 4.24 GB (3.95 GiB). Earlier, Julia
+    1.11.9 peaked at 4.12-4.15 GB (3.84-3.86 GiB) in two runs; Julia 1.12 and 1.13 peaked
+    at 4.0 and 3.8 GB in one run each, when the stored facts grew the retained mechanisms
+    (2.6-3.0 and 2.6-2.7 GB before them). The ter-ter `init_mechanisms` testset
+    (`test/Enumeration/test_starting_mechanisms.jl`) then left about 1 GB of garbage. No
+    test value retained the garbage: a full collection after the testset freed it (live
+    bytes fell from 0.94 to 0.055 GiB). CI runs Julia 1.11 only in the lower-bound job, on
+    a runner with more memory, so nothing checks the compat floor against the 4 GB that
     `.claude/CLAUDE.md` sets aside for the suite.
-  - **macOS CI takes 23-39 minutes for the tests, up from about 8.**
-    Ubuntu and Windows stay at 15-17 minutes. The macOS runner has 7 GiB against their 16.
+  - **macOS CI took 23-39 minutes for the tests in November 2026, up from about 8.**
+    In the runs from pull request #98 to #109, Ubuntu and Windows took 15-17 minutes. The
+    macOS runner has 7 GiB against their 16.
     Before pull request #109, in one instrumented run its heap reached 5.5 GiB with 3.0 GiB
     resident, and the enumeration test file took 1,165 s, 600 s of it in garbage
     collection, against 273 s on Ubuntu; a `--heap-size-hint=2500M` on macOS gave 25.6 and
@@ -58,7 +110,81 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
     allocated agreed to within 2.5%, so these bytes do not explain a slow macOS run. In that
     run the ter-ter call spent 170 s outside garbage collection and 116 s in it on macOS,
     against 83 s and 21 s on Ubuntu, and macOS peaked at 2.8 GiB resident against
-    3.0-3.6 GiB elsewhere. The cause of the slow macOS runs is not known.
+    3.0-3.6 GiB elsewhere. The cause of the slow macOS runs is not known. One candidate,
+    not tested on macOS: BigFloat and BigInt arithmetic raises the collector's count of
+    the heap without raising the memory held (the next entry), and in the instrumented
+    run above the heap was counted at 5.5 GiB with 3.0 GiB resident. On `main` on
+    2026-12-04 macOS took less time than Ubuntu and Windows (the next entry gives the
+    times). For the maintainer: does this entry still describe a macOS problem?
+- **CI has not run the suite with the iso mechanisms, so its time there is not known.**
+  Locally, under the full-suite command of `.claude/CLAUDE.md`, the suite ran 100,521
+  tests in 12m06s in one run on 2026-12-08 under the rules for dead-end complexes (stated
+  in the entry on the suite's peak above), Julia 1.13.4, 2m14s of it for the 18,459 tests
+  of the three oracle test files in a process of their own and 86 s for the
+  `init_mechanisms` call on the ter-ter reaction without shared sites (the first entry),
+  back in the suite that day. The day before, with the ter-ter reaction with shared sites
+  in that call's place, it ran 100,514 tests in 9m15s, 2m08s of it for the oracle files:
+  the ter-ter call costs the suite 2m50s, the call itself and the collection of what it
+  leaves. Before those rules it ran
+  112,238 tests in 11m46s, 2m26s of it for the oracle files. Before that day's changes to
+  the tests it took 15m49s (every test file in one process under TestEnv with
+  `--check-bounds=yes --heap-size-hint=2500M`, 112,237 tests, peak 4.38 GB), and `main`
+  without the iso mechanisms (3b64a802) took 10m54s of tests under that harness and
+  peaked at 4.24 GB (3.95 GiB). With the ter-ter reaction without shared sites (the first
+  entry) the suite took 18m19s. Two things brought the 15m49s down, neither dropping a
+  test:
+  - *A process for the oracle files.* On Julia 1.13.4 BigFloat and BigInt arithmetic
+    raises the garbage collector's count of the heap and not the memory the process
+    holds: per operation by 40 bytes for `BigFloat ^ BigFloat`, 24 for `exp` of a BigFloat
+    and for a BigInt product or remainder, and none for BigFloat `+ - * /`. After
+    `test/Derivation/test_allosteric_rate_equation_correctness_guard.jl` the count stood
+    at 1,753 MiB after a full collection, from 400 MiB, with the peak resident memory
+    unchanged. Under `--heap-size-hint=2500M` the files that followed then collected
+    almost constantly: `init_mechanisms` on the ter-ter reaction with shared sites took
+    20.0 s (4.5 s collecting) in a fresh process and 34.7 s (19.0 s) after a BigInt loop
+    had raised the count, and 20.5 s either way without the hint. Collection was 270 of
+    the suite's 945 s. `test/runtests.jl` now runs that file,
+    `test/Derivation/test_rate_equation_correctness_guard.jl` and `test/test_oracles.jl`
+    in a second process. Which calls of the oracles raise the count most is not found.
+  - *Test helpers that repeated work.* `_testhelper_candidate` (`test/testhelpers.jl`)
+    read each form's name again on each of its 2.5 million calls and now remembers the
+    record of a name; `_testhelper_epath_verdict` (same file) built each network of an
+    oracle path once per order of the two limits and now builds it once; and
+    `_testhelper_reached_versions` (`test/Enumeration/test_expansion_moves.jl`) asked the
+    guard about each child its testset meets, and now asks once per mechanism of each
+    call: 35,780 times for 124,040 children.
+
+  The seconds per testset below were measured before these changes and before the rules
+  for dead-end complexes. The extra time then went to the testsets that build or sample
+  whole starting sets. The iso mechanisms then about doubled the unregulated starting set
+  (`init_mechanisms` gave 420 bi-bi mechanisms beside 239 ordinary ones, and 571
+  ping-pong bi-bi ones beside 264) and tripled one with a regulator: an iso mechanism has
+  a kinetic group or two more, and the tagging move gives a version for each set of
+  groups, so the 14,078 starting mechanisms of the ping-pong bi-bi with a required
+  regulator became 43,776. Under the rules the iso mechanisms add 27 to the 239 (1.11
+  times) and 75 to the 264 (1.28 times), and the set with the regulator holds 22,074
+  (1.57 times the 14,078). In seconds on `main` and on this branch, from that
+  harness: in `test/Enumeration/test_expansion_moves.jl`, "to_allosteric and
+  change_allo_state reach every irreducible version" 55 and 147, "catalytic moves on
+  bi-bi to depth 2: counts and both rules on every child" 15 and 52, and
+  "change_allo_state gains a constant on mechanisms with two regulators", which then
+  built 73,004 starting mechanisms (29,600 now) to sample 8, 4 and 25; in
+  `test/Enumeration/test_starting_mechanisms.jl`, "init_mechanisms" 91 and 35, and
+  "starting mechanisms of the ping-pong bi-bi with R required", which builds the
+  starting set once for its two testsets, 14 for the two on `main` and 45, though it took
+  14 s in a focused run of the file; in
+  `test/Derivation/test_allosteric_rate_equation_correctness_guard.jl`, "sampled
+  taggings: the energy-level rule agrees with the oracles" 46 and 79; in
+  `test/test_oracles.jl`, "ping-pong seeds' tagging children are admitted, distinct and
+  oracle-checked" 6 and 32. On CI without the iso mechanisms (`main`,
+  2026-12-04) the test step took 20 minutes on macOS, 27 on Ubuntu and 44 on Windows,
+  against a job limit of 60. CI runners have taken 1.6 to 2.9 times as long as the local
+  machine on the ter-ter call without shared sites, and a macOS runner 8.7 times. The
+  test and Downgrade jobs keep `main`'s limit of 60 minutes, and CI has not run with the
+  iso mechanisms: the suite takes 12m06s locally against `main`'s 10m54s of tests, so the
+  first run will show whether Windows, at 44 minutes on `main`, stays inside the limit.
+  One option was not taken and is the maintainer's: draw smaller samples of
+  iso mechanisms in the sampled testsets, which check fewer mechanisms.
 - **A steady-state step that only reaches dead-end forms fits both rate constants.**
   When a steady-state step's only role is to reach forms that lead nowhere else, as
   `EI + J <--> EJ + I` does when `EJ` binds nothing more, no net flux crosses it, so
@@ -102,13 +228,20 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
     readings. 441 gate mechanisms are too large to search. The 33 among them with no
     consistent built reading are rejected with `_TOO_MANY_READINGS`, whatever their law: 27
     of the 2,000 ter-ter taggings, 2 of 3,000 ter-bi, 1 of 3,000 bi-ter and 3 of the
-    admission tests' mechanisms. No starting mechanism is left without an allosteric child:
-    with no regulator declared and one subunit, each of the 5,158 starting mechanisms of the
-    census ter-bi reaction `A[C] + B[N] + D[X] → P[CN] + Q[X]` (`candidate_mechanisms(rxn)`,
-    which replaces each degenerate one of its 4,885 `init_mechanisms` by its flip children)
-    gets at least one from `candidate_mechanisms(rxn, parent)`, a median of 26 (measured
-    2026-11-25). Raising the caps costs time: the slowest guard call, on a ter-bi mechanism
-    of 25 steps with 2,157 pairs, takes 0.3 s.
+    admission tests' mechanisms. Of the children the moves give the starting mechanisms of
+    `A[C] + B[N] → P[C] + Q[N]` with the competitive inhibitors A and I declared, 8,167 of
+    the ordinary ones (those without an iso step) and 1,499 of the iso ones, the guard
+    rejects none with `_TOO_MANY_READINGS` (testset "754 of 8167 ordinary and 156 of 1499
+    iso children fail the guard; only an inhibitor's group is :OnlyI",
+    `test/test_oracles.jl`). At 0.11.1, on the ordinary mechanisms, no
+    starting mechanism was left without an allosteric child: with no regulator declared
+    and one subunit, each of the 5,158 starting mechanisms of the census ter-bi reaction
+    `A[C] + B[N] + D[X] → P[CN] + Q[X]` (`candidate_mechanisms(rxn)`, which replaces each
+    degenerate one of its 4,885 `init_mechanisms` by its flip children) got at least one
+    from `candidate_mechanisms(rxn, parent)`, a median of 26 (measured 2026-11-25); the iso
+    ones were not counted. Raising the
+    caps costs time: the slowest guard call, on a ter-bi mechanism of 25 steps with 2,157
+    pairs, takes 0.3 s.
   - **Refused as a bridge.** The face condition refuses vanishing transitions that open a
     faster route between two of the law's forms when it cannot prove the route harmless.
     Gate entry 53246, a ter-ter tagging that holds an excluded rapid-equilibrium step that
@@ -131,11 +264,12 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
     branch, admitted nothing in any population. A wider rule could also give the test for
     hyperbolic laws something to drop. Above one subunit the enumerator returns no mechanism
     whose conformations' laws are not hyperbolic (`_hyperbolic_where_required`,
-    `src/Enumeration/candidate_mechanism_type.jl`), and today that drops nothing that
-    `_enumerator_keeps` keeps: every one of the 13,678 state assignments it keeps on the
-    bi-bi starting mechanisms with hyperbolic schemes passes `_hyperbolic_catalysis` at two
-    subunits, and every one of 7,846 on mechanisms with an inhibitor, but only because the
-    guard refuses the assignments that would fail it.
+    `src/Enumeration/candidate_mechanism_type.jl`), and at 0.11.1, before the iso
+    mechanisms, that dropped nothing that `_enumerator_keeps` keeps: every one of the
+    13,678 state assignments it kept on the bi-bi starting mechanisms with hyperbolic
+    schemes passed `_hyperbolic_catalysis` at two subunits, and every one of 7,846 on
+    mechanisms with an inhibitor, but only because the guard refused the assignments that
+    would fail it.
   - **Refused by a face check though the rate equals the law's.** Of the mechanisms of 8
     steps or fewer that a face check refuses, sampled 40 per population, these have a limit
     along corner directions under some consistent reading: 9 of 40 `:OnlyA` taggings of the
@@ -156,7 +290,8 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   arguments, not proofs, that the face condition with them suffices under every reading. A
   wrong law the guard admitted would not show in a fit: it is a smooth function that can fit
   well, with a wrong mechanism label and unreliable extrapolation toward the face where it
-  fails. The protection is a gate run once on the guard as built. It ran the guard on 78,554
+  fails. The protection is a gate run once on the guard as built, before the iso
+  mechanisms. It ran the guard on 78,554
   mechanisms in ten populations: `:OnlyA` taggings of the uni-uni, bi-bi and ping-pong
   starting mechanisms (9,616), taggings with an `:OnlyI` group (43,311), ter-ter taggings
   (2,000), taggings of the bi-bi split children with the chemistry and some bindings
@@ -180,15 +315,17 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
 - **An allosteric ping-pong whose covalent forms empty only by binding B cannot stop both
   half-reactions.**
   PDH and OGDH are ping-pong and allosteric, so allosteric ping-pong must stay in the
-  search. On 10 of the 39 ping-pong starting mechanisms of the bi-bi reaction
-  `A[CX] + B[N] → P[C] + Q[NX]`, the guard rejects the version that tags both
+  search. On 10 of the 39 ping-pong starting mechanisms without an iso step of the bi-bi
+  reaction `A[CX] + B[N] → P[C] + Q[NX]`, the guard rejects the version that tags both
   half-reactions `:OnlyA` and nothing else (3 as `_FILLED`, 7 as `_BRIDGE`), and the test
   suite's oracle finds no mass-action limit under any reading, at zero B and at zero A and
   B. In all ten the first half-reaction is at steady state and the second half's chemistry
   is a rapid-equilibrium step, and the enumerator keeps the version with the first half
   alone `:OnlyA`. Stopping both halves there needs the conformations to interconvert at the
   covalent form as well, with an equilibrium constant of its own and the multi-subunit rate
-  formula rederived for two such forms; that belongs with iso mechanisms.
+  formula rederived for two such forms, a change to the allosteric derivation. The iso
+  mechanisms the search builds do not provide it: their second conformation, `Eprime`, is
+  a form of the catalytic scheme, not the inactive conformation of an allosteric mechanism.
 - **Some `:NonequalAI` mechanisms fit a constant the data cannot determine at one subunit.**
   The search tags a set of kinetic groups `:NonequalAI` when that raises the fitted count
   (`Derivation.fitted_parameter_count`), which counts constants the thermodynamic
@@ -206,21 +343,23 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   it. Of 122 sampled such children with no `:NonequalAI` group, of the bi-bi starting
   mechanisms of `A[CX] + B[N] → P[C] + Q[NX]` with a competitive inhibitor `I`, 47 fit more
   constants than the data determine at one subunit (2 of them two more), and 3 at two
-  subunits. Where no group is `:OnlyA`, in 4 of 5 sampled, the rate equation is the plain
-  mechanism's with the inhibitor's constant `K` replaced by `K·(1 + L)/L`. The L-phantom
-  certificate covers 4 of the 47, whose inhibitor's terms lie in the inactive
-  conformation's denominator alone, so identify fits 43 with a constant the data cannot
-  determine. With the inhibitor's group `:OnlyA` instead, 28 of the same 122 fit one
-  constant too many, and 19 of those pass the certificate.
+  subunits; the sample was drawn at 0.11.1, before the iso mechanisms. Where no group is
+  `:OnlyA`, in 4 of 5 sampled, the rate equation is the plain mechanism's with the
+  inhibitor's constant `K` replaced by `K·(1 + L)/L`. The L-phantom certificate covers 4
+  of the 47, whose inhibitor's terms lie in the inactive conformation's denominator alone,
+  so identify fits 43 with a constant the data cannot determine. With the inhibitor's
+  group `:OnlyA` instead, 28 of the same 122 fit one constant too many, and 19 of those
+  pass the certificate.
 - **Some `:NonequalAI` versions are reached only through an L phantom.**
   Where a set of kinetic groups gains a fitted constant tagged `:NonequalAI` and the
   enumerator also returns it tagged `:OnlyA`, the tagging move emits only the `:OnlyA`
   child, and `_expand_change_allo_state` (the relaxing move,
   `src/Enumeration/expansion_moves.jl`) reaches the `:NonequalAI` version from it. At one
   subunit that child is an L phantom for 227 of the 539 such sets on the 239 sequential
-  bi-bi starting mechanisms of `A[CX] + B[N] → P[C] + Q[NX]`, and for 11 of the 124 on the
-  39 ping-pong ones. An L phantom reads its parent's fit, so it enters the beam only
-  through the beam's minimum width, and the `:NonequalAI` version is fitted only if it does.
+  bi-bi starting mechanisms of `A[CX] + B[N] → P[C] + Q[NX]` without an iso step, and for
+  11 of the 124 on the 39 ping-pong ones (counted at 0.11.1, before the iso mechanisms).
+  An L phantom reads its parent's fit, so it enters the beam only through the beam's
+  minimum width, and the `:NonequalAI` version is fitted only if it does.
   Above one subunit there are no L phantoms. Emitting these sets tagged `:NonequalAI` from
   the tagging move as well would end this, for a median of one more child per sequential
   mechanism and five per ping-pong one.
@@ -229,7 +368,8 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   `src/Enumeration/expansion_moves.jl`), in allosteric mechanisms as in plain ones. For a
   plain mechanism a proof shows the flip adds no rate equation; for an allosteric one the
   rule is a modeling choice. Of the 278 bi-bi starting mechanisms of
-  `A[CX] + B[N] → P[C] + Q[NX]`, 15 hold a chain. On four allosteric versions of each, a
+  `A[CX] + B[N] → P[C] + Q[NX]` without an iso step, 15 hold a chain (counted at 0.11.1;
+  the 343 iso ones were not checked). On four allosteric versions of each, a
   flip of flanks alone adds a constant the data determine (`_testhelper_identifiable_rank`)
   in 20 of 96 cases at two subunits and in 2 of 128 at one; the two at one subunit come
   from a version with an `:OnlyA` and a `:NonequalAI` group. So the search misses a slow
@@ -244,19 +384,24 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   group carries net flux (`_assert_emission_rules`, `src/Enumeration/expansion_moves.jl`)
   reads the whole catalytic scheme and does not see it. How often the search builds such a
   mechanism was not counted.
-- **Requiring a competitive inhibitor and an allosteric regulator together makes 236,444
-  starting mechanisms.**
+- **Requiring a competitive inhibitor and an allosteric regulator together makes hundreds
+  of thousands of starting mechanisms.**
   On the bi-bi reaction `A[CX] + B[N] → P[C] + Q[NX]` at oligomeric states 1 and 2, with a
   competitive inhibitor `I` and an allosteric regulator `R` both required,
-  `candidate_mechanisms(rxn)` returns 236,444 starting mechanisms in 173 s, peaking at
-  2.29 GiB resident, against 69,178 in 36 s and 1.19 GiB at 0.11.0; identify fits all of
-  them in its first batch. With `R` alone required it returns 14,078 (6,428 at 0.11.0), and
-  with `I` alone 1,548 (unchanged). The tagging move emits every set of `:OnlyA` groups and
-  gives an inhibitor's group three states, and the dead-end move gives a new inhibitor
-  three states on an allosteric parent. Marking either regulator optional
+  `candidate_mechanisms(rxn)` returned 236,444 starting mechanisms at 0.11.1, before the iso
+  mechanisms, in 173 s, peaking at 2.29 GiB resident, against 69,178 in 36 s and 1.19 GiB
+  at 0.11.0; identify fits all of them in its first batch. Those times and peaks were
+  measured once each in a fresh process (compilation included) on the maintainer's
+  machine, Julia 1.13.4, `--heap-size-hint=2500M`. With `R` alone required it returns
+  22,074 (14,078 at 0.11.1, 6,428 at 0.11.0), and with `I` alone 2,755 (1,548 at 0.11.1
+  and 0.11.0; testset "seed_mechanisms starts from the base tier",
+  `test/Enumeration/test_starting_mechanisms.jl`). With both required and the iso
+  mechanisms, the set was not built: if it grew as the set with `R` alone did, 1.6 times,
+  it would hold about 371,000, an extrapolation by count only, with no estimate of its
+  time or memory. The tagging move emits every set of `:OnlyA` groups and gives an
+  inhibitor's group three states, and the dead-end move gives a new inhibitor three
+  states on an allosteric parent. Marking either regulator optional
   (`optional_competitive_inhibitors`, `optional_allosteric_regulators`) avoids the cost.
-  Measured once each in a fresh process (compilation included) on the maintainer's
-  machine, Julia 1.13.4, `--heap-size-hint=2500M`.
 - **One parent's allosteric children double with each kinetic group.**
   `_expand_to_allosteric` (the tagging move, `src/Enumeration/expansion_moves.jl`) emits
   every set of `:OnlyA` groups at each oligomeric state, `2^g − 1` for `g` kinetic groups,
@@ -295,7 +440,8 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   (`_expand_to_allosteric`), unless the reaction requires an allosteric regulator. Data
   from an allosteric enzyme fit no plain mechanism well, so the plain mechanisms with the
   fewest constants win, and the true mechanism's plain parent can stay unexpanded.
-  Measured once, on the bi-bi reaction `A[CX] + B[N] → P[C] + Q[NX]` at two subunits: 84
+  Measured once at 0.11.1, before the iso mechanisms, on the bi-bi reaction
+  `A[CX] + B[N] → P[C] + Q[NX]` at two subunits: 84
   noiseless rates generated from the six-step ping-pong with both half-reactions at steady
   state and the bindings of A and B `:NonequalAI` (9 fitted constants, of which the data
   determine 8), searched with `min_beam_width = 10` and `max_param_count = 9`. Of the 278
@@ -440,6 +586,227 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   file that uses both would end the loop; moving `_shared_constant_names` alone would not,
   since it reads `_constant_columns` and `_regulator_names`, which the solve uses too.
   `test/test_boundaries.jl` sets the solve's use of the guard aside until then.
+- **The starting set lacks some rate equations of the iso ordered bi-bi seed.**
+  In an iso mechanism the chemistry leaves the enzyme in a second conformation, `Eprime`,
+  and an iso step such as `Eprime <--> E` returns it to the first. The search leaves out
+  the iso ordered bi-bi seed: every binding at rapid equilibrium, the chemistry (`k1`
+  forward, `km1` back) and the iso step (`k2` for `Eprime → E`, `km2` back) at steady
+  state. It has no dead-end complex, since A and B bind only `E` forms and P and Q only
+  `Eprime` forms. It fits 7 constants and the data determine 6
+  (testset "init_mechanisms leaves out an iso seed with one step in every kinetic group",
+  `test/Enumeration/test_starting_mechanisms.jl`). Its two merged variants stay, with 6
+  constants each, and miss the seed's rate equations with `k1 < km2` and `km1 < k2`: an
+  iso step faster than the chemistry both ways, which makes the three iso terms (`A·B·Q`,
+  `A·P·Q`, `A·B·P·Q`) small without removing them. A third to a half of randomly drawn
+  rate equations of the seed are of that kind. The search reaches them one expansion
+  later: the child of either variant by `_expand_re_to_ss` (turns kinetic groups from
+  rapid equilibrium to steady state, `src/Enumeration/expansion_moves.jl`) with both steps
+  of the merged complex at steady state fits 7 constants, of which the data determine 6,
+  and in 150 random draws gave the missed kind 56 times, where the seed gave it 67 times
+  and the variants never. So the first batch lacks them, and the mechanism that brings
+  them carries one undetermined constant, as the seed would. Measured by probes for the
+  design, not by the suite. Fitting a law in its coefficients (Ideas, "Fit a law in its
+  identifiable coefficient form") would let the seed return.
+- **Some iso mechanisms of the starting set fit a constant the data cannot determine.**
+  An iso mechanism can carry a change of constants that lengthens the enzyme's stay in
+  one conformation, shortens its stay in the other and leaves the rate equation
+  unchanged; a binding constant that two steps share usually stops it, so random order or
+  a dead-end complex removes it. On the bi-bi ping-pong `A[CX] + B[N] → P[C] + Q[NX]` the
+  starting set keeps such phantoms in two places: the 8 variants with both iso steps,
+  none of which has a dead-end complex, each by one constant; and, among the 12 flip
+  children that replace the 4 degenerate iso ping-pong seeds (`_base_tier`,
+  `src/Enumeration/starting_mechanisms.jl`), 6, all with one iso step. Every seed and
+  variant with one iso step that is not degenerate is at rank, there and on uni-uni and
+  `A[C] + B[N] → P[C] + Q[N]` (testset "rank of the iso starting mechanisms", same file).
+  So is every one that probes ranked on ter-bi `A[C] + B[N] + D[X] → P[CN] + Q[X]`, 27
+  seeds and 549 variants, and on its mirror bi-ter `A[CN] + B[X] → P[C] + Q[N] + R[X]`,
+  27 seeds and 485 variants; on each, 5 variants over the term cap
+  (`Derivation.RateEquationTooLargeError`) were not ranked. The iso seeds of ter-bi with
+  a dead-end complex are 72 degenerate ping-pong seeds (testset "ter-bi starting
+  mechanisms hold no dead-end complex on Eprime", same file), which the starting set
+  replaces by their 203 flip children; each child fits 10 constants, and the data
+  determine 9 in 66 of them and all 10 in the other 137.
+  The maintainer decided on 2026-12-04 to keep the variants with several iso steps for the
+  day a law can be fitted by its coefficients (Ideas, "Fit a law in its identifiable
+  coefficient form"), and to replace a degenerate iso seed by its flip children as an
+  ordinary one is. Applying that replacement to seeds with two iso steps as well was
+  decided without him and awaits his decision; the bi-bi ping-pong has no such seed, since
+  its one seed with two iso steps has no dead-end complex and is left out. Beyond bi-bi,
+  several iso steps give a phantom on some topologies and not on others. On one topology
+  of `A[XGH] + B[Y] + C[Z] → P[X] + Q[YG] + R[ZH]` with three chemistry steps, the 20
+  variants without a dead-end complex are at rank with one iso step and phantoms by one
+  constant per further iso step (pinned in that testset). Of its 1,620 variants with a
+  dead-end complex, 12 are phantoms on each version with two iso steps and none on a
+  version with one; the version with three binds every substrate on `E` forms and every
+  product on `Eprime` forms, so it has no dead-end complex. On six sampled topologies with
+  a sequential and a ping-pong part, the variants with both iso steps and no dead-end
+  complex are phantoms on three. Two rules on the graph were tried against these ranks,
+  the number of parts the forms fall into once the iso steps are removed, with and without
+  joining two parts that share a kinetic group: neither predicts the phantoms. The counts
+  beyond bi-bi that no testset names come from probes, the ranks of ter-bi, bi-ter and the
+  three half-reactions measured on 2026-12-07, not from the suite.
+- **Iso mechanisms have more phantom children.**
+  On `A[CX] + B[N] → P[C] + Q[NX]`, of the children by `_expand_re_to_ss` (turns kinetic
+  groups from rapid equilibrium to steady state, `src/Enumeration/expansion_moves.jl`) of
+  the starting mechanisms with one iso step, 4 of the 20 children of the 5 seeds kept as
+  built are phantoms, 24 of 96 of the 42 merged variants, 8 of 20 of the 16
+  Theorell–Chance variants and 18 of 40 of the 12 flip children that replace degenerate
+  seeds; of the 572 children of the 278 ordinary starting mechanisms, those without an iso
+  step, 20 are, all of them children of the 21 flip children that replace degenerate
+  seeds. Two rules were tried. Dropping a child in which a merged complex has
+  exactly two steps, both at steady state, removes the 32 phantom children of the variants
+  and 8 that are not, but such a child is how the search reaches the rate equations of
+  the iso ordered seed it leaves out (see the entry above). Dropping a child with a
+  steady-state binding beside a steady-state chemistry step removes the 4 phantom children
+  of the seeds and 12 that are not, and 16 of the 18 phantom children of the flip children
+  and 20 that are not. Neither is adopted, and a phantom child is not filtered (Ideas,
+  "Count identifiable parameters with an exact modular rank"). Measured by probes on
+  2026-12-07, not by the suite.
+- **Starting mechanisms with a required allosteric regulator fit a constant the data cannot
+  determine at one subunit.**
+  With an allosteric regulator R required at oligomeric states 1 and 2, 1,375 of the
+  11,092 ordinary starting mechanisms (`candidate_mechanisms`) of the bi-bi
+  `A[C] + B[N] → P[C] + Q[N]` and 482 of its 2,878 iso ones fit one constant more than the
+  data determine, all at one subunit, though the same steps without allostery fit none
+  too many. Most bind R `:OnlyI`; in one, every binding is `:EqualAI`, the chemistry
+  `:OnlyA` and R `:OnlyI`, and it fits 7 constants of which the data determine 6. At one
+  subunit the conformational equilibrium only reweights the enzyme forms, the cause that
+  Ideas, "Replace allosteric mechanisms at one subunit by a regulator that binds forms of
+  the catalytic scheme", names. identify fits each of these mechanisms: none is an L
+  phantom whose fit identify reads from its law at `L = 0`, since the key of the fit each
+  reads (`fit_key`, which `Derivation.rate_equation_dedup_key` returns) is its own key.
+
+  The counts are of `_testhelper_identifiable_rank` (`test/testhelpers.jl`), which counts
+  the constants the data determine as the rank of the rate's sensitivity to each fitted
+  constant at random points. It ran on 2026-12-07 on every starting mechanism of that
+  reaction and of the bi-bi ping-pong `A[CX] + B[N] → P[C] + Q[NX]`, plain, with a
+  competitive inhibitor I required, with A required as its own competitive inhibitor, and
+  with R required. Those with fewer constants determined than fitted:
+
+  | Reaction | Plain | With I | A its own inhibitor | With R |
+  |:--|--:|--:|--:|--:|
+  | bi-bi, ordinary | 0 of 239 | 0 of 1,623 | 0 of 667 | 1,375 of 11,092 |
+  | bi-bi, iso | 0 of 27 | 0 of 273 | 0 of 153 | 482 of 2,878 |
+  | ping-pong, ordinary | 5 of 278 | 23 of 1,898 | 7 of 783 | 2,200 of 14,078 |
+  | ping-pong, iso | 14 of 83 | 74 of 857 | 47 of 423 | 2,355 of 7,996 |
+
+  With I or a copy of A, each falls short by one constant, as the same mechanism with the
+  inhibitor's complexes and steps removed does: the six-step ping-pong with both
+  half-reactions at steady state, flip children with a rapid-equilibrium isomerization of
+  the covalent form (Known issue "A rapid-equilibrium isomerization of a covalent
+  intermediate can be unidentifiable") and the iso phantoms of the entries above. So no
+  placement of the dead-end move adds a constant the data cannot determine there. With R
+  on the ping-pong, 1,664 ordinary and 876 iso mechanisms at one subunit fall short by one
+  though their steps without allostery do not. The other 352 ordinary and 955 iso at one
+  subunit and the 184 and 524 at two have steps that fall short by one without allostery
+  too; with R they fall short by one, except 84 ordinary and 218 iso at one subunit, which
+  fall short by two.
+- **Whether identify reads the fit of an L phantom whose inactive conformation lacks the
+  iso step is not known.**
+  At one catalytic subunit an allosteric child whose iso step's group is `:OnlyA` turns
+  nothing over in its inactive conformation, and its `L` is often a phantom: 40 of the 53
+  children that `_expand_to_allosteric` (the tagging move,
+  `src/Enumeration/expansion_moves.jl`) gave three iso starting mechanisms with the iso
+  step `:OnlyA` and no regulatory site, in a probe for the design. identify lets an L
+  phantom read the fit of its law at `L = 0` when the certificate `_phantom_weights`
+  (`src/Derivation/rate_equation_dedup_key.jl`) finds it. Whether it finds these 40 was
+  not checked; any it misses is fitted with a constant the data cannot determine, as the
+  `:NonequalAI` and `:OnlyI` cases above are.
+- **`rate_equation_dedup_key` gives one rate equation two keys.**
+  The uni-uni iso mechanism `E + S <--> Eprime + P`, `Eprime <--> E` has the rate equation
+  of the ordinary seed `E + S ⇌ ES`, `ES <--> EP`, `EP ⇌ E + P`: reversible
+  Michaelis–Menten with three constants (testset "init_mechanisms: uni-uni iso candidates",
+  `test/Enumeration/test_starting_mechanisms.jl`). `Derivation.rate_equation_dedup_key`,
+  by which identify fits each law once, gives the two different keys: the iso
+  mechanism's law is written in rate constants and the seed's in dissociation constants,
+  and no renaming of fitted constants makes them equal. `init_mechanisms` (the seeds and
+  their variants, same file) leaves the iso mechanism out, so the starting set holds the
+  law once. A hand-written pair would be fitted twice; whether a move builds such a pair is
+  not known.
+- **A quad-quad starting set is too large to build.**
+  The enumerator converts at most three substrates in one isomerization, so each of the
+  5,268 catalytic topologies of `A[C] + B[N] + D[X] + F[Y] → P[C] + Q[N] + R[X] + S[Y]` is
+  a ping-pong: 4,836 with two chemistry steps and 432 with three, which give 17,532 iso
+  versions (`_catalytic_topologies` and `_iso_versions`,
+  `src/Enumeration/starting_mechanisms.jl`, take 0.2 s). A probe for the design counted
+  about 30,000 sets of dead-end complexes on one topology, where a ter-ter topology has
+  265, so `init_mechanisms` on such a reaction is out of reach, iso versions or not. Not
+  run.
+- **A reaction and its mirror start from base tiers of different sizes.**
+  Ter-bi `A[C] + B[N] + D[X] → P[CN] + Q[X]` read backwards is bi-ter
+  `A[CN] + B[X] → P[C] + Q[N] + R[X]`, and `init_mechanisms` gives each 9,912 starting
+  mechanisms, 5,027 of them iso. Their base tiers (`_base_tier`,
+  `src/Enumeration/starting_mechanisms.jl`: the mechanisms that are not degenerate, and
+  the flip children that replace those that are), which the search fits first, differ:
+  5,158 ordinary and 5,818 iso mechanisms on ter-bi, 5,131 and 5,741 on bi-ter. It
+  predates the iso mechanisms: at 3b64a802, `main` before them, each had 4,885 starting
+  mechanisms and base tiers of 5,158 and 5,131. The cause is not traced.
+- **The name check refuses `A` beside `Aprime` and misses `EA` beside `A`.**
+  The enumerator names a form by the names it binds after its conformation: `EA` is free
+  `E` holding A, and `EprimeQ` the second conformation, `Eprime`, holding Q.
+  `_check_decodable_names` (`src/Enumeration/starting_mechanisms.jl`), which refuses a
+  reaction whose metabolite names spell one string two ways, treats `prime` as one more
+  name that may stand anywhere in a form's name, where it stands only right after `E`. So
+  it refuses a reaction with metabolites `A` and `Aprime` ("A + prime (the label of the
+  second conformation) and Aprime both spell Aprime"), although `EAprime`, E holding
+  `Aprime`, and `EprimeA`, `Eprime` holding `A`, each read one way. It refuses `S` beside
+  `Sprime` in the same words, ending "so two forms would share a name", when no two would.
+  It rightly refuses `primeA` beside `A`, since `EprimeA` could then be E holding
+  `primeA`. Renaming the metabolite avoids the refusal. A fix sketched in review: let the
+  Sardinas–Patterson test the check runs extend its dangling suffixes (the ends left over
+  when one spelling runs past another) by metabolite names only, and let `prime` stand
+  only as the first word of a spelling, right after `E`. The check also misses a
+  metabolite named as a form is, such as `EA` beside `A`, `ES` beside `S`, or `Eprime`:
+  `@enzyme_reaction` and the check accept the reaction, and `candidate_mechanisms` then
+  fails inside the `Mechanism` constructor ("EA names both an enzyme form and a
+  metabolite; a text could not tell them apart"), not with a message in the user's terms
+  when the search starts. Only `E` is refused where the reaction is built, by
+  `EnzymeReaction` ("E cannot name a metabolite; it labels the free enzyme form").
+- **No declared reaction is known to reach "no mechanism binds every required
+  regulator".**
+  At 0.11.1 a uni-uni reaction that declares its substrate S as its own competitive
+  inhibitor got this error from `candidate_mechanisms`, which advised marking S optional
+  with `optional_competitive_inhibitors`: in the ordinary seed a second S at free E would
+  duplicate ES. Now it gets 2 starting mechanisms and no error. Both are iso, the two
+  merged iso variants with the second S at free `Eprime` (testset
+  "seed_mechanisms: a uni-uni substrate inhibits its iso mechanisms",
+  `test/Enumeration/test_starting_mechanisms.jl`), and no ordinary mechanism is among
+  them: a reactant's copy binds no form where the reactant itself is free, and every
+  other form of the ordinary seed holds S or P. Uni-uni with P as its own inhibitor
+  likewise gets the two merged iso variants, with the second P at free E (testset
+  "candidate_mechanisms: a uni-uni product inhibits its iso mechanisms", same file). No
+  expansion move removes an iso step, so the search for these reactions considers iso
+  mechanisms only, and no message says so. Uni-uni with S and P as their own
+  inhibitors, uni-uni with S as its own inhibitor and a catalytic site shared by S and P,
+  uni-bi with S, bi-uni with P, and uni-uni with S as a required allosteric regulator also
+  have starting mechanisms. The error stays in `seed_mechanisms` (the starting mechanisms
+  when a regulator is required, same file). The testset "seed_mechanisms errors when no
+  mechanism binds every required regulator" reaches it by passing `seed_mechanisms` a
+  required inhibitor the reaction does not declare, an argument `candidate_mechanisms`
+  cannot pass, since it requires the declared regulators not marked optional. On
+  2026-12-08 the maintainer accepted that such a reaction is searched in iso mechanisms
+  only, without a message, and that the error stays where it is.
+- **Seven testsets leave out an assignment without asserting why.**
+  `.claude/CLAUDE.md`'s enumeration-test rule 2 lets a testset give a move's children as
+  state assignments if it asserts, on each assignment the move drops, the reason. Seven
+  testsets in `test/Enumeration/test_expansion_moves.jl` leave out the all-`:EqualAI`
+  assignment, under which the two conformations run every step alike and `L` cancels, by a
+  rule with no stated reason and no assertion: "Mechanism — bi-bi sequential: every :OnlyA
+  set, and two pairs :NonequalAI", "Mechanism — bi-bi ping-pong at two subunits: every
+  :OnlyA set", "to_allosteric emits a :NonequalAI set only where its :OnlyA set is
+  refused", "to_allosteric on a random-order ping-pong: the oracles on two children",
+  "to_allosteric on a ter-bi ping-pong: the oracles on every group :OnlyA", "a ter-bi
+  ping-pong's chemistry groups, each :OnlyA alone, are refused" and "to_allosteric on a
+  random-order bi-bi whose second substrate binds into EPQ".
+  `_testhelper_all_equal_ai_cancels_l` in that file asserts the reason, as the iso
+  testsets there do, and could be called in each.
+- **Time and memory guards print `@info` lines in a passing run.**
+  "init_mechanisms on ter-ter within its time and allocation budgets"
+  (`test/Enumeration/test_starting_mechanisms.jl`) and "expansion moves: ter-ter
+  random-order seed within budget" (`test/Enumeration/test_expansion_moves.jl`) log their
+  times with `@info`, against `.claude/CLAUDE.md`'s rule that test output is pristine. The
+  bi-bi memory guard, the compile-budget tests and the speed gates print `@info` lines too;
+  the Planned entry on the speed gate reads its lines to set the bounds.
 
 ## Planned
 
@@ -483,10 +850,10 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
     kinetic groups: `Mechanisms._groups` and `_kinetic_groups` in `Derivation` and in
     `Enumeration`. Its rapid-equilibrium flags: `Derivation._re_flags`,
     `Enumeration._rapid_equilibrium_flags` and the default argument of
-    `rapid_equilibrium_segments`. An isomerization: `_is_iso` in `Mechanisms` and in
-    `Enumeration`; a binding's shape is written four times in `Derivation` and as
-    `Enumeration._is_binding`. The steps a conformation excludes, those of its groups'
-    excluded allosteric state: `Mechanisms._steps_in_conformation`
+    `rapid_equilibrium_segments`. An isomerization: `Mechanisms._is_iso` and
+    `Enumeration._is_isomerization`; a binding's shape is written four times in
+    `Derivation` and as `Enumeration._is_binding`. The steps a conformation excludes, those
+    of its groups' excluded allosteric state: `Mechanisms._steps_in_conformation`
     (`src/Mechanisms/mechanism_type.jl`) and `Derivation._excluded_steps`
     (`src/Derivation/Derivation.jl`). A mechanism's id, the first 16 hex digits of the
     SHA-256 of its text: identify's `_mechanism_id` and the capped key of `_canonical`
@@ -583,12 +950,13 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   Priority: medium.
 - **Check the energy-level rule on ter-ter mechanisms beyond the gate's sample.**
   The gate (see the Known issue "The guard's face checks under a searched reading rest on
-  numerical evidence") drew 2,000 of the ter-ter `:OnlyA` taggings of `init_mechanisms`. The
-  guard admits 253 of them only through the search or the set-aside rule: the 19 of 8 steps
-  or fewer agree with both oracles along corner directions, 150 of the 234 larger ones along
-  standard directions, and 100 of the 253, evenly spaced, along corner directions (a median
-  6.9 s each). 223 of the 2,000 are too large to search. The other ter-ter taggings, and
-  ter-ter mechanisms after an expansion round, are unchecked. Priority: medium.
+  numerical evidence") drew 2,000 of the ter-ter `:OnlyA` taggings of `init_mechanisms`,
+  before the iso mechanisms. The guard admits 253 of them only through the search or the
+  set-aside rule: the 19 of 8 steps or fewer agree with both oracles along corner
+  directions, 150 of the 234 larger ones along standard directions, and 100 of the 253,
+  evenly spaced, along corner directions (a median 6.9 s each). 223 of the 2,000 are too
+  large to search. The other ter-ter taggings, and ter-ter mechanisms after an expansion
+  round, are unchecked. Priority: medium.
 - **Make per-regulator multiplicities such as `A(1, 2)` work.**
   `@enzyme_reaction` rejects a regulator's multiplicity list such as `A(1, 2)`; the
   syntax returns with this feature. `_expand_to_allosteric` and
@@ -600,23 +968,25 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   merge only sites of equal multiplicity. Keep a bare `A` at the oligomeric state, widen
   only on an explicit list, and reject `I(m)` for a competitive inhibitor. Priority:
   medium-low.
-- **Enumerate Cleland iso mechanisms.**
-  The derivation handles iso mechanisms, but no enumeration move generates them, and each
-  carries a dwell-time-gauge phantom unless the exact rank (see Ideas) or a
-  "switch-product = 1" constraint row comes first. The enumerator's record of a form
-  (`_FormRecord`, `src/Enumeration/candidate_mechanism_type.jl`) carries its conformation
-  label, and `_requires_hyperbolic_catalysis`
-  (`src/Enumeration/candidate_mechanism_type.jl`) is the extension hook. The enumerator
-  builds the label `E` only, so until iso mechanisms are enumerated only tests reach the
-  code of its moves for other labels, such as the split of a kinetic group by conformation.
-  Two-conformation kinetic cooperativity stays parked: on PGK data no conformational model
-  beat MWC with steady-state steps at equal parameter count, so reopen it only for a dataset
-  whose curvature MWC cannot fit. Revisit allosteric ping-pong with this work: a flip at a
-  second free form is the same question (see the Known issue "An allosteric ping-pong whose
-  covalent forms empty only by binding B cannot stop both half-reactions"). Priority: low.
 
 ## Ideas
 
+- **Ping-pong mechanisms whose two sites act independently.**
+  A substrate–product dead-end complex of a ping-pong mechanism, such as `EAQ`, only
+  binds and releases (`_expand_substrate_product_dead_ends`,
+  `src/Enumeration/starting_mechanisms.jl`). An enzyme with two catalytic sites, such as
+  a biotin-dependent carboxylase, can run the chemistry of one site while the other
+  holds a ligand: `EAQ` would react to the modified enzyme holding P and Q. The search
+  builds neither that form, which holds every product, nor the modified enzyme holding Q
+  alone, a product on the form that does not release it. A competitive inhibitor's
+  complex would follow the same rule and react where the complex of the metabolite it
+  competes with reacts: the maintainer decided on 2026-12-07 that the two go together,
+  so that an inhibitor is never more permissive than a product at the same site. Not
+  designed and not measured; it changes the ordinary ping-pong starting sets. A scratch
+  copy that let an inhibitor's complexes alone react (every step mirrored but the iso step
+  and a step with a competed metabolite) gave 1,922 + 873 ordinary and iso starting
+  mechanisms on the ping-pong bi-bi with an inhibitor, against 1,898 + 857 with bindings
+  alone.
 - **Measure whether the search needs a move that separates a shared regulatory site.**
   `_expand_merge_regulatory_sites` (`src/Enumeration/expansion_moves.jl`) makes two
   regulatory sites one, and no move does the reverse. The two arrangements start level:
@@ -672,7 +1042,20 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   (`test/testhelpers.jl`). Run it over several
   saved runs to find the other phantom classes; performance may keep it out of `src/`,
   where it would otherwise replace the beam's parameter count. It must never filter
-  children, since a phantom child can carry families its parent lacks.
+  children, since a phantom child can carry families its parent lacks. Selection counts a
+  phantom above its dimension too: in the testset "identify_rate_equation selects an iso
+  mechanism" (`test/test_identify_rate_equation.jl`), on noiseless uni-uni data, the
+  one-standard-error rule selected a 5-constant iso mechanism whose rate equation has 4
+  independent coefficients over the two 4-constant iso mechanisms that fit the data
+  exactly, on cross-validation scores of 3.3e-13 against 2.3e-12 (measured once; the test
+  asserts only that an iso mechanism wins).
+- **Enumerate kinetic cooperativity of a monomer.**
+  In a mnemonic or slow-transition mechanism both conformations of a one-subunit enzyme
+  bind substrate, and a slow return between them can make its rate curve sigmoid. The
+  search builds iso mechanisms, whose second conformation only releases products, and no
+  mechanism of this kind. It stays parked: on PGK data no conformational model beat MWC
+  with steady-state steps at equal parameter count, so reopen it only for a dataset whose
+  curvature MWC cannot fit.
 - **Replace allosteric mechanisms at one subunit by a regulator that binds forms of the
   catalytic scheme.**
   At one catalytic subunit the equilibrium between the two conformations only reweights the
@@ -684,6 +1067,21 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   of a catalytic scheme that is not hyperbolic. Their replacement would be a regulator that
   binds forms of the catalytic scheme and leaves them active with constants of their own, a
   family of mechanisms that needs a design of its own.
+- **Fit a law in its identifiable coefficient form.**
+  A mechanism whose constants outnumber its law's rank is fitted along a direction the data
+  cannot see and counted above its dimension. Cleland wrote each law in kinetic constants,
+  ratios of denominator coefficients tied by Haldane relations, whose independent number
+  should equal the rank. Measured with `_testhelper_identifiable_rank` on Segel's schemes
+  with every step at steady state (fitted, rank): ordered bi-bi 7, 7; Theorell–Chance 5, 5;
+  ping-pong 7, 6; iso ordered bi-bi 9, 8; iso Theorell–Chance 7, 7; iso ping-pong with E or
+  F isomerizing 9, 7; di-iso ping-pong 11, 8. Fitting the independent coefficients would
+  lower the count to the rank and reach families that no phantom-free mechanism spells,
+  such as the weak-iso band of the ordered iso seed and the di-iso ping-pong without dead
+  ends. Open: how to derive a law's independent coefficients and the relations among them;
+  the inequalities that positive rate constants put on the coefficients, without which a
+  fit reaches laws no mechanism has; what `parameters` and the results report for such a
+  law. The maintainer asked on 2026-11-24 for this as a project of its own, after the iso
+  enumeration.
 - **Choose the number of restarts per fit.**
   Over 120 sampled fits per enzyme, the best of 10 restarts took half the time of 20 and
   came within 1% of the best of 20 in 98% of PFKP's fits (worst 10.7% above it) and in all
@@ -753,6 +1151,35 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   for every rise of the tagged constants, every per-member rate and every order of the two
   limits, their cheapest in-tree costs more than the law network's; each comparison is one
   linear-programming feasibility test, not yet prototyped.
+- **Drop the tagging move's test for a redundant copy.**
+  `_expand_to_allosteric` (the tagging move, `src/Enumeration/expansion_moves.jl`) drops a
+  child that binds a reactant's copy redundantly (`_redundant_copy_groups`), and its
+  search for `:NonequalAI` sets counts such a child as failed. On the population of
+  "catalytic moves on bi-bi to depth 2" (`test/Enumeration/test_expansion_moves.jl`:
+  `A[CX] + B[N] → P[C] + Q[NX]` with A, B, P and Q declared competitive inhibitors, two
+  levels of the flip, split and dead-end moves) the test dropped no child: none of the
+  15,666 tagging children of the 60 level-2 mechanisms in which every complex of a copy
+  group has a productive twin and the gauge fails, and none of the 2,240,008 children, or
+  of the 179,612 its search tried, of every fifth mechanism of the whole population
+  (11,614). So the call may be removable. The other three callers drop children in that
+  population: the dead-end move 48 second copies, the split move one child of each of the
+  60 mechanisms, and the relaxing move 156 of the 15,883 children of a third of their
+  tagging children. Measured by probes on 2026-12-07.
+  Probes on 2026-12-08 looked three moves deep (the split and dead-end moves, from the
+  starting set) for a parent the enumerator builds on which the test drops a child, and
+  found none: not among the 31,960,083 tagging children of the 46,897 mechanisms with two
+  kinetic groups that bind an inhibitor, for the bi-bi `A[C] + B[N] → P[C] + Q[N]` with A
+  and I declared; not among the 663,901 children of the 396 such mechanisms of the
+  ping-pong reaction above with A and I declared in which some complex of a copy has a
+  productive twin; and not among the 165,934 children of the 324 such mechanisms two moves
+  deep with P, Q and I declared. The one testset that sees the drop, "to_allosteric drops
+  a reactant copy an :OnlyI inhibitor makes redundant" (same test file), runs the move on
+  a parent written by hand with A's copy at free E, which the dead-end move does not
+  build. Two things speak for keeping the call. No argument shows that no parent can make
+  it drop a child. And without it such a child would be returned and fitted, and the
+  search would stop with an error when it expands it: `candidate_mechanisms` checks each
+  parent for a redundant copy before the moves run (`_assert_emission_rules`, same source
+  file). On 2026-12-08 the maintainer kept the call for now.
 ## Decided against
 
 - **Scheduled CI and Downgrade runs.**
@@ -772,3 +1199,49 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
 - **Map BlackBoxOptim's convergence stop to `Success` upstream in OptimizationBase.** Only
   BlackBoxOptim users meet the warning, `test/Fitting/test_fit_rate_equation.jl` captures
   it, and the docs and HPC scripts use CMA-ES.
+- **Read the allosteric states in the rule that keeps a reactant's inhibitor copy off
+  the forms that bind the reactant.**
+  Decided against on 2026-12-08: a rule for catalytic mechanisms applies to a mechanism
+  whatever its allosteric states, since an allosteric enzyme is an enzyme like any other.
+  The rule, what the proposal would have added, and what the rule costs:
+  Declaring a substrate S its own competitive inhibitor brings substrate inhibition: a
+  second S binds a dead-end site of its own, S's *copy* (a form such as `ESmod`). One of
+  the rules for dead-end complexes (the entry on the suite's peak, above) keeps a copy off
+  every form where its reactant is free. `_expand_add_dead_end_regulator` (the dead-end
+  move, `src/Enumeration/expansion_moves.jl`) takes those forms from `_forms_where_free`
+  (same file): the forms some step takes the reactant up from or gives it off to, whatever
+  the allosteric states of those steps. So on an allosteric parent the move also keeps the
+  copy off a form where only the active conformation binds the reactant. Take the uni-uni
+  reaction `S[C] → P[C]` with S its own inhibitor at two subunits, and the parent
+  `E + S ⇌ ES` and `ES <--> EP`, both `:OnlyA`, with `E + P ⇌ EP` `:EqualAI`: the
+  inactive conformation binds P and not S. The move gives this parent no child, since S
+  binds free E. Yet `E + S ⇌ ESmod` tagged `:EqualAI` or `:OnlyI` puts S on the inactive
+  conformation, where nothing else does: `_redundant_copy_groups`
+  (`src/Enumeration/candidate_mechanism_type.jl`, which finds a copy whose constant the
+  data cannot see) keeps both, and each adds a constant the data determine. The testsets
+  "Allosteric mechanism — the copy rule keeps a copy new only in the inactive state" and
+  "Allosteric mechanism — free enzyme binds a copy in every conformation"
+  (`test/Enumeration/test_expansion_moves.jl`) assert that the move gives no child, and
+  assert these verdicts on the mechanisms written by hand.
+
+  Two probes measured what this costs, on 2026-12-07 (Julia 1.13.4, not the suite):
+  - The `:OnlyI` copy's rate equation is that of the parent with S's binding `:NonequalAI`
+    and no copy (`Derivation.rate_equation_dedup_key` gives both one key): in the
+    inactive conformation, which runs no chemistry, ES is then a dead-end complex of S
+    with a constant of its own, as ESmod is. With S marked optional
+    (`optional_competitive_inhibitors = [:S]`), `candidate_mechanisms` reaches that rate
+    equation two moves from the starting mechanisms. With S required, none of the 193
+    mechanisms within three moves has it: every mechanism must bind a copy of S, so the
+    search starts from the two merged iso mechanisms with the copy at free `Eprime` (the
+    entry "No declared reaction is known to reach …" above) and grows only iso mechanisms.
+  - The rule changed the dead-end move's children of allosteric parents: one in five of
+    the allosteric versions that the tagging move (`_expand_to_allosteric`, same file as
+    the dead-end move) gives the seeds and their variants (`init_mechanisms`) of the bi-bi
+    `A[C] + B[N] → P[C] + Q[N]` and the ping-pong `A[CX] + B[N] → P[C] + Q[NX]`, with I
+    and A declared competitive inhibitors. The 586 bi-bi parents gave 18,184 children
+    against 24,884 without the rule (8,642 lost, 1,942 gained), and the 885 ping-pong
+    parents 30,734 against 42,635 (14,382 lost, 2,481 gained). Every child lost or gained
+    binds A's copy. A gained one is a placement that no competition pattern gave and that
+    leaving out the forms where A is free makes, such as A's copy at EP alone. The lost
+    ones are A's copy at a form where both conformations bind A, which the rule is for,
+    and those of the kind above; how many are of each was not counted.

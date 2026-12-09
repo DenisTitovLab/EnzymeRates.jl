@@ -20,6 +20,21 @@ function _testhelper_param_deltas(parent, kids)
     sort([_testhelper_fitted(k) - base for k in kids])
 end
 
+# Whether L cancels from the law of the plain mechanism `m` with every kinetic group
+# :EqualAI, the assignment the tagging move never emits: at random constants and
+# concentrations, that law is `m`'s at two values of L.
+function _testhelper_all_equal_ai_cancels_l(m)
+    n_groups = length(_testhelper_group_members(m.catalytic))
+    all_equal = _testhelper_with_states(m, fill(:EqualAI, n_groups))
+    rng = Random.MersenneTwister(1)
+    params, Keq = _testhelper_random_independent_params(m; rng)
+    point = Dict{Symbol, Float64}(pairs(params)..., :Keq => Keq)
+    concs = Dict(x => 0.1 + 9.9 * rand(rng) for x in EnzymeRates.metabolites(m))
+    law = _testhelper_law_value(m, point, concs)
+    all(L -> _testhelper_law_value(all_equal, merge(point, Dict(:L => L)), concs) ≈ law,
+        (0.3, 7.0))
+end
+
 # The names that the forms of the enumerated mechanism `m` bind as modifier copies, a pure
 # inhibitor among them, read off the records of its forms (`_testhelper_candidate`).
 _testhelper_modifier_names(m) =
@@ -128,25 +143,45 @@ end
 
 # ─── _inhibitor_competition_patterns ────────────────────────────────────
 @testset "_inhibitor_competition_patterns" begin
-# Uni-uni, no existing inhibitors
+# Uni-uni, no existing inhibitors: an inhibitor competes with S, with P or with both.
+none = Set{Symbol}()
 pats = EnzymeRates.Enumeration._inhibitor_competition_patterns(
     Set([:S]), Set([:P]), Symbol[])
-@test length(pats) == 1
-@test pats[1] == (Set([:S]), Set([:P]), Set{Symbol}())
+@test Set(pats) == Set([(Set([:S]), Set{Symbol}(), Set{Symbol}()),
+                        (Set{Symbol}(), Set([:P]), Set{Symbol}()),
+                        (Set([:S]), Set([:P]), Set{Symbol}())])
+@test length(pats) == 3
 
-# Each existing inhibitor doubles the inhibitor-competition combinations: k existing
-# inhibitors give 2^k, combined with the base patterns (bi-bi 3×3 = 9, ter-ter
-# 7×7 = 49).
+# Any subset of the substrates with any subset of the products, but not both empty
+# (bi-bi 4 × 4 - 1 = 15, ter-ter 8 × 8 - 1 = 63); each existing inhibitor doubles them,
+# since the inhibitor being added competes with it or not.
 for (S, P, existing, n) in [
-    ([:A, :B], [:P, :Q], Symbol[], 9),
-    ([:A, :B, :C], [:P, :Q, :R], Symbol[], 49),
-    ([:A, :B], [:P, :Q], [:I1__reg], 18),                        # 9 × 2
-    ([:A, :B], [:P, :Q], [:I1__reg, :I2__reg], 36),              # 9 × 4
-    ([:A, :B], [:P, :Q], [:I1__reg, :I2__reg, :I3__reg], 72),    # 9 × 8
+    ([:A, :B], [:P, :Q], Symbol[], 15),
+    ([:A, :B, :C], [:P, :Q, :R], Symbol[], 63),
+    ([:A, :B], [:P, :Q], [:I1__reg], 30),                        # 15 × 2
+    ([:A, :B], [:P, :Q], [:I1__reg, :I2__reg], 60),              # 15 × 4
+    ([:A, :B], [:P, :Q], [:I1__reg, :I2__reg, :I3__reg], 120),   # 15 × 8
 ]
     pats = EnzymeRates.Enumeration._inhibitor_competition_patterns(Set(S), Set(P), existing)
     @test length(pats) == n
+    @test !any(((s, p, _),) -> isempty(s) && isempty(p), pats)
 end
+
+# Bi-bi with the inhibitor J bound: the fifteen pairs of substrates and products, each
+# without and with J. J alone, with no substrate and no product, is no pattern.
+pats = EnzymeRates.Enumeration._inhibitor_competition_patterns(
+    Set([:A, :B]), Set([:P, :Q]), [:J])
+pairs_bibi = [
+    (Set([:A]), none), (Set([:B]), none), (Set([:A, :B]), none),
+    (none, Set([:P])), (Set([:A]), Set([:P])), (Set([:B]), Set([:P])),
+    (Set([:A, :B]), Set([:P])),
+    (none, Set([:Q])), (Set([:A]), Set([:Q])), (Set([:B]), Set([:Q])),
+    (Set([:A, :B]), Set([:Q])),
+    (none, Set([:P, :Q])), (Set([:A]), Set([:P, :Q])), (Set([:B]), Set([:P, :Q])),
+    (Set([:A, :B]), Set([:P, :Q]))]
+@test length(pats) == 30
+@test Set(pats) == Set([(s, p, i) for (s, p) in pairs_bibi for i in (none, Set([:J]))])
+@test (none, none, Set([:J])) ∉ pats
 end
 
 # ─── _forms_where_free ──────────────────────────────────────────────────
@@ -958,16 +993,31 @@ end
 end
 
 @testset "Mechanism — a substrate's modifier copy never flips; catalytic groups do" begin
-    # Ordered bi-bi with A also bound as a competitive-inhibitor copy at E and
-    # EQ, the Q binding mirrored onto the copy forms in the Q group, as the
-    # dead-end move builds it. The copy group binds a regulator and is never a
-    # unit. A, B, P and Q each divide the one segment alone (the Q flip takes its
-    # mirror with it and isolates {EQ, EPQ, EAmodQ}), and each flipped
-    # group shares a block with the chemistry edge, so all four carry flux. The copy
-    # binds at E and EQ, so EAB and EPQ keep one step each beside the
-    # isomerization, a binding into that form alone in its group: B and P are the
-    # flanks of a qualifying chain and never flip (`_chain_flank_groups`). Their
-    # flips, absent, keep the parent's rank. Children: the A and Q flips.
+    # Ordered bi-bi with A also bound as a competitive-inhibitor copy at EA and EQ, where
+    # it competes with B and P: the dead-end move's child of the ordered seed. The copy
+    # group binds a regulator and is never a unit. A, B, P and Q each divide the one
+    # segment alone (the A flip isolates {EA, EAB, EAAmod}, the Q flip {EQ, EPQ,
+    # EAmodQ}), and each flipped group shares a block with the chemistry edge, so all four
+    # carry flux. The copy binds at EA and EQ, so EAB and EPQ keep one step each beside the
+    # isomerization, a binding into that form alone in its group: B and P are the flanks
+    # of a qualifying chain and never flip (`_chain_flank_groups`). Their flips, absent,
+    # keep the parent's rank. Children: the A and Q flips.
+    rxn = @enzyme_reaction begin
+        substrates: A[C], B[N]
+        products: P[C], Q[N]
+        competitive_inhibitors: A
+    end
+    seed = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A ⇌ EA
+            EA + B ⇌ EAB
+            EAB <--> EPQ
+            EQ + P ⇌ EPQ
+            E + Q ⇌ EQ
+        end
+    end
     m = @enzyme_mechanism begin
         substrates: A, B
         products: P, Q
@@ -976,10 +1026,13 @@ end
             EA + B ⇌ EAB
             EAB <--> EPQ
             EQ + P ⇌ EPQ
-            (E + Q ⇌ EQ, EAmod + Q ⇌ EAmodQ)
-            (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ)
+            E + Q ⇌ EQ
+            (EA + A ⇌ EAAmod, EQ + A ⇌ EAmodQ)
         end
     end
+    @test seed in _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(rxn))
+    @test m in _testhelper_move(EnzymeRates.Enumeration._expand_add_dead_end_regulator,
+                                seed, rxn)
     expected = [
         (@enzyme_mechanism begin
             substrates: A, B
@@ -989,8 +1042,8 @@ end
                 EA + B ⇌ EAB
                 EAB <--> EPQ
                 EQ + P ⇌ EPQ
-                (E + Q ⇌ EQ, EAmod + Q ⇌ EAmodQ)
-                (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ)
+                E + Q ⇌ EQ
+                (EA + A ⇌ EAAmod, EQ + A ⇌ EAmodQ)
             end
         end),
         (@enzyme_mechanism begin
@@ -1001,8 +1054,8 @@ end
                 EA + B ⇌ EAB
                 EAB <--> EPQ
                 EQ + P ⇌ EPQ
-                (E + Q <--> EQ, EAmod + Q <--> EAmodQ)
-                (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ)
+                E + Q <--> EQ
+                (EA + A ⇌ EAAmod, EQ + A ⇌ EAmodQ)
             end
         end),
     ]
@@ -1019,8 +1072,8 @@ end
                 EA + B <--> EAB
                 EAB <--> EPQ
                 EQ + P ⇌ EPQ
-                (E + Q ⇌ EQ, EAmod + Q ⇌ EAmodQ)
-                (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ)
+                E + Q ⇌ EQ
+                (EA + A ⇌ EAAmod, EQ + A ⇌ EAmodQ)
             end
         end),
         @enzyme_mechanism begin      # the P flank
@@ -1031,8 +1084,8 @@ end
                 EA + B ⇌ EAB
                 EAB <--> EPQ
                 EQ + P <--> EPQ
-                (E + Q ⇌ EQ, EAmod + Q ⇌ EAmodQ)
-                (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ)
+                E + Q ⇌ EQ
+                (EA + A ⇌ EAAmod, EQ + A ⇌ EAmodQ)
             end
         end
     ]
@@ -1051,37 +1104,72 @@ end
 end
 
 @testset "Allosteric mechanism — the modifier copy never flips; tags are preserved" begin
-    # The same mechanism as an allosteric one with a dead inactive conformation
-    # (the chemistry `:OnlyA`, every binding `:EqualAI`) and one catalytic subunit.
-    # The copy binds at E and EQ, so EAB and EPQ keep one step each beside the
-    # isomerization: B and P are the flanks of a chain and never flip
-    # (`_chain_flank_groups`). The A and Q groups flip. Every child keeps one `:OnlyA`
-    # group, the chemistry, and the multiplicity and (empty) regulatory sites.
+    # The mechanism of the testset above, the dead-end move's child of the ordered seed, as
+    # an allosteric one with a dead inactive conformation (the chemistry `:OnlyA`, every
+    # binding `:EqualAI`) and one catalytic subunit: the tagging move's child of that
+    # mechanism. The copy binds at EA and EQ,
+    # so EAB and EPQ keep one step each beside the isomerization: B and P are the flanks
+    # of a chain and never flip (`_chain_flank_groups`). The A and Q groups flip. Every
+    # child keeps one `:OnlyA` group, the chemistry, and the multiplicity and (empty)
+    # regulatory sites.
+    rxn = @enzyme_reaction begin
+        substrates: A[C], B[N]
+        products: P[C], Q[N]
+        competitive_inhibitors: A
+        oligomeric_state: 1
+    end
+    seed = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A ⇌ EA
+            EA + B ⇌ EAB
+            EAB <--> EPQ
+            EQ + P ⇌ EPQ
+            E + Q ⇌ EQ
+        end
+    end
+    m = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A ⇌ EA
+            EA + B ⇌ EAB
+            EAB <--> EPQ
+            EQ + P ⇌ EPQ
+            E + Q ⇌ EQ
+            (EA + A ⇌ EAAmod, EQ + A ⇌ EAmodQ)
+        end
+    end
+    @test seed in _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(rxn))
+    @test m in _testhelper_move(EnzymeRates.Enumeration._expand_add_dead_end_regulator,
+                                seed, rxn)
     am = @enzyme_mechanism begin
         substrates: A, B
         products: P, Q
         oligomeric_state: 1
         steps: begin
-            E + A ⇌ EA                                            :: EqualAI
-            EA + B ⇌ EAB                                      :: EqualAI
-            EAB <--> EPQ                                    :: OnlyA
-            EQ + P ⇌ EPQ                                      :: EqualAI
-            (E + Q ⇌ EQ, EAmod + Q ⇌ EAmodQ)            :: EqualAI
-            (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ)  :: EqualAI
+            E + A ⇌ EA                                  :: EqualAI
+            EA + B ⇌ EAB                                :: EqualAI
+            EAB <--> EPQ                                :: OnlyA
+            EQ + P ⇌ EPQ                                :: EqualAI
+            E + Q ⇌ EQ                                  :: EqualAI
+            (EA + A ⇌ EAAmod, EQ + A ⇌ EAmodQ)          :: EqualAI
         end
     end
+    @test am in _testhelper_move(EnzymeRates.Enumeration._expand_to_allosteric, m, rxn)
     expected = [
         (@enzyme_mechanism begin
             substrates: A, B
             products: P, Q
             oligomeric_state: 1
             steps: begin
-                E + A <--> EA                                         :: EqualAI
-                EA + B ⇌ EAB                                      :: EqualAI
-                EAB <--> EPQ                                    :: OnlyA
-                EQ + P ⇌ EPQ                                      :: EqualAI
-                (E + Q ⇌ EQ, EAmod + Q ⇌ EAmodQ)            :: EqualAI
-                (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ)  :: EqualAI
+                E + A <--> EA                               :: EqualAI
+                EA + B ⇌ EAB                                :: EqualAI
+                EAB <--> EPQ                                :: OnlyA
+                EQ + P ⇌ EPQ                                :: EqualAI
+                E + Q ⇌ EQ                                  :: EqualAI
+                (EA + A ⇌ EAAmod, EQ + A ⇌ EAmodQ)          :: EqualAI
             end
         end),
         (@enzyme_mechanism begin
@@ -1089,12 +1177,12 @@ end
             products: P, Q
             oligomeric_state: 1
             steps: begin
-                E + A ⇌ EA                                            :: EqualAI
-                EA + B ⇌ EAB                                      :: EqualAI
-                EAB <--> EPQ                                    :: OnlyA
-                EQ + P ⇌ EPQ                                      :: EqualAI
-                (E + Q <--> EQ, EAmod + Q <--> EAmodQ)      :: EqualAI
-                (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ)  :: EqualAI
+                E + A ⇌ EA                                  :: EqualAI
+                EA + B ⇌ EAB                                :: EqualAI
+                EAB <--> EPQ                                :: OnlyA
+                EQ + P ⇌ EPQ                                :: EqualAI
+                E + Q <--> EQ                               :: EqualAI
+                (EA + A ⇌ EAAmod, EQ + A ⇌ EAmodQ)          :: EqualAI
             end
         end),
     ]
@@ -1479,6 +1567,12 @@ end
 end
 
 @testset "Mechanism — a split that makes a copy group redundant is not emitted" begin
+    # Written by hand: the dead-end move places no copy of A at E, where A binds. A search
+    # of the population of "catalytic moves on bi-bi to depth 2" found the case on
+    # enumerated mechanisms only two moves from a seed: each of the 60 level-2 mechanisms
+    # in which every complex of a copy group has a productive twin and the gauge fails has
+    # one split child that the copy rule drops, the smallest with ten steps in eight
+    # groups on a ping-pong seed with a dead-end complex, too large to follow here.
     # The shared A group with abortive EAQ and A as its own inhibitor at E: the
     # copy duplicates EA, but the A group also binds at EQ, so the gauge fails and
     # the mechanism is valid. Splitting the A group alone or the Q group alone gains
@@ -2043,8 +2137,9 @@ end
 
 @testset "Allosteric mechanism — a split keeps its parent's interior verdict" begin
     # An aggregate check over the bi-bi seed set (the exception to writing every fixture
-    # inline): each split child of a seed tagged as below, one parent in
-    # ten. Both parts of a split group inherit its tag, and admission's interior reads
+    # inline): each split child of a seed tagged as below, one ordinary parent in ten (988)
+    # and every iso one (616), the two kinds drawn separately so that neither crowds out the
+    # other. Both parts of a split group inherit its tag, and admission's interior reads
     # each edge's tag, so every split the move builds (zero-flux parts at rapid
     # equilibrium) has its parent's interior verdict: the split search's guard rejects
     # every split of a parent the interior refuses.
@@ -2057,13 +2152,15 @@ end
         [(t = copy(vt); t[s] .= :OnlyA; t)
          for s in EnzymeRates.Enumeration._subsets(findall(!, chem))[2:end]]
     end
-    parents = unique(EnzymeRates.Mechanism[
+    tagged = unique(EnzymeRates.Mechanism[
         EnzymeRates.Mechanism(c.catalytic, EnzymeRates.Mechanisms.Allostery(
             t, 1, EnzymeRates.Mechanisms.RegulatorySite[]))
         for m in _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(bi_bi_rxn))
         for c in _testhelper_move(EnzymeRates.Enumeration._expand_split_kinetic_group, m)
-        for t in _testhelper_unfiltered_tags(c)])[1:10:end]
-    accepted = rejected = 0
+        for t in _testhelper_unfiltered_tags(c)])
+    parents = [filter(!_testhelper_iso, tagged)[1:10:end]; filter(_testhelper_iso, tagged)]
+    accepted = Dict(false => 0, true => 0)
+    rejected = Dict(false => 0, true => 0)
     for am in parents
         cm = am.catalytic
         verdict = EnzymeRates.Derivation._admission_interior(
@@ -2085,11 +2182,13 @@ end
             @test EnzymeRates.Derivation._admission_interior(
                 child, EnzymeRates.Derivation._built_reading(child)).fault === verdict
         end
-        verdict === EnzymeRates.Derivation._NO_FAULT ? (accepted += 1) : (rejected += 1)
+        tally = verdict === EnzymeRates.Derivation._NO_FAULT ? accepted : rejected
+        tally[_testhelper_iso(am)] += 1
     end
-    # Aggregate pin over the sampled parents: both verdicts occur, so the agreement
-    # means something.
-    @test (accepted, rejected) == (761, 227)
+    # Aggregate pin over the sampled parents, ordinary then iso: both verdicts occur in
+    # each, so the agreement means something.
+    @test (accepted[false], rejected[false]) == (761, 227)
+    @test (accepted[true], rejected[true]) == (41, 575)
     @test all(
         am -> _testhelper_move(EnzymeRates.Enumeration._expand_split_kinetic_group, am) isa
               Vector, parents)
@@ -2205,12 +2304,13 @@ end
 
 @testset "Mechanism — bi-bi + I: variants" begin
     # Each child is the seed with the foreign inhibitor I bound at the forms of one
-    # competition pattern's placement, plus a mirror of every seed step that joins two
-    # of those forms in that step's group. I has no productive twin, so every placement
-    # is kept.
+    # competition pattern's placement, plus a mirror of every plain binding of the seed
+    # that joins two of those forms, in that binding's group. I has no productive twin,
+    # so every placement is kept.
     for (m, rxn, n_variants, multi_form, expected) in [
-        # SEED: bi-bi sequential. The expansion should produce 4 form sets after dedup:
-        # {E, EQ}, {E}, {EA, EQ} and {E, EA}.
+        # SEED: bi-bi sequential. The expansion should produce 6 form sets after dedup:
+        # {E, EQ}, {E}, {EA, EQ}, {E, EA}, {EA} (I competes with B alone) and {EQ} (with
+        # P alone).
         (@enzyme_mechanism(begin
             substrates: A, B
             products: P, Q
@@ -2225,7 +2325,7 @@ end
             substrates: A[C], B[N]
             products: P[C], Q[N]
             competitive_inhibitors: I
-        end), 4, false, [
+        end), 6, false, [
             @enzyme_mechanism(begin
                 substrates: A, B; products: P, Q; modifiers: I
                 steps: begin
@@ -2269,11 +2369,35 @@ end
                     EAB <--> EPQ
                     (E + I ⇌ EI, EA + I ⇌ EAI)
                 end
+            end),
+            @enzyme_mechanism(begin
+                substrates: A, B; products: P, Q; modifiers: I
+                steps: begin
+                    E + A ⇌ EA
+                    EA + B ⇌ EAB
+                    E + Q ⇌ EQ
+                    EQ + P ⇌ EPQ
+                    EAB <--> EPQ
+                    EA + I ⇌ EAI
+                end
+            end),
+            @enzyme_mechanism(begin
+                substrates: A, B; products: P, Q; modifiers: I
+                steps: begin
+                    E + A ⇌ EA
+                    EA + B ⇌ EAB
+                    E + Q ⇌ EQ
+                    EQ + P ⇌ EPQ
+                    EAB <--> EPQ
+                    EQ + I ⇌ EIQ
+                end
             end)]),
         # SEED: bi-bi random. It has 5 eligible forms (E, E_A, E_B, E_P, E_Q);
         # competition patterns × dedup → 9 variants. Some variants bind I at several
         # forms: {E, EB, EQ}, {E, EB, EP}, {E, EB}, {E, EA, EQ},
-        # {E, EA, EP}, {E, EA}, {E, EQ}, {E, EP} and {E}.
+        # {E, EA, EP}, {E, EA}, {E, EQ}, {E, EP} and {E}. Every metabolite is free at E,
+        # so every placement holds E, and a pattern of substrates alone or products alone
+        # gives one of these.
         (@enzyme_mechanism(begin
             substrates: A, B
             products: P, Q
@@ -2390,6 +2514,8 @@ end
             end)]),
         # SEED: bi-bi ping-pong with Estar. It has 4 eligible forms (E, E_A, Estar,
         # E_Q); competition patterns × dedup → 3 variants: {E, Estar}, {E} and {Estar}.
+        # E frees A and Q, Estar frees B and P, so a pattern of substrates alone or
+        # products alone gives one of these.
         (@enzyme_mechanism(begin
             substrates: A, B
             products: P, Q
@@ -2480,14 +2606,16 @@ end
 @testset "Mechanism — dead-end sites on a Theorell–Chance step" begin
     # Ordered Theorell–Chance, all SS: E + A → EA, EA + B → EQ + P, E + Q → EQ.
     # Sites: A is free at E, B at EA (taken up by the TC step), P at EQ (given off
-    # there), Q at E. A foreign inhibitor I competes with one or both substrates and one
-    # or both products; a site is skipped when it already holds a competing reactant.
-    # {A}×{P}: E, EQ. {A}×{Q}: E. {A}×{P,Q}: E (EQ holds Q). {B}×{P}: EA, EQ.
-    # {B}×{Q}: E, EA. {B}×{P,Q}: E, EA (EQ holds Q). {A,B}×{P}: E, EQ (EA
-    # holds A). {A,B}×{Q}: E. {A,B}×{P,Q}: E. Distinct placements: {E}, {E, EQ},
-    # {EA, EQ}, {E, EA}. Mirrors join two sites: E–EQ by Q's binding, E–EA by
-    # A's, EA–EQ by the TC step, each in its parent's group, at its parent's flag.
-    # A foreign inhibitor has no twins, so the copy rule keeps every placement.
+    # there), Q at E. A foreign inhibitor I competes with at least one substrate or
+    # product; a site is skipped when it already holds a competing reactant. {A}, {Q},
+    # {A,B} and {P,Q}: E (EA holds A, EQ holds Q). {B}: EA. {P}: EQ. {A}×{P}: E, EQ.
+    # {A}×{Q}: E. {A}×{P,Q}: E. {B}×{P}: EA, EQ. {B}×{Q}: E, EA. {B}×{P,Q}: E, EA.
+    # {A,B}×{P}: E, EQ. {A,B}×{Q}: E. {A,B}×{P,Q}: E. Distinct placements: {E}, {EA},
+    # {EQ}, {E, EQ}, {EA, EQ}, {E, EA}. A plain binding between two sites is mirrored
+    # between their complexes, in its parent's group at its parent's flag: Q's at E–EQ,
+    # A's at E–EA. The TC step between EA and EQ is no plain binding and is not mirrored, so
+    # at {EA, EQ} the complexes EAI and EIQ are dead ends. A foreign inhibitor has no
+    # twins, so the copy rule keeps every placement.
     rxn = @enzyme_reaction begin
         substrates: A[C], B[N]
         products: P[C], Q[N]
@@ -2511,6 +2639,24 @@ end
             E + I ⇌ EI
         end
     end
+    at_EA = @enzyme_mechanism begin
+        substrates: A, B; products: P, Q; modifiers: I
+        steps: begin
+            E + A <--> EA
+            EA + B <--> EQ + P
+            E + Q <--> EQ
+            EA + I ⇌ EAI
+        end
+    end
+    at_EQ = @enzyme_mechanism begin
+        substrates: A, B; products: P, Q; modifiers: I
+        steps: begin
+            E + A <--> EA
+            EA + B <--> EQ + P
+            E + Q <--> EQ
+            EQ + I ⇌ EIQ
+        end
+    end
     at_E_EQ = @enzyme_mechanism begin
         substrates: A, B; products: P, Q; modifiers: I
         steps: begin
@@ -2524,7 +2670,7 @@ end
         substrates: A, B; products: P, Q; modifiers: I
         steps: begin
             E + A <--> EA
-            (EA + B <--> EQ + P, EAI + B <--> EIQ + P)
+            EA + B <--> EQ + P
             E + Q <--> EQ
             (EA + I ⇌ EAI, EQ + I ⇌ EIQ)
         end
@@ -2539,14 +2685,14 @@ end
         end
     end
     kids = _testhelper_move(EnzymeRates.Enumeration._expand_add_dead_end_regulator, m, rxn)
-    @test length(kids) == 4
-    @test Set(kids) == Set([at_E, at_E_EQ, at_EA_EQ, at_E_EA])
+    @test length(kids) == 6
+    @test Set(kids) == Set([at_E, at_EA, at_EQ, at_E_EQ, at_EA_EQ, at_E_EA])
     # The parent's six rate constants less one Haldane relation leave 5 fitted, all
-    # identifiable. Each child adds K_I, and the law sees it: at {E} the free enzyme's
-    # terms gain the factor 1 + I/K_I; at two sites each site and its complex weigh
-    # 1 + I/K_I times the site, the mirror carries the step between the sites
-    # unchanged, and each step from a site to the third form is divided by that
-    # factor, so I enters squared. 6 fitted, rank 6.
+    # identifiable. Each child adds K_I, and the law sees it: at one site, and at
+    # {EA, EQ}, the terms of each site gain the factor 1 + I/K_I. At {E, EQ} and
+    # {E, EA} each site and its complex weigh 1 + I/K_I times the site, the mirrored
+    # binding carries the step between the sites unchanged, and each step from a site to
+    # the third form is divided by that factor, so I enters squared. 6 fitted, rank 6.
     @test _testhelper_fitted(m) == _testhelper_identifiable_rank(m) == 5
     for k in kids
         @test _testhelper_fitted(k) == _testhelper_identifiable_rank(k) == 6
@@ -2556,9 +2702,10 @@ end
 @testset "Mechanism — a copy whose complexes sort among the parent's forms" begin
     # A as its own competitive inhibitor: the complexes where A binds as a copy, named
     # with Amod, sort in among the parent's forms by name, so later forms of the parent
-    # move in the child. The copy rule reads each candidate's own twins: A at E alone
-    # duplicates EA and is dropped; at EQ, with E + Q mirrored onto EAmod, and at EA and
-    # EQ it is new.
+    # move in the child (EAAmod before EAB). A binds E, so the copy binds there in no
+    # pattern; at EQ alone (the copy competes with P), at EA alone (with B) and at EA and
+    # EQ its complexes are new. The copy rule reads each candidate's own twins: A at E
+    # alone, written by hand below, duplicates EA and is redundant.
     rxn = @enzyme_reaction begin
         substrates: A[C], B[N]
         products: P[C], Q[N]
@@ -2583,18 +2730,6 @@ end
             products: P, Q
             steps: begin
                 E + A ⇌ EA
-                (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ)
-                (E + Q ⇌ EQ, EAmod + Q ⇌ EAmodQ)
-                EA + B ⇌ EAB
-                EAB <--> EPQ
-                EQ + P ⇌ EPQ
-            end
-        end),
-        @enzyme_mechanism(begin
-            substrates: A, B
-            products: P, Q
-            steps: begin
-                E + A ⇌ EA
                 E + Q ⇌ EQ
                 (EA + A ⇌ EAAmod, EQ + A ⇌ EAmodQ)
                 EA + B ⇌ EAB
@@ -2606,9 +2741,21 @@ end
             substrates: A, B
             products: P, Q
             steps: begin
-                (E + A ⇌ EA, EAmod + A ⇌ EAAmod)
-                (E + A ⇌ EAmod, EA + A ⇌ EAAmod)
+                E + A ⇌ EA
                 E + Q ⇌ EQ
+                EQ + A ⇌ EAmodQ
+                EA + B ⇌ EAB
+                EAB <--> EPQ
+                EQ + P ⇌ EPQ
+            end
+        end),
+        @enzyme_mechanism(begin
+            substrates: A, B
+            products: P, Q
+            steps: begin
+                E + A ⇌ EA
+                E + Q ⇌ EQ
+                EA + A ⇌ EAAmod
                 EA + B ⇌ EAB
                 EAB <--> EPQ
                 EQ + P ⇌ EPQ
@@ -2616,7 +2763,7 @@ end
         end)]
     @test length(kids) == 3
     @test Set(kids) == Set(expected)
-    # The dropped copy: EAmod at E alone, whose twin EA the A binding forms.
+    # The redundant copy: EAmod at E alone, whose twin EA the A binding forms.
     dropped = @enzyme_mechanism begin
         substrates: A, B
         products: P, Q
@@ -2712,14 +2859,16 @@ end
 end
 
 @testset "Mechanism — Two regulators competition: 17 variants" begin
-    # Bi-bi random with two dead-end inhibitors. An inhibitor competes with a nonempty
-    # set of substrates and one of products and binds where one of them is free and none
-    # is bound: A is free at E and EB, B at E and EA, P at E and EQ, Q at E and EP. Step
-    # A: nine placements for each inhibitor, 18 children. Step B adds I2 to the child
-    # with I1 at E, EB and EQ, whose mirrors bind B and Q at EI1. I2 competes with I1 or
-    # not: 18 patterns. Competing with A and P it has the placement E, EB and EQ either
-    # way, since I1 is free only where A or P is, and every other pattern has its own:
-    # 17 children.
+    # Bi-bi random with two dead-end inhibitors. An inhibitor competes with at least one
+    # substrate or product and binds where one of them is free and none is bound: A is
+    # free at E and EB, B at E and EA, P at E and EQ, Q at E and EP. Step A: nine
+    # placements for each inhibitor, 18 children; a pattern of substrates alone or
+    # products alone has the placement of one with both (P alone that of A, B and P).
+    # Step B adds I2 to the child with I1 at E, EB and EQ, whose mirrored bindings bind B
+    # and Q at EI1. I2 competes with I1 or not: 30 patterns. Competing with A and P it has
+    # the placement E, EB and EQ either way, since I1 is free only where A or P is; each
+    # pattern of substrates alone or products alone has the placement of one with both
+    # (P alone that of A, B, P and I1); and every other pattern has its own: 17 children.
     m = @enzyme_mechanism begin
         substrates: A, B
         products: P, Q
@@ -3214,10 +3363,10 @@ end
 end
 
 @testset "Mechanism — uni-uni: a reactant as its own inhibitor has no placement" begin
-    # The only site that carries neither S nor P is free E, and E·S* has the
-    # composition of ES (E·P* that of EP), formed by the S group alone: the
-    # gauge exists, and the copy's constant would enter the rate only as
-    # K_S + K_S,inh with kcat rescaled. No child is emitted.
+    # The only site that carries neither S nor P is free E, where S and P themselves are
+    # free, so a copy of either binds no form. E·S* would have the composition of ES (E·P*
+    # that of EP), and the copy's constant would enter the rate only as K_S + K_S,inh with
+    # kcat rescaled. No child is emitted.
     rxn_S = @enzyme_reaction begin
         substrates: S[C]
         products: P[C]
@@ -3241,16 +3390,43 @@ end
         @test isempty(_testhelper_move(
             EnzymeRates.Enumeration._expand_add_dead_end_regulator, m, rxn))
     end
+    # The copies at E, written by hand, are redundant: each complex has a productive twin
+    # and the gauge exists.
+    for copy_at_e in (
+            @enzyme_mechanism(begin
+                substrates: S
+                products: P
+                steps: begin
+                    E + S ⇌ ES
+                    ES <--> EP
+                    E + P ⇌ EP
+                    E + S ⇌ ESmod
+                end
+            end),
+            @enzyme_mechanism(begin
+                substrates: S
+                products: P
+                steps: begin
+                    E + S ⇌ ES
+                    ES <--> EP
+                    E + P ⇌ EP
+                    E + P ⇌ EPmod
+                end
+            end))
+        @test !isempty(EnzymeRates.Enumeration._redundant_copy_groups(
+            _testhelper_candidate(copy_at_e)))
+    end
 end
 
 @testset "Mechanism — ordered bi-bi with A as its own inhibitor: three placements" begin
-    # A binds productively at E only, so A* competing with P puts it at {E, EQ},
-    # with Q puts it at {E} alone, and competing with B puts it at {EA, EQ} or
-    # {E, EA}. E·A* has the composition of EA; EQ·A* and EA·A* are new. The
-    # placement at E alone is all-twin, and its gauge exists: EA is formed by the
-    # A group alone, so the A group's ratio is 1/ρ and the B group's ρ, each over
-    # one step. It is redundant and is not emitted. Mirrors: E + Q ⇌ EQ onto
-    # {E, EQ} in the Q group; E + A ⇌ EA onto {E, EA} in the A group.
+    # A* binds where what it competes with is free: A and Q at E, B at EA and P at EQ.
+    # But A itself binds E, so A* binds there in no pattern: a second A at E would only
+    # reweigh the complex EA. Competing with B alone puts A* at {EA}, with P alone at
+    # {EQ}, with B and P at {EA, EQ}, and every other pattern at one of these or
+    # nowhere (EA holds A, EQ holds Q). EQ·A* and EA·A* are new complexes, and no plain
+    # binding joins EA and EQ, so the children mirror no step. The same holds with A's
+    # binding at steady state; there the move would otherwise also place A* at E alone,
+    # a child whose constant the data cannot see.
     rxn = @enzyme_reaction begin
         substrates: A[C], B[N]
         products: P[C], Q[N]
@@ -3267,7 +3443,7 @@ end
             E + Q ⇌ EQ
         end
     end
-    at_E_EQ = @enzyme_mechanism begin
+    at_EQ = @enzyme_mechanism begin
         substrates: A, B
         products: P, Q
         steps: begin
@@ -3275,8 +3451,20 @@ end
             EA + B ⇌ EAB
             EAB <--> EPQ
             EQ + P ⇌ EPQ
-            (E + Q ⇌ EQ, EAmod + Q ⇌ EAmodQ)
-            (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ)
+            E + Q ⇌ EQ
+            EQ + A ⇌ EAmodQ
+        end
+    end
+    at_EA = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A ⇌ EA
+            EA + B ⇌ EAB
+            EAB <--> EPQ
+            EQ + P ⇌ EPQ
+            E + Q ⇌ EQ
+            EA + A ⇌ EAAmod
         end
     end
     at_EA_EQ = @enzyme_mechanism begin
@@ -3291,18 +3479,6 @@ end
             (EA + A ⇌ EAAmod, EQ + A ⇌ EAmodQ)
         end
     end
-    at_E_EA = @enzyme_mechanism begin
-        substrates: A, B
-        products: P, Q
-        steps: begin
-            (E + A ⇌ EA, EAmod + A ⇌ EAAmod)
-            EA + B ⇌ EAB
-            EAB <--> EPQ
-            EQ + P ⇌ EPQ
-            E + Q ⇌ EQ
-            (E + A ⇌ EAmod, EA + A ⇌ EAAmod)
-        end
-    end
     at_E = @enzyme_mechanism begin
         substrates: A, B
         products: P, Q
@@ -3315,39 +3491,112 @@ end
             E + A ⇌ EAmod
         end
     end
+    m_ss = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A <--> EA
+            EA + B ⇌ EAB
+            EAB <--> EPQ
+            EQ + P ⇌ EPQ
+            E + Q ⇌ EQ
+        end
+    end
+    at_EQ_ss = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A <--> EA
+            EA + B ⇌ EAB
+            EAB <--> EPQ
+            EQ + P ⇌ EPQ
+            E + Q ⇌ EQ
+            EQ + A ⇌ EAmodQ
+        end
+    end
+    at_EA_ss = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A <--> EA
+            EA + B ⇌ EAB
+            EAB <--> EPQ
+            EQ + P ⇌ EPQ
+            E + Q ⇌ EQ
+            EA + A ⇌ EAAmod
+        end
+    end
+    at_EA_EQ_ss = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A <--> EA
+            EA + B ⇌ EAB
+            EAB <--> EPQ
+            EQ + P ⇌ EPQ
+            E + Q ⇌ EQ
+            (EA + A ⇌ EAAmod, EQ + A ⇌ EAmodQ)
+        end
+    end
+    at_E_ss = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A <--> EA
+            EA + B ⇌ EAB
+            EAB <--> EPQ
+            EQ + P ⇌ EPQ
+            E + Q ⇌ EQ
+            E + A ⇌ EAmod
+        end
+    end
     kids = _testhelper_move(EnzymeRates.Enumeration._expand_add_dead_end_regulator, m, rxn)
     @test length(kids) == 3
-    @test Set(kids) == Set([at_E_EQ, at_EA_EQ, at_E_EA])
-    # The absent placement adds a constant the data cannot see.
-    @test !(at_E in kids)
+    @test Set(kids) == Set([at_EQ, at_EA, at_EA_EQ])
+    kids_ss = _testhelper_move(EnzymeRates.Enumeration._expand_add_dead_end_regulator, m_ss,
+                               rxn)
+    @test length(kids_ss) == 3
+    @test Set(kids_ss) == Set([at_EQ_ss, at_EA_ss, at_EA_EQ_ss])
+    # The absent placement at E adds a constant the data cannot see: at rapid
+    # equilibrium the copy rule finds it redundant too, at steady state only its rank
+    # shows it (7 fitted, 6 determined).
+    @test !(at_E in kids) && !(at_E_ss in kids_ss)
+    @test (_testhelper_fitted(at_E_ss), _testhelper_identifiable_rank(at_E_ss)) == (7, 6)
     # Each child binds A as a copy, in one new kinetic group, and adds exactly one
-    # fitted constant; every child has full rank.
-    base_fitted = _testhelper_fitted(m)
-    for r in kids
-        c = _testhelper_candidate(r)
-        @test any(k -> _testhelper_binds_copy(c, k) &&
-                       r.catalytic.metabolites[only(r.catalytic.steps[k].taken_up)] === :A,
-                  first.(_testhelper_group_members(r.catalytic)))
-        @test length(_testhelper_group_members(r.catalytic)) ==
-              length(_testhelper_group_members(m.catalytic)) + 1
-        fitted = _testhelper_fitted(r)
-        @test fitted == base_fitted + 1
-        @test fitted == _testhelper_identifiable_rank(r)
+    # fitted constant, which the data determine.
+    for (parent, children) in ((m, kids), (m_ss, kids_ss))
+        base_fitted = _testhelper_fitted(parent)
+        @test base_fitted == _testhelper_identifiable_rank(parent)
+        for r in children
+            c = _testhelper_candidate(r)
+            @test any(k -> _testhelper_binds_copy(c, k) &&
+                           r.catalytic.metabolites[only(r.catalytic.steps[k].taken_up)] ===
+                           :A,
+                      first.(_testhelper_group_members(r.catalytic)))
+            @test length(_testhelper_group_members(r.catalytic)) ==
+                  length(_testhelper_group_members(parent.catalytic)) + 1
+            fitted = _testhelper_fitted(r)
+            @test fitted == base_fitted + 1
+            @test fitted == _testhelper_identifiable_rank(r)
+        end
     end
 end
 
 @testset "Mechanism — shared A group with abortive EAQ: the gauge decides" begin
     # A binds at E and, in the same kinetic group, at EQ to form the abortive
-    # complex EAQ. A copy of A at E duplicates EA and at EQ duplicates
-    # EAQ, so the placements {E} and {E, EQ} are all-twin, and the dwell gauge
-    # decides. At {E, EQ}, with E + Q ⇌ EQ mirrored onto the copy forms in the Q
+    # complex EAQ. A copy of A binds neither form, since A itself binds both, so the move
+    # places it at EA alone, where it creates E(A, A*). The copy rule still decides the
+    # placements at E and EQ, written by hand below. A copy of A at E duplicates EA and
+    # at EQ duplicates EAQ, so the placements {E}, {EQ} and {E, EQ} are all-twin, and the
+    # dwell gauge decides. At {E, EQ}, with E + Q ⇌ EQ mirrored onto the copy forms in the Q
     # group, both twins come from the one A group and share ρ: every step of the A
     # group has ratio 1/ρ and every step of the Q group ratio 1, so the gauge exists
-    # and the copy is redundant (not emitted; 6 fitted, rank 5). At {E} the A group
+    # and the copy is redundant (6 fitted, rank 5). At {E} the A group
     # holds E + A ⇌ EA, ratio 1/ρ, beside EQ + A ⇌ EAQ, ratio 1: no gauge,
-    # since the shared group pins K_A at EQ, where no copy binds. The child is
-    # emitted and has full rank (6 fitted, rank 6). {EA, EQ} and {E, EA} create
-    # E(A, A*) and are emitted; the second mirrors E + A ⇌ EA in the A group.
+    # since the shared group pins K_A at EQ, where no copy binds. At {EQ} the same holds
+    # with E and EQ swapped. Neither is redundant, and both have full rank (6 fitted,
+    # rank 6). {EA, EQ} and {E, EA} create E(A, A*) and are not redundant either; the
+    # last mirrors E + A ⇌ EA in the A group.
     rxn = @enzyme_reaction begin
         substrates: A[C], B[N]
         products: P[C], Q[N]
@@ -3412,357 +3661,319 @@ end
             (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ)
         end
     end
+    at_EQ = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            (E + A ⇌ EA, EQ + A ⇌ EAQ)
+            EA + B ⇌ EAB
+            EAB <--> EPQ
+            EQ + P ⇌ EPQ
+            (E + Q ⇌ EQ, EA + Q ⇌ EAQ)
+            EQ + A ⇌ EAmodQ
+        end
+    end
+    at_EA = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            (E + A ⇌ EA, EQ + A ⇌ EAQ)
+            EA + B ⇌ EAB
+            EAB <--> EPQ
+            EQ + P ⇌ EPQ
+            (E + Q ⇌ EQ, EA + Q ⇌ EAQ)
+            EA + A ⇌ EAAmod
+        end
+    end
     kids = _testhelper_move(EnzymeRates.Enumeration._expand_add_dead_end_regulator, m, rxn)
-    @test length(kids) == 3
-    @test Set(kids) == Set([at_EA_EQ, at_E_EA, at_E])
+    @test length(kids) == 1
+    @test Set(kids) == Set([at_EA])
     @test !(at_E_EQ in kids)
+    _testhelper_redundant(k) = !isempty(
+        EnzymeRates.Enumeration._redundant_copy_groups(_testhelper_candidate(k)))
+    @test _testhelper_redundant(at_E_EQ)
+    @test !any(_testhelper_redundant, (at_EA_EQ, at_E_EA, at_E, at_EQ, at_EA))
     @test _testhelper_identifiable_rank(m) == _testhelper_fitted(m)
+    @test (_testhelper_fitted(at_E_EQ), _testhelper_identifiable_rank(at_E_EQ)) == (6, 5)
+    @test _testhelper_identifiable_rank(at_E) == _testhelper_fitted(at_E) == 6
+    @test _testhelper_identifiable_rank(at_EQ) == _testhelper_fitted(at_EQ) == 6
 end
 
 @testset "Mechanism — a second copy may share an older copy's composition" begin
-    # Ordered bi-bi with Q as its own inhibitor at {E, EA}, the A binding
-    # mirrored onto the copy forms. Competition is decided per site: Q* binds a
-    # dead-end site of its own, so E(Q*) carries no productive Q. A binds
-    # productively at E and E(Q*), B at EA, P at EQ, Q at E; Q* binds at E and
-    # EA. A copy of A goes to {EA, EQ} competing with B and P, to {E, EA}
-    # competing with B and Q, to {E, EQ, E(Q*)} competing with A and P, to
-    # {E, E(Q*)} competing with A and Q, to {E, EQ} competing with A, P and Q*, to
-    # {E, EA, EQ} competing with B, P and Q*, and to {E} competing with A, Q and
-    # Q*. E·A* duplicates EA, so {E} is all-twin; but the A group that forms EA
-    # also binds at E(Q*), where no A* binds, so it holds a step of ratio 1/ρ beside
-    # one of ratio 1, the gauge fails, and {E} is emitted. EA·A* is new, and
-    # EQ·A* and E(Q*)·A* have the composition of E(A, Q*), a copy's complex, which
-    # is no twin source. Where A* binds at EA, E(A, A*) pins K_A* and the child has
-    # full rank. In the child at {EA, EQ} the older Q* group binds at E, a twin of
-    # EQ, and at EA, whose complex E(A, Q*) has the composition of E(A*, Q); its
-    # constant still shows, since the A·Q term is A·Q/(K_A·K_Q*) + A·Q/(K_Q·K_A*).
-    # Where A* binds at E and otherwise, if anywhere, only where its complex has the
-    # composition of E(A, Q*), in the children at {E, EQ, E(Q*)}, {E, E(Q*)},
-    # {E, EQ} and {E}, no site pins either copy: K_A, K_A*, K_Q and K_Q* enter the
-    # law only through the A, Q and A·Q coefficients, so the child carries one
-    # phantom. The rule tolerates it: it rejects a copy only on a proof.
+    # Ordered bi-bi with Q as its own inhibitor at EA, where it competes with B: the
+    # dead-end move's child of the ordered seed, placing a copy of A next. A binds E, B
+    # EA, P EQ and Q E; Q* binds EA. A copy of A binds no form where A binds, so it goes to
+    # {EA} competing with B, to {EQ} competing with P and to {EA, EQ} competing with B and
+    # P; every other pattern gives one of these or nothing. EA·A* is new, and E(A, A*)
+    # pins K_A*, so those children have full rank. EQ·A* has the composition of E(A, Q*),
+    # a copy's complex, which is no twin source, so the copy rule keeps it; where A* binds
+    # at EQ alone no site pins either copy: K_A, K_A*, K_Q and K_Q* enter the law only
+    # through the A, Q and A·Q coefficients, so the child carries one phantom. The rule
+    # tolerates it: it rejects a copy only on a proof.
     rxn = @enzyme_reaction begin
         substrates: A[C], B[N]
         products: P[C], Q[N]
         competitive_inhibitors: A, Q
     end
-    m = @enzyme_mechanism begin
+    seed = @enzyme_mechanism begin
         substrates: A, B
         products: P, Q
         steps: begin
-            (E + A ⇌ EA, EQmod + A ⇌ EAQmod)
+            E + A ⇌ EA
             EA + B ⇌ EAB
             EAB <--> EPQ
             EQ + P ⇌ EPQ
             E + Q ⇌ EQ
-            (E + Q ⇌ EQmod, EA + Q ⇌ EAQmod)
+        end
+    end
+    m = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A ⇌ EA
+            EA + B ⇌ EAB
+            EAB <--> EPQ
+            EQ + P ⇌ EPQ
+            E + Q ⇌ EQ
+            EA + Q ⇌ EAQmod
+        end
+    end
+    @test seed in _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(rxn))
+    @test m in _testhelper_move(EnzymeRates.Enumeration._expand_add_dead_end_regulator,
+                                seed, rxn)
+    at_EA = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A ⇌ EA
+            EA + B ⇌ EAB
+            EAB <--> EPQ
+            EQ + P ⇌ EPQ
+            E + Q ⇌ EQ
+            EA + Q ⇌ EAQmod
+            EA + A ⇌ EAAmod
+        end
+    end
+    at_EQ = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A ⇌ EA
+            EA + B ⇌ EAB
+            EAB <--> EPQ
+            EQ + P ⇌ EPQ
+            E + Q ⇌ EQ
+            EA + Q ⇌ EAQmod
+            EQ + A ⇌ EAmodQ
         end
     end
     at_EA_EQ = @enzyme_mechanism begin
         substrates: A, B
         products: P, Q
         steps: begin
-            (E + A ⇌ EA, EQmod + A ⇌ EAQmod)
+            E + A ⇌ EA
             EA + B ⇌ EAB
             EAB <--> EPQ
             EQ + P ⇌ EPQ
             E + Q ⇌ EQ
-            (E + Q ⇌ EQmod, EA + Q ⇌ EAQmod)
+            EA + Q ⇌ EAQmod
             (EA + A ⇌ EAAmod, EQ + A ⇌ EAmodQ)
         end
     end
-    at_E_EA = @enzyme_mechanism begin
-        substrates: A, B
-        products: P, Q
-        steps: begin
-            (E + A ⇌ EA, EQmod + A ⇌ EAQmod, EAmod + A ⇌ EAAmod)
-            EA + B ⇌ EAB
-            EAB <--> EPQ
-            EQ + P ⇌ EPQ
-            E + Q ⇌ EQ
-            (E + Q ⇌ EQmod, EA + Q ⇌ EAQmod)
-            (E + A ⇌ EAmod, EA + A ⇌ EAAmod)
-        end
-    end
-    at_E_EQ_EQinh = @enzyme_mechanism begin
-        substrates: A, B
-        products: P, Q
-        steps: begin
-            (E + A ⇌ EA, EQmod + A ⇌ EAQmod)
-            EA + B ⇌ EAB
-            EAB <--> EPQ
-            EQ + P ⇌ EPQ
-            (E + Q ⇌ EQ, EAmod + Q ⇌ EAmodQ)
-            (E + Q ⇌ EQmod, EA + Q ⇌ EAQmod,
-             EAmod + Q ⇌ EAmodQmod)
-            (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ,
-             EQmod + A ⇌ EAmodQmod)
-        end
-    end
-    at_E_EQinh = @enzyme_mechanism begin
-        substrates: A, B
-        products: P, Q
-        steps: begin
-            (E + A ⇌ EA, EQmod + A ⇌ EAQmod)
-            EA + B ⇌ EAB
-            EAB <--> EPQ
-            EQ + P ⇌ EPQ
-            E + Q ⇌ EQ
-            (E + Q ⇌ EQmod, EA + Q ⇌ EAQmod,
-             EAmod + Q ⇌ EAmodQmod)
-            (E + A ⇌ EAmod, EQmod + A ⇌ EAmodQmod)
-        end
-    end
-    at_E_EQ = @enzyme_mechanism begin
-        substrates: A, B
-        products: P, Q
-        steps: begin
-            (E + A ⇌ EA, EQmod + A ⇌ EAQmod)
-            EA + B ⇌ EAB
-            EAB <--> EPQ
-            EQ + P ⇌ EPQ
-            (E + Q ⇌ EQ, EAmod + Q ⇌ EAmodQ)
-            (E + Q ⇌ EQmod, EA + Q ⇌ EAQmod)
-            (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ)
-        end
-    end
-    at_E_EA_EQ = @enzyme_mechanism begin
-        substrates: A, B
-        products: P, Q
-        steps: begin
-            (E + A ⇌ EA, EQmod + A ⇌ EAQmod, EAmod + A ⇌ EAAmod)
-            EA + B ⇌ EAB
-            EAB <--> EPQ
-            EQ + P ⇌ EPQ
-            (E + Q ⇌ EQ, EAmod + Q ⇌ EAmodQ)
-            (E + Q ⇌ EQmod, EA + Q ⇌ EAQmod)
-            (E + A ⇌ EAmod, EA + A ⇌ EAAmod,
-             EQ + A ⇌ EAmodQ)
-        end
-    end
-    at_E = @enzyme_mechanism begin
-        substrates: A, B
-        products: P, Q
-        steps: begin
-            (E + A ⇌ EA, EQmod + A ⇌ EAQmod)
-            EA + B ⇌ EAB
-            EAB <--> EPQ
-            EQ + P ⇌ EPQ
-            E + Q ⇌ EQ
-            (E + Q ⇌ EQmod, EA + Q ⇌ EAQmod)
-            E + A ⇌ EAmod
-        end
-    end
     kids = _testhelper_move(EnzymeRates.Enumeration._expand_add_dead_end_regulator, m, rxn)
-    @test length(kids) == 7
-    @test Set(kids) == Set([at_EA_EQ, at_E_EA, at_E_EQ_EQinh, at_E_EQinh, at_E_EQ,
-                            at_E_EA_EQ, at_E])
+    @test length(kids) == 3
+    @test Set(kids) == Set([at_EA, at_EQ, at_EA_EQ])
     for r in kids
         @test isempty(
             EnzymeRates.Enumeration._redundant_copy_groups(_testhelper_candidate(r)))
         @test EnzymeRates.Enumeration._assert_emission_rules(
             _testhelper_candidate(r)) === nothing
     end
-    for k in (at_EA_EQ, at_E_EA, at_E_EA_EQ)
+    for k in (at_EA, at_EA_EQ)
         @test _testhelper_identifiable_rank(k) == _testhelper_fitted(k)
     end
-    for k in (at_E_EQ_EQinh, at_E_EQinh, at_E_EQ, at_E)
-        @test _testhelper_identifiable_rank(k) == _testhelper_fitted(k) - 1
-    end
+    @test _testhelper_identifiable_rank(at_EQ) == _testhelper_fitted(at_EQ) - 1
 end
 
-@testset "Mechanism — a copy's form hosts a copy that competes with its reactant" begin
-    # Ordered bi-bi with A as its own inhibitor at {E, EQ}, placing a copy of Q.
-    # Competition is decided per site: A* binds a dead-end site of its own, so
-    # E(A*) carries no productive A and is a site for a Q* that competes with A. A
-    # binds productively at E, B at EA, P at EQ, Q at E and E(A*); A* binds at E
-    # and EQ. EAB and EPQ hold every substrate or every product and are no
-    # site. Q* goes to {E, EQ} competing with A and P, to {E, E(A*)} competing
-    # with A and Q, to {EA, EQ} competing with B and P, to {E, EA, E(A*)}
-    # competing with B and Q, to {E, EA, EQ} competing with B, P and A*, to
-    # {E, EA} competing with B, Q and A*, and to {E} competing with A, Q and A*.
-    # E·Q* duplicates EQ, so {E} is all-twin; but the Q group that forms EQ also
-    # binds at E(A*), where no Q* binds, so it holds a step of ratio 1/ρ beside one of
-    # ratio 1, the gauge fails, and {E} is emitted. EQ·Q* is new, and so are
-    # EA·Q* and E(A*)·Q*: E(A, Q*) and E(A*, Q*) have the composition of E(A*, Q),
-    # a copy's complex, which is no twin source. Mirrors: E + A ⇌ EA onto E(Q*) in
-    # A's group wherever EA is a site, E + Q ⇌ EQ in Q's group wherever EQ is,
-    # and E + A* ⇌ E(A*) in A*'s group wherever E(A*) is. Where Q* binds at EQ,
-    # E(Q, Q*) pins K_Q*, and {EA, EQ} has no twin site; those children have full
-    # rank. Where Q* binds at E and otherwise, if anywhere, only at EA or E(A*), no
-    # site pins K_Q* apart from K_Q, so the child carries one phantom, which the rule
-    # tolerates: it rejects a copy only on a proof.
+@testset "Mechanism — a copy of Q binds no form where Q binds, E(A*) included" begin
+    # Ordered bi-bi whose B binds first, with A as its own inhibitor at {E, EQ}, where it
+    # competes with B and P: the dead-end move's child of that seed, placing a copy of Q
+    # next. Competition is decided per site: A* binds a dead-end site of its own, so E(A*)
+    # carries no productive A. But Q binds E and, by the mirrored E + Q ⇌ EQ, E(A*), so Q*
+    # binds neither. B binds productively at E, A at EB, P at EQ, Q at E and E(A*); A*
+    # binds at E and EQ. EAB and EPQ hold every substrate or every product and are no
+    # site. Q* goes to {EB} competing with A, to {EQ} competing with P and to {EB, EQ}
+    # competing with A and P; every other pattern gives one of these or nothing. EB·Q* and
+    # EQ·Q* are new, and each child has full rank.
     rxn = @enzyme_reaction begin
         substrates: A[C], B[N]
         products: P[C], Q[N]
         competitive_inhibitors: A, Q
     end
+    seed = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + B ⇌ EB
+            EB + A ⇌ EAB
+            EAB <--> EPQ
+            EQ + P ⇌ EPQ
+            E + Q ⇌ EQ
+        end
+    end
     m = @enzyme_mechanism begin
         substrates: A, B
         products: P, Q
         steps: begin
-            E + A ⇌ EA
-            EA + B ⇌ EAB
+            E + B ⇌ EB
+            EB + A ⇌ EAB
             EAB <--> EPQ
             EQ + P ⇌ EPQ
             (E + Q ⇌ EQ, EAmod + Q ⇌ EAmodQ)
             (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ)
         end
     end
-    at_E_EQ = @enzyme_mechanism begin
+    @test seed in _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(rxn))
+    @test m in _testhelper_move(EnzymeRates.Enumeration._expand_add_dead_end_regulator,
+                                seed, rxn)
+    at_EB = @enzyme_mechanism begin
         substrates: A, B
         products: P, Q
         steps: begin
-            E + A ⇌ EA
-            EA + B ⇌ EAB
-            EAB <--> EPQ
-            EQ + P ⇌ EPQ
-            (E + Q ⇌ EQ, EAmod + Q ⇌ EAmodQ, EQmod + Q ⇌ EQQmod)
-            (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ)
-            (E + Q ⇌ EQmod, EQ + Q ⇌ EQQmod)
-        end
-    end
-    at_E_EAinh = @enzyme_mechanism begin
-        substrates: A, B
-        products: P, Q
-        steps: begin
-            E + A ⇌ EA
-            EA + B ⇌ EAB
-            EAB <--> EPQ
-            EQ + P ⇌ EPQ
-            (E + Q ⇌ EQ, EAmod + Q ⇌ EAmodQ)
-            (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ,
-             EQmod + A ⇌ EAmodQmod)
-            (E + Q ⇌ EQmod, EAmod + Q ⇌ EAmodQmod)
-        end
-    end
-    at_EA_EQ = @enzyme_mechanism begin
-        substrates: A, B
-        products: P, Q
-        steps: begin
-            E + A ⇌ EA
-            EA + B ⇌ EAB
+            E + B ⇌ EB
+            EB + A ⇌ EAB
             EAB <--> EPQ
             EQ + P ⇌ EPQ
             (E + Q ⇌ EQ, EAmod + Q ⇌ EAmodQ)
             (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ)
-            (EA + Q ⇌ EAQmod, EQ + Q ⇌ EQQmod)
+            EB + Q ⇌ EBQmod
         end
     end
-    at_E_EA_EAinh = @enzyme_mechanism begin
+    at_EQ = @enzyme_mechanism begin
         substrates: A, B
         products: P, Q
         steps: begin
-            (E + A ⇌ EA, EQmod + A ⇌ EAQmod)
-            EA + B ⇌ EAB
-            EAB <--> EPQ
-            EQ + P ⇌ EPQ
-            (E + Q ⇌ EQ, EAmod + Q ⇌ EAmodQ)
-            (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ,
-             EQmod + A ⇌ EAmodQmod)
-            (E + Q ⇌ EQmod, EA + Q ⇌ EAQmod,
-             EAmod + Q ⇌ EAmodQmod)
-        end
-    end
-    at_E_EA_EQ = @enzyme_mechanism begin
-        substrates: A, B
-        products: P, Q
-        steps: begin
-            (E + A ⇌ EA, EQmod + A ⇌ EAQmod)
-            EA + B ⇌ EAB
-            EAB <--> EPQ
-            EQ + P ⇌ EPQ
-            (E + Q ⇌ EQ, EAmod + Q ⇌ EAmodQ, EQmod + Q ⇌ EQQmod)
-            (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ)
-            (E + Q ⇌ EQmod, EA + Q ⇌ EAQmod,
-             EQ + Q ⇌ EQQmod)
-        end
-    end
-    at_E_EA = @enzyme_mechanism begin
-        substrates: A, B
-        products: P, Q
-        steps: begin
-            (E + A ⇌ EA, EQmod + A ⇌ EAQmod)
-            EA + B ⇌ EAB
+            E + B ⇌ EB
+            EB + A ⇌ EAB
             EAB <--> EPQ
             EQ + P ⇌ EPQ
             (E + Q ⇌ EQ, EAmod + Q ⇌ EAmodQ)
             (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ)
-            (E + Q ⇌ EQmod, EA + Q ⇌ EAQmod)
+            EQ + Q ⇌ EQQmod
         end
     end
-    at_E = @enzyme_mechanism begin
+    at_EB_EQ = @enzyme_mechanism begin
         substrates: A, B
         products: P, Q
         steps: begin
-            E + A ⇌ EA
-            EA + B ⇌ EAB
+            E + B ⇌ EB
+            EB + A ⇌ EAB
             EAB <--> EPQ
             EQ + P ⇌ EPQ
             (E + Q ⇌ EQ, EAmod + Q ⇌ EAmodQ)
             (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ)
-            E + Q ⇌ EQmod
+            (EB + Q ⇌ EBQmod, EQ + Q ⇌ EQQmod)
         end
     end
     kids = _testhelper_move(EnzymeRates.Enumeration._expand_add_dead_end_regulator, m, rxn)
-    @test length(kids) == 7
-    @test Set(kids) == Set([at_E_EQ, at_E_EAinh, at_EA_EQ, at_E_EA_EAinh, at_E_EA_EQ,
-                            at_E_EA, at_E])
-    @test at_E_EAinh in kids
+    @test length(kids) == 3
+    @test Set(kids) == Set([at_EB, at_EQ, at_EB_EQ])
+    # No child holds Q's copy at E (EQmod) or at E(A*) (EAmodQmod).
+    @test !any(k -> any(in((:EQmod, :EAmodQmod)), k.catalytic.enzyme_forms), kids)
     for r in kids
         @test EnzymeRates.Enumeration._assert_emission_rules(
             _testhelper_candidate(r)) === nothing
-    end
-    for k in (at_E_EQ, at_EA_EQ, at_E_EA_EQ)
-        @test _testhelper_identifiable_rank(k) == _testhelper_fitted(k)
-    end
-    for k in (at_E_EAinh, at_E_EA_EAinh, at_E_EA, at_E)
-        @test _testhelper_identifiable_rank(k) == _testhelper_fitted(k) - 1
+        @test _testhelper_identifiable_rank(r) == _testhelper_fitted(r) ==
+              _testhelper_fitted(m) + 1
     end
 end
 
 @testset "Mechanism — an inhibitor that competes with A binds the copy's form E(A*)" begin
-    # Ordered bi-bi with A as its own inhibitor at {E, EQ}, placing a foreign
-    # inhibitor I. A* binds a dead-end site of its own, so E(A*) carries no
-    # productive A and is a site for an I that competes with A. A binds productively
-    # at E, B at EA, P at EQ, Q at E and E(A*); A* binds at E and EQ. I goes
-    # to {E, EQ} competing with A and P, to {E, E(A*)} competing with A and Q, to
-    # {EA, EQ} competing with B and P, to {E, EA, E(A*)} competing with B and
-    # Q, to {E, EA, EQ} competing with B, P and A*, to {E, EA} competing with
-    # B, Q and A*, and to {E} competing with A, Q and A*. I copies no reactant, so
-    # every complex it forms is new: all seven children are emitted, each with full
-    # rank. Mirrors: E + A ⇌ EA onto EI in A's group wherever EA is a site,
-    # E + Q ⇌ EQ in Q's group wherever EQ is, and E + A* ⇌ E(A*) in A*'s group
-    # wherever E(A*) is.
+    # Ordered bi-bi whose B binds first, with A as its own inhibitor at {E, EQ}, where it
+    # competes with B and P: the dead-end move's child of that seed. A binds EB, not E, so
+    # its copy may bind E, and Q's binding E + Q ⇌ EQ is mirrored onto E(A*). A foreign
+    # inhibitor I is placed next. A* binds a dead-end site of its own, so E(A*) carries no
+    # productive A and is a site for an I that competes with A. B binds productively at E,
+    # A at EB, P at EQ, Q at E and E(A*); A* binds at E and EQ. I goes to {EB} competing
+    # with A alone, to {EQ} competing with P alone, to {E} competing with B, to {E, E(A*)}
+    # competing with Q, to {E, EQ} competing with B and P, to {EB, EQ} competing with A
+    # and P, to {E, EB} competing with A, Q and A*, to {E, EB, EQ} competing with A and
+    # A*, and to {E, EB, E(A*)} competing with A and Q; every other pattern gives one of
+    # these. I copies no reactant, so every complex it forms is new: all nine children
+    # are emitted, each with full rank. Mirrors: E + B ⇌ EB onto EI in B's group wherever
+    # EB is a site, E + Q ⇌ EQ in Q's group wherever EQ is, and E + A* ⇌ E(A*) in A*'s
+    # group wherever E(A*) is.
     rxn = @enzyme_reaction begin
         substrates: A[C], B[N]
         products: P[C], Q[N]
         competitive_inhibitors: A, I
     end
+    seed = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + B ⇌ EB
+            EB + A ⇌ EAB
+            EAB <--> EPQ
+            EQ + P ⇌ EPQ
+            E + Q ⇌ EQ
+        end
+    end
     m = @enzyme_mechanism begin
         substrates: A, B
         products: P, Q
         steps: begin
-            E + A ⇌ EA
-            EA + B ⇌ EAB
+            E + B ⇌ EB
+            EB + A ⇌ EAB
             EAB <--> EPQ
             EQ + P ⇌ EPQ
             (E + Q ⇌ EQ, EAmod + Q ⇌ EAmodQ)
             (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ)
         end
     end
-    at_E_EQ = @enzyme_mechanism begin
+    @test seed in _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(rxn))
+    @test m in _testhelper_move(EnzymeRates.Enumeration._expand_add_dead_end_regulator,
+                                seed, rxn)
+    at_EB = @enzyme_mechanism begin
         substrates: A, B
         products: P, Q
         modifiers: I
         steps: begin
-            E + A ⇌ EA
-            EA + B ⇌ EAB
+            E + B ⇌ EB
+            EB + A ⇌ EAB
             EAB <--> EPQ
             EQ + P ⇌ EPQ
-            (E + Q ⇌ EQ, EAmod + Q ⇌ EAmodQ, EI + Q ⇌ EIQ)
+            (E + Q ⇌ EQ, EAmod + Q ⇌ EAmodQ)
             (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ)
-            (E + I ⇌ EI, EQ + I ⇌ EIQ)
+            EB + I ⇌ EBI
+        end
+    end
+    at_EQ = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        modifiers: I
+        steps: begin
+            E + B ⇌ EB
+            EB + A ⇌ EAB
+            EAB <--> EPQ
+            EQ + P ⇌ EPQ
+            (E + Q ⇌ EQ, EAmod + Q ⇌ EAmodQ)
+            (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ)
+            EQ + I ⇌ EIQ
+        end
+    end
+    at_E = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        modifiers: I
+        steps: begin
+            E + B ⇌ EB
+            EB + A ⇌ EAB
+            EAB <--> EPQ
+            EQ + P ⇌ EPQ
+            (E + Q ⇌ EQ, EAmod + Q ⇌ EAmodQ)
+            (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ)
+            E + I ⇌ EI
         end
     end
     at_E_EAinh = @enzyme_mechanism begin
@@ -3770,8 +3981,8 @@ end
         products: P, Q
         modifiers: I
         steps: begin
-            E + A ⇌ EA
-            EA + B ⇌ EAB
+            E + B ⇌ EB
+            EB + A ⇌ EAB
             EAB <--> EPQ
             EQ + P ⇌ EPQ
             (E + Q ⇌ EQ, EAmod + Q ⇌ EAmodQ)
@@ -3780,81 +3991,81 @@ end
             (E + I ⇌ EI, EAmod + I ⇌ EAmodI)
         end
     end
-    at_EA_EQ = @enzyme_mechanism begin
+    at_E_EQ = @enzyme_mechanism begin
         substrates: A, B
         products: P, Q
         modifiers: I
         steps: begin
-            E + A ⇌ EA
-            EA + B ⇌ EAB
-            EAB <--> EPQ
-            EQ + P ⇌ EPQ
-            (E + Q ⇌ EQ, EAmod + Q ⇌ EAmodQ)
-            (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ)
-            (EA + I ⇌ EAI, EQ + I ⇌ EIQ)
-        end
-    end
-    at_E_EA_EAinh = @enzyme_mechanism begin
-        substrates: A, B
-        products: P, Q
-        modifiers: I
-        steps: begin
-            (E + A ⇌ EA, EI + A ⇌ EAI)
-            EA + B ⇌ EAB
-            EAB <--> EPQ
-            EQ + P ⇌ EPQ
-            (E + Q ⇌ EQ, EAmod + Q ⇌ EAmodQ)
-            (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ,
-             EI + A ⇌ EAmodI)
-            (E + I ⇌ EI, EA + I ⇌ EAI, EAmod + I ⇌ EAmodI)
-        end
-    end
-    at_E_EA_EQ = @enzyme_mechanism begin
-        substrates: A, B
-        products: P, Q
-        modifiers: I
-        steps: begin
-            (E + A ⇌ EA, EI + A ⇌ EAI)
-            EA + B ⇌ EAB
+            E + B ⇌ EB
+            EB + A ⇌ EAB
             EAB <--> EPQ
             EQ + P ⇌ EPQ
             (E + Q ⇌ EQ, EAmod + Q ⇌ EAmodQ, EI + Q ⇌ EIQ)
             (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ)
-            (E + I ⇌ EI, EA + I ⇌ EAI, EQ + I ⇌ EIQ)
+            (E + I ⇌ EI, EQ + I ⇌ EIQ)
         end
     end
-    at_E_EA = @enzyme_mechanism begin
+    at_EB_EQ = @enzyme_mechanism begin
         substrates: A, B
         products: P, Q
         modifiers: I
         steps: begin
-            (E + A ⇌ EA, EI + A ⇌ EAI)
-            EA + B ⇌ EAB
+            E + B ⇌ EB
+            EB + A ⇌ EAB
             EAB <--> EPQ
             EQ + P ⇌ EPQ
             (E + Q ⇌ EQ, EAmod + Q ⇌ EAmodQ)
             (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ)
-            (E + I ⇌ EI, EA + I ⇌ EAI)
+            (EB + I ⇌ EBI, EQ + I ⇌ EIQ)
         end
     end
-    at_E = @enzyme_mechanism begin
+    at_E_EB = @enzyme_mechanism begin
         substrates: A, B
         products: P, Q
         modifiers: I
         steps: begin
-            E + A ⇌ EA
-            EA + B ⇌ EAB
+            EB + A ⇌ EAB
             EAB <--> EPQ
             EQ + P ⇌ EPQ
+            (E + B ⇌ EB, EI + B ⇌ EBI)
             (E + Q ⇌ EQ, EAmod + Q ⇌ EAmodQ)
             (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ)
-            E + I ⇌ EI
+            (E + I ⇌ EI, EB + I ⇌ EBI)
+        end
+    end
+    at_E_EB_EQ = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        modifiers: I
+        steps: begin
+            EB + A ⇌ EAB
+            EAB <--> EPQ
+            EQ + P ⇌ EPQ
+            (E + B ⇌ EB, EI + B ⇌ EBI)
+            (E + Q ⇌ EQ, EAmod + Q ⇌ EAmodQ, EI + Q ⇌ EIQ)
+            (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ)
+            (E + I ⇌ EI, EB + I ⇌ EBI, EQ + I ⇌ EIQ)
+        end
+    end
+    at_E_EB_EAinh = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        modifiers: I
+        steps: begin
+            EB + A ⇌ EAB
+            EAB <--> EPQ
+            EQ + P ⇌ EPQ
+            (E + B ⇌ EB, EI + B ⇌ EBI)
+            (E + Q ⇌ EQ, EAmod + Q ⇌ EAmodQ)
+            (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ,
+             EI + A ⇌ EAmodI)
+            (E + I ⇌ EI, EB + I ⇌ EBI, EAmod + I ⇌ EAmodI)
         end
     end
     kids = _testhelper_move(EnzymeRates.Enumeration._expand_add_dead_end_regulator, m, rxn)
-    @test length(kids) == 7
-    @test Set(kids) == Set([at_E_EQ, at_E_EAinh, at_EA_EQ, at_E_EA_EAinh, at_E_EA_EQ,
-                            at_E_EA, at_E])
+    @test length(kids) == 9
+    @test Set(kids) == Set([at_EB, at_EQ, at_E, at_E_EAinh, at_E_EQ, at_EB_EQ, at_E_EB,
+                            at_E_EB_EQ, at_E_EB_EAinh])
     for k in kids
         @test EnzymeRates.Enumeration._assert_emission_rules(
             _testhelper_candidate(k)) === nothing
@@ -3864,73 +4075,202 @@ end
 end
 
 @testset "Mechanism — a form that holds only a copy has room for an inhibitor" begin
-    # Uni-bi with S as its own inhibitor at {E, EQ}. The capacity test counts
-    # productive bindings only: E(S*) holds S's copy at a dead-end site of its own
-    # and no substrate, so it is a site although S is the only substrate. S binds
-    # productively at E, P at EQ, Q at E and E(S*); S* binds at E and EQ. A
-    # foreign inhibitor I goes to {E, EQ} competing with S and P, to {E, E(S*)}
-    # competing with S and Q, and to {E} competing with S, Q and S*. The child at
-    # {E, EQ} mirrors E + Q ⇌ EQ onto EI in Q's group, the one at {E, E(S*)}
-    # mirrors E + S* ⇌ E(S*) onto EI in S*'s group. Each child has full rank.
+    # The merged iso uni-bi whose products leave Eprime in either order, with S as its own
+    # inhibitor at {Eprime, EprimeQ}, where it competes with P: the dead-end move's child
+    # of that starting mechanism. Q's binding Eprime + Q ⇌ EprimeQ is mirrored onto
+    # Eprime(S*). The capacity test counts productive bindings only: Eprime(S*) holds S's
+    # copy at a dead-end site of its own and no substrate, so it is a site although S is
+    # the only substrate. S binds productively at E, straight into EprimePQ, P at Eprime
+    # and EprimeQ, Q at Eprime, EprimeP and Eprime(S*); S* binds at Eprime and EprimeQ. A
+    # foreign inhibitor I goes to {E} competing with S alone, to {Eprime, EprimeQ}
+    # competing with P alone, to {Eprime, EprimeP, Eprime(S*)} competing with Q alone, to
+    # {Eprime, Eprime(S*)} competing with P and Q, to {E, Eprime, EprimeQ} competing with
+    # S and P, to {E, Eprime, EprimeP, Eprime(S*)} competing with S and Q, to
+    # {E, Eprime, Eprime(S*)} competing with S, P and Q, and, competing with S* as well,
+    # to {Eprime, EprimeP} (Q), {Eprime} (P and Q), {E, Eprime, EprimeP} (S and Q) and
+    # {E, Eprime} (S, P and Q); every other pattern gives one of these. Each plain binding
+    # between two of the sites is mirrored between their complexes, in its own group, and
+    # the iso step is no binding. Each child has full rank.
     rxn = @enzyme_reaction begin
         substrates: S[CN]
         products: P[C], Q[N]
         competitive_inhibitors: S, I
     end
+    seed = @enzyme_mechanism begin
+        substrates: S
+        products: P, Q
+        steps: begin
+            E + S <--> EprimePQ
+            Eprime <--> E
+            (Eprime + P ⇌ EprimeP, EprimeQ + P ⇌ EprimePQ)
+            (Eprime + Q ⇌ EprimeQ, EprimeP + Q ⇌ EprimePQ)
+        end
+    end
     m = @enzyme_mechanism begin
         substrates: S
         products: P, Q
         steps: begin
-            E + S ⇌ ES
-            ES <--> EPQ
-            EQ + P ⇌ EPQ
-            (E + Q ⇌ EQ, ESmod + Q ⇌ EQSmod)
-            (E + S ⇌ ESmod, EQ + S ⇌ EQSmod)
+            E + S <--> EprimePQ
+            Eprime <--> E
+            (Eprime + P ⇌ EprimeP, EprimeQ + P ⇌ EprimePQ)
+            (Eprime + Q ⇌ EprimeQ, EprimeP + Q ⇌ EprimePQ, EprimeSmod + Q ⇌ EprimeQSmod)
+            (Eprime + S ⇌ EprimeSmod, EprimeQ + S ⇌ EprimeQSmod)
         end
     end
-    at_E_EQ = @enzyme_mechanism begin
-        substrates: S
-        products: P, Q
-        modifiers: I
-        steps: begin
-            E + S ⇌ ES
-            ES <--> EPQ
-            EQ + P ⇌ EPQ
-            (E + Q ⇌ EQ, ESmod + Q ⇌ EQSmod, EI + Q ⇌ EIQ)
-            (E + S ⇌ ESmod, EQ + S ⇌ EQSmod)
-            (E + I ⇌ EI, EQ + I ⇌ EIQ)
-        end
-    end
-    at_E_ESinh = @enzyme_mechanism begin
-        substrates: S
-        products: P, Q
-        modifiers: I
-        steps: begin
-            E + S ⇌ ES
-            ES <--> EPQ
-            EQ + P ⇌ EPQ
-            (E + Q ⇌ EQ, ESmod + Q ⇌ EQSmod)
-            (E + S ⇌ ESmod, EQ + S ⇌ EQSmod,
-             EI + S ⇌ EISmod)
-            (E + I ⇌ EI, ESmod + I ⇌ EISmod)
-        end
-    end
+    @test seed in _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(rxn))
+    @test m in _testhelper_move(EnzymeRates.Enumeration._expand_add_dead_end_regulator,
+                                seed, rxn)
     at_E = @enzyme_mechanism begin
         substrates: S
         products: P, Q
         modifiers: I
         steps: begin
-            E + S ⇌ ES
-            ES <--> EPQ
-            EQ + P ⇌ EPQ
-            (E + Q ⇌ EQ, ESmod + Q ⇌ EQSmod)
-            (E + S ⇌ ESmod, EQ + S ⇌ EQSmod)
+            E + S <--> EprimePQ
+            Eprime <--> E
+            (Eprime + P ⇌ EprimeP, EprimeQ + P ⇌ EprimePQ)
+            (Eprime + Q ⇌ EprimeQ, EprimeP + Q ⇌ EprimePQ, EprimeSmod + Q ⇌ EprimeQSmod)
+            (Eprime + S ⇌ EprimeSmod, EprimeQ + S ⇌ EprimeQSmod)
             E + I ⇌ EI
         end
     end
+    at_Ep_EpQ = @enzyme_mechanism begin
+        substrates: S
+        products: P, Q
+        modifiers: I
+        steps: begin
+            E + S <--> EprimePQ
+            Eprime <--> E
+            (Eprime + P ⇌ EprimeP, EprimeQ + P ⇌ EprimePQ)
+            (Eprime + Q ⇌ EprimeQ, EprimeI + Q ⇌ EprimeIQ, EprimeP + Q ⇌ EprimePQ,
+             EprimeSmod + Q ⇌ EprimeQSmod)
+            (Eprime + S ⇌ EprimeSmod, EprimeQ + S ⇌ EprimeQSmod)
+            (Eprime + I ⇌ EprimeI, EprimeQ + I ⇌ EprimeIQ)
+        end
+    end
+    at_Ep_EpP_EpSinh = @enzyme_mechanism begin
+        substrates: S
+        products: P, Q
+        modifiers: I
+        steps: begin
+            E + S <--> EprimePQ
+            Eprime <--> E
+            (Eprime + P ⇌ EprimeP, EprimeI + P ⇌ EprimeIP, EprimeQ + P ⇌ EprimePQ)
+            (Eprime + Q ⇌ EprimeQ, EprimeP + Q ⇌ EprimePQ, EprimeSmod + Q ⇌ EprimeQSmod)
+            (Eprime + S ⇌ EprimeSmod, EprimeI + S ⇌ EprimeISmod, EprimeQ + S ⇌ EprimeQSmod)
+            (Eprime + I ⇌ EprimeI, EprimeP + I ⇌ EprimeIP, EprimeSmod + I ⇌ EprimeISmod)
+        end
+    end
+    at_Ep_EpSinh = @enzyme_mechanism begin
+        substrates: S
+        products: P, Q
+        modifiers: I
+        steps: begin
+            E + S <--> EprimePQ
+            Eprime <--> E
+            (Eprime + P ⇌ EprimeP, EprimeQ + P ⇌ EprimePQ)
+            (Eprime + Q ⇌ EprimeQ, EprimeP + Q ⇌ EprimePQ, EprimeSmod + Q ⇌ EprimeQSmod)
+            (Eprime + S ⇌ EprimeSmod, EprimeI + S ⇌ EprimeISmod, EprimeQ + S ⇌ EprimeQSmod)
+            (Eprime + I ⇌ EprimeI, EprimeSmod + I ⇌ EprimeISmod)
+        end
+    end
+    at_E_Ep_EpQ = @enzyme_mechanism begin
+        substrates: S
+        products: P, Q
+        modifiers: I
+        steps: begin
+            E + S <--> EprimePQ
+            Eprime <--> E
+            (Eprime + P ⇌ EprimeP, EprimeQ + P ⇌ EprimePQ)
+            (Eprime + Q ⇌ EprimeQ, EprimeI + Q ⇌ EprimeIQ, EprimeP + Q ⇌ EprimePQ,
+             EprimeSmod + Q ⇌ EprimeQSmod)
+            (Eprime + S ⇌ EprimeSmod, EprimeQ + S ⇌ EprimeQSmod)
+            (E + I ⇌ EI, Eprime + I ⇌ EprimeI, EprimeQ + I ⇌ EprimeIQ)
+        end
+    end
+    at_E_Ep_EpP_EpSinh = @enzyme_mechanism begin
+        substrates: S
+        products: P, Q
+        modifiers: I
+        steps: begin
+            E + S <--> EprimePQ
+            Eprime <--> E
+            (Eprime + P ⇌ EprimeP, EprimeI + P ⇌ EprimeIP, EprimeQ + P ⇌ EprimePQ)
+            (Eprime + Q ⇌ EprimeQ, EprimeP + Q ⇌ EprimePQ, EprimeSmod + Q ⇌ EprimeQSmod)
+            (Eprime + S ⇌ EprimeSmod, EprimeI + S ⇌ EprimeISmod, EprimeQ + S ⇌ EprimeQSmod)
+            (E + I ⇌ EI, Eprime + I ⇌ EprimeI, EprimeP + I ⇌ EprimeIP,
+             EprimeSmod + I ⇌ EprimeISmod)
+        end
+    end
+    at_E_Ep_EpSinh = @enzyme_mechanism begin
+        substrates: S
+        products: P, Q
+        modifiers: I
+        steps: begin
+            E + S <--> EprimePQ
+            Eprime <--> E
+            (Eprime + P ⇌ EprimeP, EprimeQ + P ⇌ EprimePQ)
+            (Eprime + Q ⇌ EprimeQ, EprimeP + Q ⇌ EprimePQ, EprimeSmod + Q ⇌ EprimeQSmod)
+            (Eprime + S ⇌ EprimeSmod, EprimeI + S ⇌ EprimeISmod, EprimeQ + S ⇌ EprimeQSmod)
+            (E + I ⇌ EI, Eprime + I ⇌ EprimeI, EprimeSmod + I ⇌ EprimeISmod)
+        end
+    end
+    at_Ep_EpP = @enzyme_mechanism begin
+        substrates: S
+        products: P, Q
+        modifiers: I
+        steps: begin
+            E + S <--> EprimePQ
+            Eprime <--> E
+            (Eprime + P ⇌ EprimeP, EprimeI + P ⇌ EprimeIP, EprimeQ + P ⇌ EprimePQ)
+            (Eprime + Q ⇌ EprimeQ, EprimeP + Q ⇌ EprimePQ, EprimeSmod + Q ⇌ EprimeQSmod)
+            (Eprime + S ⇌ EprimeSmod, EprimeQ + S ⇌ EprimeQSmod)
+            (Eprime + I ⇌ EprimeI, EprimeP + I ⇌ EprimeIP)
+        end
+    end
+    at_Ep = @enzyme_mechanism begin
+        substrates: S
+        products: P, Q
+        modifiers: I
+        steps: begin
+            E + S <--> EprimePQ
+            Eprime <--> E
+            (Eprime + P ⇌ EprimeP, EprimeQ + P ⇌ EprimePQ)
+            (Eprime + Q ⇌ EprimeQ, EprimeP + Q ⇌ EprimePQ, EprimeSmod + Q ⇌ EprimeQSmod)
+            (Eprime + S ⇌ EprimeSmod, EprimeQ + S ⇌ EprimeQSmod)
+            Eprime + I ⇌ EprimeI
+        end
+    end
+    at_E_Ep_EpP = @enzyme_mechanism begin
+        substrates: S
+        products: P, Q
+        modifiers: I
+        steps: begin
+            E + S <--> EprimePQ
+            Eprime <--> E
+            (Eprime + P ⇌ EprimeP, EprimeI + P ⇌ EprimeIP, EprimeQ + P ⇌ EprimePQ)
+            (Eprime + Q ⇌ EprimeQ, EprimeP + Q ⇌ EprimePQ, EprimeSmod + Q ⇌ EprimeQSmod)
+            (Eprime + S ⇌ EprimeSmod, EprimeQ + S ⇌ EprimeQSmod)
+            (E + I ⇌ EI, Eprime + I ⇌ EprimeI, EprimeP + I ⇌ EprimeIP)
+        end
+    end
+    at_E_Ep = @enzyme_mechanism begin
+        substrates: S
+        products: P, Q
+        modifiers: I
+        steps: begin
+            E + S <--> EprimePQ
+            Eprime <--> E
+            (Eprime + P ⇌ EprimeP, EprimeQ + P ⇌ EprimePQ)
+            (Eprime + Q ⇌ EprimeQ, EprimeP + Q ⇌ EprimePQ, EprimeSmod + Q ⇌ EprimeQSmod)
+            (Eprime + S ⇌ EprimeSmod, EprimeQ + S ⇌ EprimeQSmod)
+            (E + I ⇌ EI, Eprime + I ⇌ EprimeI)
+        end
+    end
     kids = _testhelper_move(EnzymeRates.Enumeration._expand_add_dead_end_regulator, m, rxn)
-    @test length(kids) == 3
-    @test Set(kids) == Set([at_E_EQ, at_E_ESinh, at_E])
+    @test length(kids) == 11
+    @test Set(kids) == Set([at_E, at_Ep_EpQ, at_Ep_EpP_EpSinh, at_Ep_EpSinh, at_E_Ep_EpQ,
+                            at_E_Ep_EpP_EpSinh, at_E_Ep_EpSinh, at_Ep_EpP, at_Ep,
+                            at_E_Ep_EpP, at_E_Ep])
     for k in kids
         @test EnzymeRates.Enumeration._assert_emission_rules(
             _testhelper_candidate(k)) === nothing
@@ -3944,12 +4284,14 @@ end
     # where it binds productively: A at E, B at EA, P at EQ, Q at E; the copy B*
     # binds at E, a target only for competition with B* itself. Capacity leaves out
     # EAB and EPQ; E(B*) is never a target, since nothing binds there. I goes
+    # to {EQ} competing with P alone, to {EA} competing with B alone,
     # to {E, EQ} competing with A and P, to {E} competing with A and Q, to
     # {EA, EQ} competing with B and P, to {E, EA} competing with B and Q, and to
-    # {E, EA, EQ} competing with B, P and B*. In the pattern B and P, free E is a
-    # site of B's copy, holds nothing that competes and is not a site of P: targeting
-    # by name, B and its copy counting as one competitor, would add it and turn
-    # {EA, EQ} into {E, EA, EQ}, so {EA, EQ} comes only from per-site
+    # {E, EA, EQ} competing with B, P and B*; every other pattern gives one of these.
+    # In the patterns B, and B and P, free E is a site of B's copy, holds nothing that
+    # competes and is not a site of P: targeting by name, B and its copy counting as
+    # one competitor, would add it and turn {EA} into {E, EA} and {EA, EQ} into
+    # {E, EA, EQ}, so {EA} and {EA, EQ} come only from per-site
     # targeting. Mirrors: E + Q ⇌ EQ onto EI in Q's group wherever E and EQ are
     # sites, E + A ⇌ EA in A's group wherever E and EA are. I is foreign, so each
     # child adds one constant and has full rank (7 fitted, rank 7).
@@ -4040,9 +4382,37 @@ end
             (E + I ⇌ EI, EA + I ⇌ EAI, EQ + I ⇌ EIQ)
         end
     end
+    at_EQ = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        modifiers: I
+        steps: begin
+            E + A ⇌ EA
+            EA + B ⇌ EAB
+            EAB <--> EPQ
+            EQ + P ⇌ EPQ
+            E + Q ⇌ EQ
+            E + B ⇌ EBmod
+            EQ + I ⇌ EIQ
+        end
+    end
+    at_EA = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        modifiers: I
+        steps: begin
+            E + A ⇌ EA
+            EA + B ⇌ EAB
+            EAB <--> EPQ
+            EQ + P ⇌ EPQ
+            E + Q ⇌ EQ
+            E + B ⇌ EBmod
+            EA + I ⇌ EAI
+        end
+    end
     kids = _testhelper_move(EnzymeRates.Enumeration._expand_add_dead_end_regulator, m, rxn)
-    @test length(kids) == 5
-    @test Set(kids) == Set([at_E_EQ, at_E, at_EA_EQ, at_E_EA, at_E_EA_EQ])
+    @test length(kids) == 7
+    @test Set(kids) == Set([at_E_EQ, at_E, at_EA_EQ, at_E_EA, at_E_EA_EQ, at_EQ, at_EA])
     @test _testhelper_identifiable_rank(m) == _testhelper_fitted(m) == 6
     for k in kids
         @test EnzymeRates.Enumeration._assert_emission_rules(
@@ -4051,15 +4421,18 @@ end
     end
 end
 
-@testset "Allosteric mechanism — a copy new only in the inactive state is kept" begin
+@testset "Allosteric mechanism — the copy rule keeps a copy new only in the inactive \
+          state" begin
     # Uni-uni whose S binding and chemistry are `:OnlyA`: the inactive conformation
-    # binds P but not S. An `:EqualAI` copy of S at E duplicates ES in the active
+    # binds P but not S. S binds free E, the only form that holds neither S nor P, so the
+    # dead-end move places no copy of S; the copy rule's verdicts are asserted on copies
+    # written by hand. An `:EqualAI` copy of S at E duplicates ES in the active
     # state and is the only S-bound form in the inactive one, where its constant is
-    # visible; the placement stands and adds an identifiable constant. So does an
+    # visible; the copy rule keeps it, and it adds an identifiable constant. So does an
     # `:OnlyI` copy, which binds the inactive state alone. An `:OnlyA` copy binds the
-    # active state alone, where it duplicates ES, so it is redundant and dropped. With S
-    # binding `:NonequalAI` the copy duplicates ES in each state where it binds, the S
-    # group alone forms ES in each, so the gauge exists in each, and all three are dropped.
+    # active state alone, where it duplicates ES, so it is redundant. With S binding
+    # `:NonequalAI` the copy duplicates ES in each state where it binds, the S group
+    # alone forms ES in each, so the gauge exists in each, and all three are redundant.
     rxn = @enzyme_reaction begin
         substrates: S[C]
         products: P[C]
@@ -4111,8 +4484,7 @@ end
     end
     kids = _testhelper_move(EnzymeRates.Enumeration._expand_add_dead_end_regulator, onlya,
                             rxn)
-    @test length(kids) == 2
-    @test Set(kids) == Set([kept, only_i])
+    @test isempty(kids)
     for k in (kept, only_i)
         @test _testhelper_identifiable_rank(k) == _testhelper_identifiable_rank(onlya) + 1
         @test isempty(
@@ -4133,15 +4505,56 @@ end
     end
     @test isempty(_testhelper_move(EnzymeRates.Enumeration._expand_add_dead_end_regulator,
                                    nonequal, rxn))
+    nonequal_copies = [
+        @enzyme_mechanism(begin
+            substrates: S
+            products: P
+            oligomeric_state: 2
+            steps: begin
+                E + S ⇌ ES          :: NonequalAI
+                ES <--> EP        :: OnlyA
+                E + P ⇌ EP          :: EqualAI
+                E + S ⇌ ESmod   :: EqualAI
+            end
+        end),
+        @enzyme_mechanism(begin
+            substrates: S
+            products: P
+            oligomeric_state: 2
+            steps: begin
+                E + S ⇌ ES          :: NonequalAI
+                ES <--> EP        :: OnlyA
+                E + P ⇌ EP          :: EqualAI
+                E + S ⇌ ESmod   :: OnlyA
+            end
+        end),
+        @enzyme_mechanism(begin
+            substrates: S
+            products: P
+            oligomeric_state: 2
+            steps: begin
+                E + S ⇌ ES          :: NonequalAI
+                ES <--> EP        :: OnlyA
+                E + P ⇌ EP          :: EqualAI
+                E + S ⇌ ESmod   :: OnlyI
+            end
+        end)]
+    for k in nonequal_copies
+        @test !isempty(
+            EnzymeRates.Enumeration._redundant_copy_groups(_testhelper_candidate(k)))
+    end
 end
 
 @testset "Allosteric mechanism — free enzyme binds a copy in every conformation" begin
     # Uni-uni whose every catalytic group is `:OnlyA`: the inactive conformation has no
-    # step, yet it holds its free enzyme. An `:EqualAI` copy of S at E duplicates ES in
-    # the active state and is the only S-bound form in the inactive one, where its
-    # constant is visible; the placement stands and adds an identifiable constant. So does
-    # an `:OnlyI` copy, which binds the inactive state alone. An `:OnlyA` copy binds the
-    # active state alone, where it duplicates ES, so it is redundant and dropped.
+    # step, yet the copy rule holds its free enzyme. S binds free E, the only form that
+    # holds neither S nor P, so the dead-end move places no copy of S; the copy rule's
+    # verdicts are asserted on copies written by hand. An `:EqualAI` copy of S at E
+    # duplicates ES in the active state and is the only S-bound form in the inactive one,
+    # where its constant is visible; the copy rule keeps it, and it adds an identifiable
+    # constant. So does an `:OnlyI` copy, which binds the inactive state alone. An
+    # `:OnlyA` copy binds the active state alone, where it duplicates ES, so it is
+    # redundant.
     rxn = @enzyme_reaction begin
         substrates: S[C]
         products: P[C]
@@ -4193,8 +4606,7 @@ end
     end
     kids = _testhelper_move(EnzymeRates.Enumeration._expand_add_dead_end_regulator,
                             dead_inactive, rxn)
-    @test length(kids) == 2
-    @test Set(kids) == Set([kept, only_i])
+    @test isempty(kids)
     for k in (kept, only_i)
         @test isempty(
             EnzymeRates.Enumeration._redundant_copy_groups(_testhelper_candidate(k)))
@@ -4208,6 +4620,11 @@ end
 end
 
 @testset "Allosteric mechanism — no relaxation makes a kept copy redundant" begin
+    # Written by hand: the dead-end move places no copy of S at E, where S binds. A search
+    # of the tagging children of the 60 level-2 mechanisms of "catalytic moves on bi-bi to
+    # depth 2" in which every complex of a copy group has a productive twin found relaxing
+    # children that the copy rule drops (156 among the 15,883 of a third of them), each
+    # holding two copies in twelve to fourteen steps, too large to follow here.
     # The copy of S at E is new only in the inactive state, where S does not bind.
     # Relaxing the S binding to `:NonequalAI` brings ES into the inactive state:
     # the copy then duplicates ES in both states, formed in each by the S group
@@ -4277,15 +4694,15 @@ end
 end
 
 @testset "Mechanism — a copy that only matches a form through a conformational isomer" begin
-    # E ⇌ E* at rapid equilibrium; S binds E* only, P binds E only. S* competing
-    # with P is placed at E (where P binds) and E* (where S binds), with the
-    # isomerization mirrored between the copy forms. E*·S* has E*(S)'s composition.
-    # E·S* has a composition no form has, but E and E* share offsets, so E·S* and
-    # E*(S) have proportional weights: the pattern is all-twin. Both complexes have
-    # E*(S) as their twin, the mirrored isomerization joins the two complexes, both at
-    # the copy's one factor, so its ratio is 1 like the original's, and only the S
-    # binding and the chemistry touch E*(S), each alone in its group: the gauge exists,
-    # and the pattern is not emitted. The would-be child has its parent's rank.
+    # E ⇌ E* at rapid equilibrium; S binds E* only, P binds E only. S* binds E* in no
+    # pattern, since S binds there; competing with P, alone or with S, it is placed at E
+    # alone. E·S* has a composition no form has, but E and E* share offsets, so E·S* and
+    # E*(S) have proportional weights: the placement is all-twin. The complex has E*(S)
+    # as its twin, joined to its site by the copy's group alone, and only the S binding
+    # and the chemistry touch E*(S), each alone in its group: the gauge exists, and the
+    # placement is not emitted. The would-be child has its parent's rank. The same holds
+    # with S* also at E*, written by hand below: E*·S* has E*(S)'s composition, and the
+    # isomerization between the two sites is no binding, so no step joins the copy forms.
     rxn = @enzyme_reaction begin
         substrates: S[C]
         products: P[C]
@@ -4307,14 +4724,29 @@ end
         substrates: S
         products: P
         steps: begin
-            (E ⇌ Estar, ESmod ⇌ EstarSmod)
+            E ⇌ Estar
+            Estar + S ⇌ EstarS
+            EstarS <--> EP
+            E + P ⇌ EP
+            E + S ⇌ ESmod
+        end
+    end
+    both = @enzyme_mechanism begin
+        substrates: S
+        products: P
+        steps: begin
+            E ⇌ Estar
             Estar + S ⇌ EstarS
             EstarS <--> EP
             E + P ⇌ EP
             (E + S ⇌ ESmod, Estar + S ⇌ EstarSmod)
         end
     end
-    @test _testhelper_identifiable_rank(absent) == _testhelper_identifiable_rank(m)
+    for k in (absent, both)
+        @test !isempty(
+            EnzymeRates.Enumeration._redundant_copy_groups(_testhelper_candidate(k)))
+        @test _testhelper_identifiable_rank(k) == _testhelper_identifiable_rank(m)
+    end
 end
 
 @testset "Allosteric mechanism — dead-end binding tagged :EqualAI, :OnlyA and :OnlyI" begin
@@ -4487,11 +4919,13 @@ end
     # The three-step ping-pong with both half-reactions :OnlyA: the inactive conformation
     # runs Q's binding alone and never reaches the covalent form E_res_plusA_minusP. I has
     # three placements: free E, where A and Q are free; the covalent form, where B and P
-    # are free; and both, the first half-reaction mirrored between EI and
-    # EI_res_plusA_minusP in its own group. At the covalent form alone an :OnlyI group
-    # binds in neither conformation and adds no constant, so the move keeps the
-    # :EqualAI and the :OnlyA child there; the other two placements give all three. Every
-    # child it keeps fits one constant more than the parent.
+    # are free; and both. Each form frees a substrate and a product, so a pattern of
+    # substrates alone or products alone gives one of these. The Theorell–Chance step that
+    # joins the two forms is no plain binding, so no step joins EI and EI_res_plusA_minusP.
+    # At the covalent form alone an :OnlyI group binds in neither conformation and adds no
+    # constant, so the move keeps the :EqualAI and the :OnlyA child there; the other two
+    # placements give all three. Every child it keeps fits one constant more than the
+    # parent.
     rxn = @enzyme_reaction begin
         substrates: A[CX], B[N]
         products: P[C], Q[NX]
@@ -4563,8 +4997,7 @@ end
              substrates: A, B ; products: P, Q ; modifiers: I ; oligomeric_state: 1
              steps: begin
                  E + Q <--> EQ                                         :: EqualAI
-                 (E + A <--> E_res_plusA_minusP + P,
-                  EI + A <--> EI_res_plusA_minusP + P)                 :: OnlyA
+                 E + A <--> E_res_plusA_minusP + P                     :: OnlyA
                  E_res_plusA_minusP + B <--> EQ                        :: OnlyA
                  (E + I ⇌ EI, E_res_plusA_minusP + I ⇌ EI_res_plusA_minusP) :: EqualAI
              end
@@ -4574,8 +5007,7 @@ end
              substrates: A, B ; products: P, Q ; modifiers: I ; oligomeric_state: 1
              steps: begin
                  E + Q <--> EQ                                         :: EqualAI
-                 (E + A <--> E_res_plusA_minusP + P,
-                  EI + A <--> EI_res_plusA_minusP + P)                 :: OnlyA
+                 E + A <--> E_res_plusA_minusP + P                     :: OnlyA
                  E_res_plusA_minusP + B <--> EQ                        :: OnlyA
                  (E + I ⇌ EI, E_res_plusA_minusP + I ⇌ EI_res_plusA_minusP) :: OnlyA
              end
@@ -4585,8 +5017,7 @@ end
              substrates: A, B ; products: P, Q ; modifiers: I ; oligomeric_state: 1
              steps: begin
                  E + Q <--> EQ                                         :: EqualAI
-                 (E + A <--> E_res_plusA_minusP + P,
-                  EI + A <--> EI_res_plusA_minusP + P)                 :: OnlyA
+                 E + A <--> E_res_plusA_minusP + P                     :: OnlyA
                  E_res_plusA_minusP + B <--> EQ                        :: OnlyA
                  (E + I ⇌ EI, E_res_plusA_minusP + I ⇌ EI_res_plusA_minusP) :: OnlyI
              end
@@ -4607,6 +5038,275 @@ end
     @test all(k -> _testhelper_fitted(k) == _testhelper_fitted(parent) + 1, expected)
     @test !EnzymeRates.Enumeration._inhibitors_bind(_testhelper_candidate(nowhere))
     @test _testhelper_fitted(nowhere) == _testhelper_fitted(parent)
+
+    # The same on a placement that only an inhibitor competing with one substrate gets.
+    # The ordered bi-uni with every step :OnlyA but P's binding: the inactive conformation
+    # holds E and EP and never reaches EA. A and P are free at E, B at EA. I competes with
+    # B alone and binds EA alone, competitive with B; every other pattern gives E (A, P,
+    # or A and B, since EA holds A) or E and EA (B and P). At EA alone an :OnlyI group
+    # binds in neither conformation, so the move keeps the :EqualAI and the :OnlyA child
+    # there; the other two placements give all three, and at E and EA the binding of A
+    # is mirrored onto EI.
+    bi_uni = @enzyme_reaction begin
+        substrates: A[C], B[N]
+        products: P[CN]
+        competitive_inhibitors: I
+    end
+    ordered = @enzyme_mechanism begin
+        substrates: A, B ; products: P ; oligomeric_state: 1
+        steps: begin
+            E + A ⇌ EA   :: OnlyA
+            EA + B ⇌ EAB :: OnlyA
+            EAB <--> EP  :: OnlyA
+            E + P ⇌ EP   :: EqualAI
+        end
+    end
+    expected_ordered = [
+        # E, :EqualAI
+        (@enzyme_mechanism begin
+             substrates: A, B ; products: P ; modifiers: I ; oligomeric_state: 1
+             steps: begin
+                 E + A ⇌ EA   :: OnlyA
+                 EA + B ⇌ EAB :: OnlyA
+                 EAB <--> EP  :: OnlyA
+                 E + P ⇌ EP   :: EqualAI
+                 E + I ⇌ EI   :: EqualAI
+             end
+         end),
+        # E, :OnlyA
+        (@enzyme_mechanism begin
+             substrates: A, B ; products: P ; modifiers: I ; oligomeric_state: 1
+             steps: begin
+                 E + A ⇌ EA   :: OnlyA
+                 EA + B ⇌ EAB :: OnlyA
+                 EAB <--> EP  :: OnlyA
+                 E + P ⇌ EP   :: EqualAI
+                 E + I ⇌ EI   :: OnlyA
+             end
+         end),
+        # E, :OnlyI
+        (@enzyme_mechanism begin
+             substrates: A, B ; products: P ; modifiers: I ; oligomeric_state: 1
+             steps: begin
+                 E + A ⇌ EA   :: OnlyA
+                 EA + B ⇌ EAB :: OnlyA
+                 EAB <--> EP  :: OnlyA
+                 E + P ⇌ EP   :: EqualAI
+                 E + I ⇌ EI   :: OnlyI
+             end
+         end),
+        # EA, :EqualAI
+        (@enzyme_mechanism begin
+             substrates: A, B ; products: P ; modifiers: I ; oligomeric_state: 1
+             steps: begin
+                 E + A ⇌ EA    :: OnlyA
+                 EA + B ⇌ EAB  :: OnlyA
+                 EAB <--> EP   :: OnlyA
+                 E + P ⇌ EP    :: EqualAI
+                 EA + I ⇌ EAI  :: EqualAI
+             end
+         end),
+        # EA, :OnlyA
+        (@enzyme_mechanism begin
+             substrates: A, B ; products: P ; modifiers: I ; oligomeric_state: 1
+             steps: begin
+                 E + A ⇌ EA    :: OnlyA
+                 EA + B ⇌ EAB  :: OnlyA
+                 EAB <--> EP   :: OnlyA
+                 E + P ⇌ EP    :: EqualAI
+                 EA + I ⇌ EAI  :: OnlyA
+             end
+         end),
+        # E and EA, :EqualAI
+        (@enzyme_mechanism begin
+             substrates: A, B ; products: P ; modifiers: I ; oligomeric_state: 1
+             steps: begin
+                 (E + A ⇌ EA, EI + A ⇌ EAI) :: OnlyA
+                 EA + B ⇌ EAB               :: OnlyA
+                 EAB <--> EP                :: OnlyA
+                 E + P ⇌ EP                 :: EqualAI
+                 (E + I ⇌ EI, EA + I ⇌ EAI) :: EqualAI
+             end
+         end),
+        # E and EA, :OnlyA
+        (@enzyme_mechanism begin
+             substrates: A, B ; products: P ; modifiers: I ; oligomeric_state: 1
+             steps: begin
+                 (E + A ⇌ EA, EI + A ⇌ EAI) :: OnlyA
+                 EA + B ⇌ EAB               :: OnlyA
+                 EAB <--> EP                :: OnlyA
+                 E + P ⇌ EP                 :: EqualAI
+                 (E + I ⇌ EI, EA + I ⇌ EAI) :: OnlyA
+             end
+         end),
+        # E and EA, :OnlyI
+        (@enzyme_mechanism begin
+             substrates: A, B ; products: P ; modifiers: I ; oligomeric_state: 1
+             steps: begin
+                 (E + A ⇌ EA, EI + A ⇌ EAI) :: OnlyA
+                 EA + B ⇌ EAB               :: OnlyA
+                 EAB <--> EP                :: OnlyA
+                 E + P ⇌ EP                 :: EqualAI
+                 (E + I ⇌ EI, EA + I ⇌ EAI) :: OnlyI
+             end
+         end)]
+    nowhere_ordered = @enzyme_mechanism begin
+        substrates: A, B ; products: P ; modifiers: I ; oligomeric_state: 1
+        steps: begin
+            E + A ⇌ EA    :: OnlyA
+            EA + B ⇌ EAB  :: OnlyA
+            EAB <--> EP   :: OnlyA
+            E + P ⇌ EP    :: EqualAI
+            EA + I ⇌ EAI  :: OnlyI
+        end
+    end
+    kids = _testhelper_move(EnzymeRates.Enumeration._expand_add_dead_end_regulator,
+                            ordered, bi_uni)
+    @test length(kids) == 8
+    @test Set(kids) == Set(expected_ordered)
+    @test all(k -> _testhelper_fitted(k) == _testhelper_fitted(ordered) + 1,
+              expected_ordered)
+    @test !EnzymeRates.Enumeration._inhibitors_bind(_testhelper_candidate(nowhere_ordered))
+    @test _testhelper_fitted(nowhere_ordered) == _testhelper_fitted(ordered)
+end
+
+@testset "the dead-end move gives an inhibitor that competes with one substrate three \
+          states" begin
+    # The ordered bi-uni at two subunits with B's binding and the chemistry :OnlyA: the
+    # inactive conformation binds A and P and holds E, EA and EP. A and P are free at E, B
+    # at EA. I competes with B alone and binds EA alone, a placement that only an
+    # inhibitor competing with one substrate gets; every other pattern gives E (A, P, or A
+    # and B, since EA holds A) or E and EA (B and P). Both conformations hold E and EA, so
+    # each placement takes all three states: nine children. At E and EA the binding of A
+    # is mirrored onto EI. Each child fits one constant more than the parent, and the data
+    # determine every one.
+    rxn = @enzyme_reaction begin
+        substrates: A[C], B[N]
+        products: P[CN]
+        competitive_inhibitors: I
+        oligomeric_state: 2
+    end
+    parent = @enzyme_mechanism begin
+        substrates: A, B ; products: P ; oligomeric_state: 2
+        steps: begin
+            E + A ⇌ EA   :: EqualAI
+            EA + B ⇌ EAB :: OnlyA
+            EAB <--> EP  :: OnlyA
+            E + P ⇌ EP   :: EqualAI
+        end
+    end
+    # Each child's comment names its placement and the state of I's group.
+    # Untyped: inside `T[...]` the parser reads `begin` as an index keyword.
+    expected = [
+        # E, :EqualAI
+        (@enzyme_mechanism begin
+             substrates: A, B ; products: P ; modifiers: I ; oligomeric_state: 2
+             steps: begin
+                 E + A ⇌ EA   :: EqualAI
+                 EA + B ⇌ EAB :: OnlyA
+                 EAB <--> EP  :: OnlyA
+                 E + P ⇌ EP   :: EqualAI
+                 E + I ⇌ EI   :: EqualAI
+             end
+         end),
+        # E, :OnlyA
+        (@enzyme_mechanism begin
+             substrates: A, B ; products: P ; modifiers: I ; oligomeric_state: 2
+             steps: begin
+                 E + A ⇌ EA   :: EqualAI
+                 EA + B ⇌ EAB :: OnlyA
+                 EAB <--> EP  :: OnlyA
+                 E + P ⇌ EP   :: EqualAI
+                 E + I ⇌ EI   :: OnlyA
+             end
+         end),
+        # E, :OnlyI
+        (@enzyme_mechanism begin
+             substrates: A, B ; products: P ; modifiers: I ; oligomeric_state: 2
+             steps: begin
+                 E + A ⇌ EA   :: EqualAI
+                 EA + B ⇌ EAB :: OnlyA
+                 EAB <--> EP  :: OnlyA
+                 E + P ⇌ EP   :: EqualAI
+                 E + I ⇌ EI   :: OnlyI
+             end
+         end),
+        # EA, :EqualAI
+        (@enzyme_mechanism begin
+             substrates: A, B ; products: P ; modifiers: I ; oligomeric_state: 2
+             steps: begin
+                 E + A ⇌ EA   :: EqualAI
+                 EA + B ⇌ EAB :: OnlyA
+                 EAB <--> EP  :: OnlyA
+                 E + P ⇌ EP   :: EqualAI
+                 EA + I ⇌ EAI :: EqualAI
+             end
+         end),
+        # EA, :OnlyA
+        (@enzyme_mechanism begin
+             substrates: A, B ; products: P ; modifiers: I ; oligomeric_state: 2
+             steps: begin
+                 E + A ⇌ EA   :: EqualAI
+                 EA + B ⇌ EAB :: OnlyA
+                 EAB <--> EP  :: OnlyA
+                 E + P ⇌ EP   :: EqualAI
+                 EA + I ⇌ EAI :: OnlyA
+             end
+         end),
+        # EA, :OnlyI
+        (@enzyme_mechanism begin
+             substrates: A, B ; products: P ; modifiers: I ; oligomeric_state: 2
+             steps: begin
+                 E + A ⇌ EA   :: EqualAI
+                 EA + B ⇌ EAB :: OnlyA
+                 EAB <--> EP  :: OnlyA
+                 E + P ⇌ EP   :: EqualAI
+                 EA + I ⇌ EAI :: OnlyI
+             end
+         end),
+        # E and EA, :EqualAI
+        (@enzyme_mechanism begin
+             substrates: A, B ; products: P ; modifiers: I ; oligomeric_state: 2
+             steps: begin
+                 (E + A ⇌ EA, EI + A ⇌ EAI) :: EqualAI
+                 EA + B ⇌ EAB               :: OnlyA
+                 EAB <--> EP                :: OnlyA
+                 E + P ⇌ EP                 :: EqualAI
+                 (E + I ⇌ EI, EA + I ⇌ EAI) :: EqualAI
+             end
+         end),
+        # E and EA, :OnlyA
+        (@enzyme_mechanism begin
+             substrates: A, B ; products: P ; modifiers: I ; oligomeric_state: 2
+             steps: begin
+                 (E + A ⇌ EA, EI + A ⇌ EAI) :: EqualAI
+                 EA + B ⇌ EAB               :: OnlyA
+                 EAB <--> EP                :: OnlyA
+                 E + P ⇌ EP                 :: EqualAI
+                 (E + I ⇌ EI, EA + I ⇌ EAI) :: OnlyA
+             end
+         end),
+        # E and EA, :OnlyI
+        (@enzyme_mechanism begin
+             substrates: A, B ; products: P ; modifiers: I ; oligomeric_state: 2
+             steps: begin
+                 (E + A ⇌ EA, EI + A ⇌ EAI) :: EqualAI
+                 EA + B ⇌ EAB               :: OnlyA
+                 EAB <--> EP                :: OnlyA
+                 E + P ⇌ EP                 :: EqualAI
+                 (E + I ⇌ EI, EA + I ⇌ EAI) :: OnlyI
+             end
+         end)]
+    kids = _testhelper_move(EnzymeRates.Enumeration._expand_add_dead_end_regulator, parent,
+                            rxn)
+    @test length(kids) == 9
+    @test Set(kids) == Set(expected)
+    @test allunique(expected)
+    @test all(k -> _testhelper_fitted(k) == _testhelper_fitted(parent) + 1 ==
+                   _testhelper_identifiable_rank(k), expected)
+    # At EA alone the :OnlyI group binds, since the inactive conformation reaches EA.
+    @test all(k -> EnzymeRates.Enumeration._inhibitors_bind(_testhelper_candidate(k)),
+              expected)
 end
 
 @testset "an inhibitor added before or after to_allosteric gives the same mechanisms" begin
@@ -7504,21 +8204,31 @@ end
 end
 
 @testset "Mechanism — substrate declared as an inhibitor: promotion proceeds" begin
-    # Ordered SS bi-bi with A also declared a competitive inhibitor: EAmod, where A binds
-    # without reacting, is a form apart from the catalytic A-bound forms. The inhibitor's
-    # own group binds E and EQ; Q's catalytic binding is mirrored onto the
-    # inhibitor-bound form EAmod, sharing its kinetic group, exactly as
-    # `_expand_add_dead_end_regulator` builds it.
+    # Ordered bi-bi with A also declared a competitive inhibitor and bound as a copy at EA
+    # and EQ, where it competes with B and P: the dead-end move's child of the ordered
+    # seed. EAAmod and EAmodQ, where A binds without reacting, are forms apart from the
+    # catalytic A-bound forms.
+    seed = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A ⇌ EA
+            EA + B ⇌ EAB
+            EAB <--> EPQ
+            EQ + P ⇌ EPQ
+            E + Q ⇌ EQ
+        end
+    end
     parent = @enzyme_mechanism begin
         substrates: A, B
         products: P, Q
         steps: begin
-            E + A <--> EA
-            EA + B <--> EAB
-            (E + Q <--> EQ, EAmod + Q <--> EAmodQ)
-            EQ + P <--> EPQ
+            E + A ⇌ EA
+            EA + B ⇌ EAB
             EAB <--> EPQ
-            (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ)
+            EQ + P ⇌ EPQ
+            E + Q ⇌ EQ
+            (EA + A ⇌ EAAmod, EQ + A ⇌ EAmodQ)
         end
     end
     rxn = @enzyme_reaction begin
@@ -7527,78 +8237,69 @@ end
         competitive_inhibitors: A
         oligomeric_state: 2
     end
+    @test seed in _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(rxn))
+    @test parent in _testhelper_move(EnzymeRates.Enumeration._expand_add_dead_end_regulator,
+                                     seed, rxn)
     # Six groups, the inhibitor's own among them, which takes :EqualAI, :OnlyA or :OnlyI
-    # while the other five take :EqualAI or :OnlyA: 2^5 · 3 − 1 = 95 assignments, none
-    # dropped, since the copy binds free E, which both conformations hold, and no complex
-    # of it has a productive twin. Four steady-state groups each gain alone tagged
-    # :NonequalAI, A's catalytic binding, B's, Q's and P's, whose :OnlyA versions are
-    # refused. The reaction declares no allosteric regulator, so no child has a site. The
-    # derived denominator carries A², but from the inhibitor site, so the catalytic scheme
-    # is hyperbolic and the promotion proceeds.
-    a_nonequal = @enzyme_mechanism begin
+    # while the other five take :EqualAI or :OnlyA: 2^5 · 3 − 1 = 95 assignments. Two
+    # sets gain tagged :NonequalAI, A's binding with B's and Q's with P's, whose :OnlyA
+    # versions are refused. The reaction declares no allosteric regulator, so no child
+    # has a site. The derived denominator carries A², but from the inhibitor site (EA·A*),
+    # so the catalytic scheme is hyperbolic and the promotion proceeds.
+    ab_nonequal = @enzyme_mechanism begin
         substrates: A, B ; products: P, Q ; oligomeric_state: 2
         steps: begin
-            E + A <--> EA                          :: NonequalAI
-            EA + B <--> EAB                        :: EqualAI
-            (E + Q <--> EQ, EAmod + Q <--> EAmodQ) :: EqualAI
-            EQ + P <--> EPQ                        :: EqualAI
-            EAB <--> EPQ                           :: EqualAI
-            (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ)       :: EqualAI
+            E + A ⇌ EA                         :: NonequalAI
+            E + Q ⇌ EQ                         :: EqualAI
+            (EA + A ⇌ EAAmod, EQ + A ⇌ EAmodQ) :: EqualAI
+            EA + B ⇌ EAB                       :: NonequalAI
+            EAB <--> EPQ                       :: EqualAI
+            EQ + P ⇌ EPQ                       :: EqualAI
         end
     end
-    b_nonequal = @enzyme_mechanism begin
+    qp_nonequal = @enzyme_mechanism begin
         substrates: A, B ; products: P, Q ; oligomeric_state: 2
         steps: begin
-            E + A <--> EA                          :: EqualAI
-            EA + B <--> EAB                        :: NonequalAI
-            (E + Q <--> EQ, EAmod + Q <--> EAmodQ) :: EqualAI
-            EQ + P <--> EPQ                        :: EqualAI
-            EAB <--> EPQ                           :: EqualAI
-            (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ)       :: EqualAI
-        end
-    end
-    q_nonequal = @enzyme_mechanism begin
-        substrates: A, B ; products: P, Q ; oligomeric_state: 2
-        steps: begin
-            E + A <--> EA                          :: EqualAI
-            EA + B <--> EAB                        :: EqualAI
-            (E + Q <--> EQ, EAmod + Q <--> EAmodQ) :: NonequalAI
-            EQ + P <--> EPQ                        :: EqualAI
-            EAB <--> EPQ                           :: EqualAI
-            (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ)       :: EqualAI
-        end
-    end
-    p_nonequal = @enzyme_mechanism begin
-        substrates: A, B ; products: P, Q ; oligomeric_state: 2
-        steps: begin
-            E + A <--> EA                          :: EqualAI
-            EA + B <--> EAB                        :: EqualAI
-            (E + Q <--> EQ, EAmod + Q <--> EAmodQ) :: EqualAI
-            EQ + P <--> EPQ                        :: NonequalAI
-            EAB <--> EPQ                           :: EqualAI
-            (E + A ⇌ EAmod, EQ + A ⇌ EAmodQ)       :: EqualAI
+            E + A ⇌ EA                         :: EqualAI
+            E + Q ⇌ EQ                         :: NonequalAI
+            (EA + A ⇌ EAAmod, EQ + A ⇌ EAmodQ) :: EqualAI
+            EA + B ⇌ EAB                       :: EqualAI
+            EAB <--> EPQ                       :: EqualAI
+            EQ + P ⇌ EPQ                       :: NonequalAI
         end
     end
     @test [EnzymeRates.Mechanisms.step_text(parent.catalytic, first(ks))
            for ks in _testhelper_group_members(parent.catalytic)] ==
-          ["E + A <--> EA", "E + A ⇌ EAmod", "E + Q <--> EQ", "EA + B <--> EAB",
-           "EAB <--> EPQ", "EQ + P <--> EPQ"]
+          ["E + A ⇌ EA", "E + Q ⇌ EQ", "EA + A ⇌ EAAmod", "EA + B ⇌ EAB",
+           "EAB <--> EPQ", "EQ + P ⇌ EPQ"]
     # Each group above :EqualAI or :OnlyA, the copy's also :OnlyI, but not every group
     # :EqualAI.
     two, three = (:EqualAI, :OnlyA), (:EqualAI, :OnlyA, :OnlyI)
-    assignments = [s for s in Iterators.product(two, three, two, two, two, two)
+    assignments = [s for s in Iterators.product(two, two, three, two, two, two)
                    if any(!=(:EqualAI), s)]
-    # None is dropped, checked on each mechanism.
-    @test all(assignments) do s
-        c = _testhelper_candidate(_testhelper_with_states(parent, s; oligomeric_state = 2))
+    # The copy's group :OnlyI binds only in the inactive conformation, and every path
+    # there from free E to EA or EQ, the forms the copy binds, starts with A's binding or
+    # Q's: with both :OnlyA, the copy binds nowhere (`_inhibitors_bind`), whatever B's,
+    # the chemistry's and P's. No complex of the copy has a productive twin, so no
+    # assignment is redundant.
+    binds_nowhere(s) = s[1] === :OnlyA && s[2] === :OnlyA && s[3] === :OnlyI
+    nowhere = filter(binds_nowhere, assignments)
+    kept = filter(!binds_nowhere, assignments)
+    @test (length(assignments), length(nowhere), length(kept)) == (95, 8, 87)
+    # Each dropped assignment and each kept one, checked on its own mechanism.
+    _testhelper_version(s) =
+        _testhelper_candidate(_testhelper_with_states(parent, s; oligomeric_state = 2))
+    @test !any(s -> EnzymeRates.Enumeration._inhibitors_bind(_testhelper_version(s)),
+               nowhere)
+    @test all(kept) do s
+        c = _testhelper_version(s)
         EnzymeRates.Enumeration._inhibitors_bind(c) &&
             isempty(EnzymeRates.Enumeration._redundant_copy_groups(c))
     end
-    expected = [[_testhelper_with_states(parent, s; oligomeric_state = 2)
-                 for s in assignments];
-                a_nonequal; b_nonequal; q_nonequal; p_nonequal]
+    expected = [[_testhelper_with_states(parent, s; oligomeric_state = 2) for s in kept];
+                ab_nonequal; qp_nonequal]
     children = _testhelper_move(EnzymeRates.Enumeration._expand_to_allosteric, parent, rxn)
-    @test length(children) == length(expected) == 95 + 4
+    @test length(children) == length(expected) == 87 + 2
     @test Set(children) == Set(expected)
     @test allunique(expected)
     @test all(EnzymeRates.Enumeration._hyperbolic_catalysis,
@@ -8340,8 +9041,10 @@ end
     # conformation and 6 because the copy is redundant, which leaves 125, and Q's binding
     # tagged :NonequalAI is the one minimal gaining set refused tagged :OnlyA: 126
     # children. The 125 are given as state assignments: the smallest mechanism that shows
-    # this drop has these six groups, and a search over the bi-bi, ping-pong and uni-bi
-    # starting mechanisms with one or two inhibitors bound found none smaller.
+    # this drop has these six groups. It is written by hand: the dead-end move places no
+    # copy of A at E, where A binds, and a search found no tagging child that the copy
+    # rule drops among the 15,666 of the 60 level-2 mechanisms of "catalytic moves on bi-bi
+    # to depth 2" in which every complex of a copy group has a productive twin.
     rxn = @enzyme_reaction begin
         substrates: A[C], B[N]
         products: P[C], Q[N]
@@ -10946,6 +11649,10 @@ function _testhelper_reached_versions(c, rxn)
     no_gain = Pair{EnzymeRates.Mechanism, EnzymeRates.Mechanism}[]
     not_returned = Pair{EnzymeRates.Mechanism, EnzymeRates.Mechanism}[]
     reached = Dict{EnzymeRates.Mechanism, EN.CandidateMechanism}()
+    # Several parents give the same child, so the guard is asked once per mechanism of
+    # each call: 35,780 times for the testset's 124,040 children.
+    returned = Dict{EnzymeRates.Mechanism, Bool}()
+    returns(k) = get!(() -> EN._enumerator_returns(k), returned, k.mechanism)
     level = [c]
     while !isempty(level)
         next = EN.CandidateMechanism[]
@@ -10955,7 +11662,7 @@ function _testhelper_reached_versions(c, rxn)
             for k in children
                 fitted_of(k.mechanism) > fitted_of(p.mechanism) ||
                     push!(no_gain, p.mechanism => k.mechanism)
-                if !EN._enumerator_returns(k)
+                if !returns(k)
                     p === c || push!(not_returned, p.mechanism => k.mechanism)
                     continue
                 end
@@ -10979,15 +11686,19 @@ end
     # child of the two moves, returned or not, has more fitted constants than its parent,
     # and the enumerator returns every child of `_expand_change_allo_state`; and
     # `_enumerator_keeps` reads the :OnlyA and :OnlyI groups alone, which the argument that
-    # the moves reach every irreducible version assumes. The samples: every 7th of the 278
-    # base-tier mechanisms of the bi-bi reaction (40), every 150th of the 1,548 that bind
-    # a competitive inhibitor I (11), and every 3,200th of the 15,852 of at most seven
-    # groups that bind I and a copy of A (5). The base-tier sample runs again at two
-    # subunits, on its mechanisms that pass `_hyperbolic_catalysis` (10): the hyperbolic
-    # rule (`_hyperbolic_where_required`), which the two searches for minimal gaining sets
-    # read, can refuse a version only above one subunit. A group takes 3 states, an
-    # inhibitor's 4, so seven groups, two of them inhibitors', give 3,887 versions; the
-    # samples keep the testset under two minutes.
+    # the moves reach every irreducible version assumes. The ordinary and the iso
+    # mechanisms of each population are sampled separately so that neither kind crowds
+    # out the other. The ordinary samples: every 7th of the 278 base-tier mechanisms of
+    # the bi-bi reaction (40), every 175th of the 1,898 that bind a competitive inhibitor
+    # I (11), and every 1,600th of the 7,667 of at most seven groups that bind I and a
+    # copy of A (5). The iso samples: every 4th of the 83 base-tier ones (21), every
+    # 150th of the 857 that bind I (6) and every 1,300th of the 3,858 that bind I and
+    # a copy of A (3). The base-tier samples run again at two subunits, on their
+    # mechanisms that pass `_hyperbolic_catalysis` (10 ordinary, 14 iso): the
+    # hyperbolic rule (`_hyperbolic_where_required`), which the two searches for minimal
+    # gaining sets read, can refuse a version only above one subunit. A group takes 3
+    # states, an inhibitor's 4, so seven groups, two of them inhibitors', give 3,887
+    # versions; the samples keep the testset to about a minute and a quarter.
     EN = EnzymeRates.Enumeration
     plain_rxn = @enzyme_reaction begin
         substrates: A[CX], B[N]
@@ -11010,15 +11721,21 @@ end
     end
     at_most_seven_groups(c) = length(EN._kinetic_groups(c.mechanism.catalytic)) <= 7
     populations = [
-        (plain_rxn, EN.candidate_mechanisms(plain_rxn), 7),
-        (inhibitor_rxn, EN.candidate_mechanisms(inhibitor_rxn), 150),
-        (copy_rxn, filter(at_most_seven_groups, EN.candidate_mechanisms(copy_rxn)), 3200)]
-    @test [length(population) for (_, population, _) in populations] == [278, 1548, 15852]
-    samples = [(rxn, population[1:step:end]) for (rxn, population, step) in populations]
-    @test [length(parents) for (_, parents) in samples] == [40, 11, 5]
-    (_, base_sample) = first(samples)
-    hyperbolic = filter(EN._hyperbolic_catalysis, base_sample)
-    @test length(hyperbolic) == 10
+        (plain_rxn, EN.candidate_mechanisms(plain_rxn), 7, 4),
+        (inhibitor_rxn, EN.candidate_mechanisms(inhibitor_rxn), 175, 150),
+        (copy_rxn, filter(at_most_seven_groups, EN.candidate_mechanisms(copy_rxn)), 1600,
+         1300)]
+    ordinary = [filter(!_testhelper_iso, population) for (_, population) in populations]
+    iso = [filter(_testhelper_iso, population) for (_, population) in populations]
+    @test length.(ordinary) == [278, 1898, 7667]
+    @test length.(iso) == [83, 857, 3858]
+    samples = [[(rxn, o[1:step:end])
+                for ((rxn, _, step, _), o) in zip(populations, ordinary)];
+               [(rxn, i[1:step:end]) for ((rxn, _, _, step), i) in zip(populations, iso)]]
+    @test [length(parents) for (_, parents) in samples] == [40, 11, 5, 21, 6, 3]
+    hyperbolic = filter(EN._hyperbolic_catalysis, [samples[1][2]; samples[4][2]])
+    @test (count(!_testhelper_iso, hyperbolic), count(_testhelper_iso, hyperbolic)) ==
+          (10, 14)
     runs = [[(rxn, 1, parents) for (rxn, parents) in samples];
             (two_subunit_rxn, 2, hyperbolic)]
     for (rxn, oligomeric_state, parents) in runs, c in parents
@@ -11037,9 +11754,11 @@ end
 @testset "change_allo_state gains a constant on mechanisms with two regulators" begin
     # An aggregate check over a sample of starting mechanisms, the exception to writing
     # every mechanism inline, and the only testset that runs the gain check on regulatory
-    # ligands: every 4,000th of the 19,456 starting mechanisms that bind R and S at sites
-    # of their own (5), and the children of `_expand_merge_regulatory_sites` that put the
-    # two at one site and that the enumerator returns. Every child of
+    # ligands: every 4,000th of the 19,456 ordinary starting mechanisms that bind R and S
+    # at sites of their own (5) and every 4,000th of the 10,144 iso ones (3), drawn
+    # separately so that neither kind crowds out the other, and the children of
+    # `_expand_merge_regulatory_sites` that put the two at one site and that the
+    # enumerator returns. Every child of
     # `_expand_change_allo_state`, a kinetic group's or a ligand's, has more fitted
     # constants than its parent. On this sample every ligand not yet :NonequalAI gives a
     # child, which adds one constant, so the check drops no ligand's child.
@@ -11051,11 +11770,13 @@ end
         allosteric_regulators: R, S
     end
     starting = EN.candidate_mechanisms(rxn)
-    @test length(starting) == 19456
-    separate = starting[1:4000:end]
+    ordinary = filter(!_testhelper_iso, starting)
+    iso = filter(_testhelper_iso, starting)
+    @test (length(ordinary), length(iso)) == (19456, 10144)
+    separate = [ordinary[1:4000:end]; iso[1:4000:end]]
     shared = filter(EN._enumerator_returns,
                     [k for p in separate for k in EN._expand_merge_regulatory_sites(p)])
-    @test length(separate) == 5
+    @test (count(!_testhelper_iso, separate), count(_testhelper_iso, separate)) == (5, 3)
     @test all(p -> length(p.mechanism.allosteric.regulatory_sites) == 2, separate)
     @test !isempty(shared)
     @test all(p -> length(p.mechanism.allosteric.regulatory_sites) == 1, shared)
@@ -12004,10 +12725,12 @@ end
         collect(_testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(bi_bi_rxn))))
     @test !isempty(init)
     _testhelper_holds_tc(m) = any(_testhelper_is_tc, m.catalytic.steps)
-    n_ss(m) = count(fs -> !first(fs), _testhelper_group_flags(m))
-    _testhelper_kind(m) = _testhelper_holds_iso(m) ? :seed :
-                          _testhelper_holds_tc(m) ? :theorell_chance :
-                          n_ss(m) == 2 ? :merged_two_groups : :merged_three_groups
+    # The steady-state groups but those of iso steps, each of which is alone in its group.
+    n_ss(m) = count(fs -> !first(fs), _testhelper_group_flags(m)) - _testhelper_iso_steps(m)
+    _testhelper_kind(m) =
+        _testhelper_holds_chemistry(m) ? :seed :
+        _testhelper_holds_tc(m) ? :theorell_chance :
+        (:merged_one_group, :merged_two_groups, :merged_three_groups)[n_ss(m)]
     # The groups whose every step binds into a form that has no other step.
     function _testhelper_dead_end_groups(m)
         degree = zeros(Int, length(m.catalytic.enzyme_forms))
@@ -12019,20 +12742,27 @@ end
     end
     counts = Set{Int}()
     tally = Dict{Tuple{Symbol, Int}, Int}()
+    iso_tally = Dict{Tuple{Symbol, Int}, Int}()
     for m in init
         n = _testhelper_fitted(m)
         push!(counts, n)
-        tally[(_testhelper_kind(m), n)] = get(tally, (_testhelper_kind(m), n), 0) + 1
+        t = _testhelper_iso(m) ? iso_tally : tally
+        t[(_testhelper_kind(m), n)] = get(t, (_testhelper_kind(m), n), 0) + 1
         _testhelper_kind(m) == :theorell_chance &&
             @test n == 5 + _testhelper_dead_end_groups(m)
     end
     # {5,6,7}: the seeds and their two-group merged variants fit 5, the
     # three-group merged variants 6, and a Theorell–Chance variant 5 plus one
-    # for each group the eliminated steps leave holding only dead-end steps.
+    # for each group the eliminated steps leave holding only dead-end steps. An iso
+    # seed fits 7, an iso merged variant with two steady-state groups besides its iso
+    # step 7 and one with one such group 6, and an iso Theorell–Chance variant, which has
+    # no dead-end form, 5.
     @test counts == Set([5, 6, 7])
     @test tally == Dict((:seed, 5) => 55, (:merged_two_groups, 5) => 108,
                         (:merged_three_groups, 6) => 56, (:theorell_chance, 5) => 8,
                         (:theorell_chance, 6) => 8, (:theorell_chance, 7) => 4)
+    @test iso_tally == Dict((:seed, 7) => 5, (:merged_two_groups, 7) => 6,
+                            (:merged_one_group, 6) => 12, (:theorell_chance, 5) => 4)
     @test all(m -> _testhelper_kind(m) == :theorell_chance ||
                    _testhelper_dead_end_groups(m) == 0, init)
 end
@@ -12368,7 +13098,7 @@ end
                  EnzymeRates.Enumeration.init_mechanisms(bi_bi_rxn))
              for (g, ks) in enumerate(_testhelper_group_members(seed.catalytic))
              if all(k -> seed.catalytic.steps[k].rapid_equilibrium, ks)]
-    @test length(flips) == 508
+    @test length(flips) == 584
     @test all(flips) do (seed, g)
         re = _testhelper_flags(seed)
         re[[e.kinetic_group == g for e in seed.catalytic.steps]] .= false
@@ -12843,25 +13573,35 @@ function _testhelper_closure(seed, gen; maxn = 5_000)
 end
 
 @testset "_expand_re_to_ss (group-set flips)" begin
-    @testset "_expand_re_to_ss: seed child count (204 over bi-bi seeds)" begin
-        # Aggregate regression pin over the whole bi-bi init set: the 55 seeds, each
-        # holding its isomerization, and their 184 merged and Theorell–Chance variants.
+    @testset "_expand_re_to_ss: the flip children of the bi-bi init set" begin
+        # Aggregate regression pin over the whole bi-bi init set: the 55 ordinary seeds,
+        # each holding its chemistry isomerization, and their 184 merged and
+        # Theorell–Chance variants; then the 5 iso seeds and their 22 variants.
         # 8 of the 55 seeds hold a qualifying chain whose isomerization is steady state;
         # its two flanks never flip (`_chain_flank_groups`), and with them the seeds
-        # would have 220 flip children. The variants hold no isomerization, so no chain,
-        # and each flip child of a variant flips one group: each of the 108 two-group
+        # would have 220 flip children. The ordinary variants hold no isomerization, so
+        # no chain, and each flip child of one flips one group: each of the 108 two-group
         # merged variants holds two flip units, each of the 56 three-group ones one, and
         # the 20 Theorell–Chance ones none, so the variants have 2 × 108 + 56 = 272.
+        # No iso seed or variant holds such a chain. The iso variants have
+        # 2 × 6 + 3 × 12 + 8 = 56 flip children: two for each of the 6 with two
+        # steady-state groups besides the iso step, three for each of the 12 with one
+        # such group, and 8 for the 4 Theorell–Chance ones.
         init = _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(bi_bi_rxn))
-        seeds = filter(_testhelper_holds_iso, init)
-        variants = filter(!_testhelper_holds_iso, init)
-        @test (length(seeds), length(variants)) == (55, 184)
-        @test count(
-            m -> !isempty(EnzymeRates.Enumeration._chain_flank_groups(m)), init) == 8
-        @test sum(length(_testhelper_move(EnzymeRates.Enumeration._expand_re_to_ss, m))
-                  for m in seeds) == 204
-        @test sum(length(_testhelper_move(EnzymeRates.Enumeration._expand_re_to_ss, m))
-                  for m in variants) == 272
+        n_children(ms) =
+            sum(length(_testhelper_move(EnzymeRates.Enumeration._expand_re_to_ss, m))
+                for m in ms)
+        chain(m) = !isempty(EnzymeRates.Enumeration._chain_flank_groups(m))
+        for (iso, n_seeds, n_variants, n_chains, seed_children, variant_children) in
+                ((false, 55, 184, 8, 204, 272), (true, 5, 22, 0, 20, 56))
+            ms = filter(m -> _testhelper_iso(m) == iso, init)
+            seeds = filter(_testhelper_holds_chemistry, ms)
+            variants = filter(!_testhelper_holds_chemistry, ms)
+            @test (length(seeds), length(variants)) == (n_seeds, n_variants)
+            @test count(chain, ms) == n_chains
+            @test n_children(seeds) == seed_children
+            @test n_children(variants) == variant_children
+        end
     end
 
     @testset "_expand_re_to_ss: uni-uni emits no flip, both bindings are chain flanks" begin
@@ -13706,6 +14446,65 @@ end
     end
 end
 
+@testset "_expand_re_to_ss on a merged iso ordered bi-bi" begin
+    # The iso ordered bi-bi with B's binding merged into EprimePQ: B's fused binding and the
+    # iso step are steady state, the bindings of A, P and Q rapid equilibrium, each step
+    # alone in its group. The three rapid-equilibrium groups are the flip units: each
+    # carries flux with every step steady state, and none is a chain flank, since the iso
+    # step's forms E and Eprime each have one other step, a binding out of the form, not
+    # into it (`_chain_flank_groups`). The rapid-equilibrium segments are {E, EA} and
+    # {EprimePQ, EprimeQ, Eprime}, and each unit alone divides one of them in two: three
+    # children, each with one constant more.
+    m = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A ⇌ EA
+            EA + B <--> EprimePQ
+            EprimeQ + P ⇌ EprimePQ
+            Eprime + Q ⇌ EprimeQ
+            Eprime <--> E
+        end
+    end
+    a_flipped = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A <--> EA
+            EA + B <--> EprimePQ
+            EprimeQ + P ⇌ EprimePQ
+            Eprime + Q ⇌ EprimeQ
+            Eprime <--> E
+        end
+    end
+    p_flipped = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A ⇌ EA
+            EA + B <--> EprimePQ
+            EprimeQ + P <--> EprimePQ
+            Eprime + Q ⇌ EprimeQ
+            Eprime <--> E
+        end
+    end
+    q_flipped = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A ⇌ EA
+            EA + B <--> EprimePQ
+            EprimeQ + P ⇌ EprimePQ
+            Eprime + Q <--> EprimeQ
+            Eprime <--> E
+        end
+    end
+    kids = _testhelper_move(EnzymeRates.Enumeration._expand_re_to_ss, m)
+    @test length(kids) == 3
+    @test Set(kids) == Set([a_flipped, p_flipped, q_flipped])
+    @test _testhelper_param_deltas(m, kids) == [1, 1, 1]
+end
+
 @testset "_expand_split_kinetic_group (context bipartitions)" begin
     @testset "_expand_split_kinetic_group: random-order bi-bi frees indep params" begin
         # The split closure of this seed, which has 5 independent parameters, holds 16
@@ -13934,17 +14733,23 @@ end
         end
     end
 
-    @testset "_expand_split_kinetic_group: bi-bi seeds emit 102 children" begin
+    @testset "_expand_split_kinetic_group: the children of the bi-bi init set" begin
         # Aggregate regression pin over the whole bi-bi init set: 102 children from the
-        # 55 seeds and 420 from their 184 merged and Theorell–Chance variants, which are
-        # 176 from the 108 two-group merged, 236 from the 56 three-group merged and 8
-        # from the 20 Theorell–Chance ones.
+        # 55 ordinary seeds and 420 from their 184 merged and Theorell–Chance variants,
+        # which are 176 from the 108 two-group merged, 236 from the 56 three-group merged
+        # and 8 from the 20 Theorell–Chance ones. The 5 iso seeds give 6 and the 22 iso
+        # variants 18: 14 from the 6 merged with two steady-state groups besides the iso
+        # step, 4 from the 12 with one, and none from the 4 Theorell–Chance ones.
         init = _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(bi_bi_rxn))
         n_children(ms) =
             sum(length(_testhelper_move(
                     EnzymeRates.Enumeration._expand_split_kinetic_group, m)) for m in ms)
-        @test n_children(filter(_testhelper_holds_iso, init)) == 102
-        @test n_children(filter(!_testhelper_holds_iso, init)) == 420
+        ordinary = filter(!_testhelper_iso, init)
+        iso = filter(_testhelper_iso, init)
+        @test n_children(filter(_testhelper_holds_chemistry, ordinary)) == 102
+        @test n_children(filter(!_testhelper_holds_chemistry, ordinary)) == 420
+        @test n_children(filter(_testhelper_holds_chemistry, iso)) == 6
+        @test n_children(filter(!_testhelper_holds_chemistry, iso)) == 18
     end
 
     @testset "_expand_split_kinetic_group: a rejected split is the parent's model" begin
@@ -14083,6 +14888,106 @@ end
     @test Set(kids) == Set([by_conformation])
 end
 
+@testset "_expand_split_kinetic_group divides a group by conformation" begin
+    # The iso bi-bi seed with random product release, and its dead-end child that binds
+    # the competitive inhibitor I where it competes with A and P: at E, where A binds,
+    # and at Eprime and EprimeQ, where P binds, in one group, with Q's binding mirrored onto
+    # EprimeI. The conformation of each binding's context form divides the I group
+    # {E + I | the two Eprime bindings}, and the ligand Q divides it {EprimeQ + I | the
+    # others}; no other value divides it (`_context_bipartitions`). The child
+    # `by_conformation` comes from the conformation alone, which no cycle ties back, so it
+    # gains one alone. The split by Q is tied back by the square Eprime, EprimeI, EprimeIQ,
+    # EprimeQ unless Q's group splits at EprimeI too, so the two gain one together:
+    # `by_q`. P and Q bind Eprime and each other's complex, in a group each; the
+    # random-release cycle ties a split of either back unless both split, so they gain one
+    # together: `releases_split`.
+    rxn = @enzyme_reaction begin
+        substrates: A[C], B[N]
+        products: P[C], Q[N]
+        competitive_inhibitors: I
+    end
+    seed = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A ⇌ EA
+            EA + B ⇌ EAB
+            EAB <--> EprimePQ
+            (EprimeQ + P ⇌ EprimePQ, Eprime + P ⇌ EprimeP)
+            (EprimeP + Q ⇌ EprimePQ, Eprime + Q ⇌ EprimeQ)
+            Eprime <--> E
+        end
+    end
+    m = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        modifiers: I
+        steps: begin
+            E + A ⇌ EA
+            EA + B ⇌ EAB
+            EAB <--> EprimePQ
+            (EprimeQ + P ⇌ EprimePQ, Eprime + P ⇌ EprimeP)
+            (EprimeP + Q ⇌ EprimePQ, Eprime + Q ⇌ EprimeQ, EprimeI + Q ⇌ EprimeIQ)
+            Eprime <--> E
+            (E + I ⇌ EI, Eprime + I ⇌ EprimeI, EprimeQ + I ⇌ EprimeIQ)
+        end
+    end
+    @test seed in _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(rxn))
+    @test m in _testhelper_move(EnzymeRates.Enumeration._expand_add_dead_end_regulator,
+                                seed, rxn)
+    by_conformation = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        modifiers: I
+        steps: begin
+            E + A ⇌ EA
+            EA + B ⇌ EAB
+            EAB <--> EprimePQ
+            (EprimeQ + P ⇌ EprimePQ, Eprime + P ⇌ EprimeP)
+            (EprimeP + Q ⇌ EprimePQ, Eprime + Q ⇌ EprimeQ, EprimeI + Q ⇌ EprimeIQ)
+            Eprime <--> E
+            E + I ⇌ EI
+            (Eprime + I ⇌ EprimeI, EprimeQ + I ⇌ EprimeIQ)
+        end
+    end
+    by_q = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        modifiers: I
+        steps: begin
+            E + A ⇌ EA
+            EA + B ⇌ EAB
+            EAB <--> EprimePQ
+            (EprimeQ + P ⇌ EprimePQ, Eprime + P ⇌ EprimeP)
+            (EprimeP + Q ⇌ EprimePQ, Eprime + Q ⇌ EprimeQ)
+            EprimeI + Q ⇌ EprimeIQ
+            Eprime <--> E
+            (E + I ⇌ EI, Eprime + I ⇌ EprimeI)
+            EprimeQ + I ⇌ EprimeIQ
+        end
+    end
+    releases_split = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        modifiers: I
+        steps: begin
+            E + A ⇌ EA
+            EA + B ⇌ EAB
+            EAB <--> EprimePQ
+            EprimeQ + P ⇌ EprimePQ
+            Eprime + P ⇌ EprimeP
+            EprimeP + Q ⇌ EprimePQ
+            (Eprime + Q ⇌ EprimeQ, EprimeI + Q ⇌ EprimeIQ)
+            Eprime <--> E
+            (E + I ⇌ EI, Eprime + I ⇌ EprimeI, EprimeQ + I ⇌ EprimeIQ)
+        end
+    end
+    kids = _testhelper_move(EnzymeRates.Enumeration._expand_split_kinetic_group, m)
+    @test length(kids) == 3
+    @test Set(kids) == Set([by_conformation, by_q, releases_split])
+    @test _testhelper_param_deltas(m, kids) == [1, 1, 1]
+end
+
 @testset "_expand_split_kinetic_group: by residual" begin
     # Q binds free E on the cycle and the two modified forms as dead ends. The
     # Q group divides by B ({E, E(; res)} | {E(B; res)}) and by residual
@@ -14210,7 +15115,7 @@ end
              _testhelper_move(EnzymeRates.Enumeration._expand_split_kinetic_group, m),
              _testhelper_move(EnzymeRates.Enumeration._expand_add_dead_end_regulator, m,
                               rxn))
-    iso_kept = true
+    kinds_kept = true
     function _testhelper_levels(rxn)
         level = unique!(
             _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(rxn)))
@@ -14218,10 +15123,14 @@ end
         out = [level]
         for _ in 1:2
             next = EnzymeRates.Mechanism[]
-            for m in level, c in _testhelper_moves(m, rxn)
-                iso_kept &= _testhelper_holds_iso(c) == _testhelper_holds_iso(m)
-                c in seen && continue
-                push!(seen, c); push!(next, c)
+            for m in level
+                kinds = (_testhelper_iso(m), _testhelper_holds_chemistry(m))
+                for c in _testhelper_moves(m, rxn)
+                    kinds_kept &=
+                        (_testhelper_iso(c), _testhelper_holds_chemistry(c)) == kinds
+                    c in seen && continue
+                    push!(seen, c); push!(next, c)
+                end
             end
             level = next
             push!(out, level)
@@ -14233,24 +15142,30 @@ end
     free(m) = isempty(
         EnzymeRates.Enumeration._bound_comp_inhibitors(_testhelper_candidate(m)))
     copies = _testhelper_levels(rxn)
-    @test iso_kept
+    @test kinds_kept
     @test all(obeys_rules, Iterators.flatten(copies))
     @test any(!free, copies[2])
 
-    # The counts that follow are of the levels grown from the 62 seeds that hold an
-    # isomerization; the moves neither add nor remove one. Without the copy rule
-    # level 1 would hold 1,749: the 120 seed-level placements whose every complex has
-    # a productive twin and whose dwell gauge is consistent are not emitted, and the
-    # 240 whose gauge fails, the shared-group family of Case 3, are. 8,694 level-2
-    # mechanisms hold a copy group whose every complex has a productive twin and
-    # whose gauge fails. Without the flip rule the levels would hold 62, 1,649 and
-    # 31,730: it leaves out 20 seed children at level 1 and 348 mechanisms at level 2,
-    # each holding a qualifying chain whose isomerization and at least one flank are
-    # steady state. The 202 merged and Theorell–Chance variants, which hold none, grow
-    # apart from the seeds: 5,109 mechanisms at level 1 and 97,143 at level 2. Grown
-    # from all 264 init mechanisms the levels hold the sums, 264, 6,738 and 128,525.
-    @test [count(_testhelper_holds_iso, l) for l in copies] == [62, 1629, 31382]
-    @test length.(copies) == [264, 6738, 128525]
+    # The moves neither add nor remove a chemistry isomerization or a form of the second
+    # conformation, so the levels part into those grown from the 264 ordinary init
+    # mechanisms and those grown from the 75 iso ones. The counts that follow are first
+    # of the ordinary levels grown from the 62 seeds that hold a chemistry isomerization.
+    # A copy binds no form where its reactant is free, and measured on this population no
+    # seed-level placement has a productive twin for every complex it forms: the copy rule
+    # leaves level 1 whole. At level 2 it leaves out 48 placements of a second copy whose
+    # every complex has a productive twin (EPmod·Q* has the composition of EPQ) and whose
+    # dwell gauge is consistent; 60 level-2 mechanisms hold a copy group whose every
+    # complex has a productive twin and whose gauge fails. Without the flip rule the levels
+    # would hold 62, 1,089 and 10,320: it leaves out 20 seed children at level 1 and 258
+    # mechanisms at level 2, each holding a qualifying chain whose isomerization and at
+    # least one flank are steady state. The 202 merged and Theorell–Chance variants, which
+    # hold none, grow apart from the seeds: 2,875 mechanisms at level 1 and 21,137 at
+    # level 2. Grown from all 264 ordinary init mechanisms the levels hold the sums, 264,
+    # 3,944 and 31,199.
+    ordinary = [filter(!_testhelper_iso, l) for l in copies]
+    iso = [filter(_testhelper_iso, l) for l in copies]
+    @test [count(_testhelper_holds_chemistry, l) for l in ordinary] == [62, 1069, 10062]
+    @test length.(ordinary) == [264, 3944, 31199]
 
     # The moves never remove a step, so a mechanism that binds no inhibitor descends
     # only from inhibitor-free ones and sits at the level it has in the same reaction
@@ -14266,13 +15181,23 @@ end
     # seeds that hold an isomerization. The variants hold none: 669 mechanisms at
     # level 1 and 1,269 at level 2. Class 3 inside the flip move's guard drops
     # 16 level-2 variant flips (`_SPLIT`) and adds 48 superset flips, all binding no
-    # inhibitor. Grown from all 264 init mechanisms the levels hold the sums, 264, 1,018
-    # and 2,403.
-    @test [count(m -> free(m) && _testhelper_holds_iso(m), l) for l in copies] ==
+    # inhibitor. Grown from all 264 ordinary init mechanisms the levels hold the sums,
+    # 264, 1,018 and 2,403.
+    @test [count(m -> free(m) && _testhelper_holds_chemistry(m), l) for l in ordinary] ==
           [62, 349, 1134]
-    @test [count(m -> free(m) && !_testhelper_holds_iso(m), l) for l in copies] ==
+    @test [count(m -> free(m) && !_testhelper_holds_chemistry(m), l) for l in ordinary] ==
           [202, 669, 1269]
-    @test [count(free, l) for l in copies] == [264, 1018, 2403]
+    @test [count(free, l) for l in ordinary] == [264, 1018, 2403]
+
+    # The iso levels: grown from the 9 iso seeds, which hold a chemistry isomerization,
+    # and from the 66 iso variants, which hold none.
+    @test [count(_testhelper_holds_chemistry, l) for l in iso] == [9, 274, 4682]
+    @test length.(iso) == [75, 1678, 20908]
+    @test [count(m -> free(m) && _testhelper_holds_chemistry(m), l) for l in iso] ==
+          [9, 50, 142]
+    @test [count(m -> free(m) && !_testhelper_holds_chemistry(m), l) for l in iso] ==
+          [66, 128, 144]
+    @test [count(free, l) for l in iso] == [75, 178, 286]
 end
 
 @testset "every bi-bi init mechanism and child is what its nodes and steps build" begin
@@ -14283,9 +15208,14 @@ end
     # keeps a direction, an order or a group number the constructor would change.
     init = _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(bi_bi_rxn))
     kids = _testhelper_children(bi_bi_rxn, init)
-    @test length(init) == 239
-    @test length(kids) == 4779
-    @test count(k -> _testhelper_is_allosteric(k), kids) == 3781
+    # The ordinary init mechanisms and their children, then the iso ones and theirs.
+    for (iso, n_init, n_kids, n_allosteric) in ((false, 239, 4779, 3781),
+                                                (true, 27, 899, 799))
+        @test count(m -> _testhelper_iso(m) == iso, init) == n_init
+        @test count(k -> _testhelper_iso(k) == iso, kids) == n_kids
+        @test count(k -> _testhelper_iso(k) == iso && _testhelper_is_allosteric(k), kids) ==
+              n_allosteric
+    end
     @test all(c -> _testhelper_build(_testhelper_written(c)) == c, [init; kids])
 end
 
@@ -15172,6 +16102,248 @@ end
                (a_b_q, a_b_p, a_b_q_p))
 end
 
+@testset "_expand_to_allosteric on a merged iso ordered bi-bi" begin
+    # The iso ordered bi-bi with B's binding merged into EprimePQ, at one subunit with the
+    # allosteric regulator R declared. Its five groups are stored A's binding 1, B's fused
+    # binding 2, the iso step 3, Q's binding 4 and P's 5. B's fused binding and the iso
+    # step are no plain binding, so both are chemistry groups (`_chemistry_groups`). The
+    # move emits the 31 nonempty sets of groups :OnlyA; each set of chemistry groups alone
+    # :OnlyA (B's, the iso step, both) again with R at a new site, tagged :OnlyA and
+    # :OnlyI, 6 children; and one set tagged :NonequalAI. Tagged :NonequalAI, five minimal
+    # sets gain a constant beyond L: B's group alone, the iso step alone, and each pair of
+    # the rapid-equilibrium bindings of A, Q and P. Tagged :OnlyA, four of them are
+    # returned, and `_expand_change_allo_state` reaches their :NonequalAI versions; Q's and
+    # P's bindings together are refused, since the inactive conformation then binds no
+    # product and keeps the chemistry (`_BRIDGE`), so the move emits that pair tagged
+    # :NonequalAI. 38 children.
+    rxn = @enzyme_reaction begin
+        substrates: A[C], B[N]
+        products: P[C], Q[N]
+        allosteric_regulators: R
+        oligomeric_state: 1
+    end
+    m = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A ⇌ EA
+            EA + B <--> EprimePQ
+            EprimeQ + P ⇌ EprimePQ
+            Eprime + Q ⇌ EprimeQ
+            Eprime <--> E
+        end
+    end
+    @test [EnzymeRates.Mechanisms.step_text(m.catalytic, only(ks))
+           for ks in _testhelper_group_members(m.catalytic)] ==
+          ["E + A ⇌ EA", "EA + B <--> EprimePQ", "Eprime <--> E", "Eprime + Q ⇌ EprimeQ",
+           "EprimeQ + P ⇌ EprimePQ"]
+    b_r_only_a = @enzyme_mechanism begin
+        substrates: A, B ; products: P, Q ; oligomeric_state: 1
+        steps: begin
+            E + A ⇌ EA             :: EqualAI
+            EA + B <--> EprimePQ   :: OnlyA
+            EprimeQ + P ⇌ EprimePQ :: EqualAI
+            Eprime + Q ⇌ EprimeQ   :: EqualAI
+            Eprime <--> E          :: EqualAI
+        end
+        regulatory_site(1): R::OnlyA
+    end
+    b_r_only_i = @enzyme_mechanism begin
+        substrates: A, B ; products: P, Q ; oligomeric_state: 1
+        steps: begin
+            E + A ⇌ EA             :: EqualAI
+            EA + B <--> EprimePQ   :: OnlyA
+            EprimeQ + P ⇌ EprimePQ :: EqualAI
+            Eprime + Q ⇌ EprimeQ   :: EqualAI
+            Eprime <--> E          :: EqualAI
+        end
+        regulatory_site(1): R::OnlyI
+    end
+    iso_r_only_a = @enzyme_mechanism begin
+        substrates: A, B ; products: P, Q ; oligomeric_state: 1
+        steps: begin
+            E + A ⇌ EA             :: EqualAI
+            EA + B <--> EprimePQ   :: EqualAI
+            EprimeQ + P ⇌ EprimePQ :: EqualAI
+            Eprime + Q ⇌ EprimeQ   :: EqualAI
+            Eprime <--> E          :: OnlyA
+        end
+        regulatory_site(1): R::OnlyA
+    end
+    iso_r_only_i = @enzyme_mechanism begin
+        substrates: A, B ; products: P, Q ; oligomeric_state: 1
+        steps: begin
+            E + A ⇌ EA             :: EqualAI
+            EA + B <--> EprimePQ   :: EqualAI
+            EprimeQ + P ⇌ EprimePQ :: EqualAI
+            Eprime + Q ⇌ EprimeQ   :: EqualAI
+            Eprime <--> E          :: OnlyA
+        end
+        regulatory_site(1): R::OnlyI
+    end
+    b_iso_r_only_a = @enzyme_mechanism begin
+        substrates: A, B ; products: P, Q ; oligomeric_state: 1
+        steps: begin
+            E + A ⇌ EA             :: EqualAI
+            EA + B <--> EprimePQ   :: OnlyA
+            EprimeQ + P ⇌ EprimePQ :: EqualAI
+            Eprime + Q ⇌ EprimeQ   :: EqualAI
+            Eprime <--> E          :: OnlyA
+        end
+        regulatory_site(1): R::OnlyA
+    end
+    b_iso_r_only_i = @enzyme_mechanism begin
+        substrates: A, B ; products: P, Q ; oligomeric_state: 1
+        steps: begin
+            E + A ⇌ EA             :: EqualAI
+            EA + B <--> EprimePQ   :: OnlyA
+            EprimeQ + P ⇌ EprimePQ :: EqualAI
+            Eprime + Q ⇌ EprimeQ   :: EqualAI
+            Eprime <--> E          :: OnlyA
+        end
+        regulatory_site(1): R::OnlyI
+    end
+    q_p_nonequal = @enzyme_mechanism begin
+        substrates: A, B ; products: P, Q ; oligomeric_state: 1
+        steps: begin
+            E + A ⇌ EA             :: EqualAI
+            EA + B <--> EprimePQ   :: EqualAI
+            EprimeQ + P ⇌ EprimePQ :: NonequalAI
+            Eprime + Q ⇌ EprimeQ   :: NonequalAI
+            Eprime <--> E          :: EqualAI
+        end
+    end
+    # Each group above :EqualAI or :OnlyA, but not every group :EqualAI: the two
+    # conformations would then run every step alike, and L would cancel from the law.
+    @test _testhelper_all_equal_ai_cancels_l(m)
+    two = (:EqualAI, :OnlyA)
+    only_a = [_testhelper_with_states(m, s)
+              for s in Iterators.product(two, two, two, two, two)
+              if any(!=(:EqualAI), s)]
+    sites = [b_r_only_a, b_r_only_i, iso_r_only_a, iso_r_only_i, b_iso_r_only_a,
+             b_iso_r_only_i]
+    expected = [only_a; sites; q_p_nonequal]
+    kids = _testhelper_move(EnzymeRates.Enumeration._expand_to_allosteric, m, rxn)
+    @test length(kids) == length(expected) == 31 + 6 + 1
+    @test Set(kids) == Set(expected)
+    @test allunique(expected)
+    # The minimal gaining sets tagged :OnlyA, by group number: four are returned, and the
+    # guard refuses Q's and P's bindings together.
+    only_a_at(gs) = _testhelper_with_states(m, [g in gs ? :OnlyA : :EqualAI for g in 1:5])
+    returns = EnzymeRates.Enumeration._enumerator_returns
+    @test all(gs -> returns(_testhelper_candidate(only_a_at(gs))),
+              [[2], [3], [1, 4], [1, 5]])
+    @test !returns(_testhelper_candidate(only_a_at([4, 5])))
+    v = EnzymeRates.Derivation._guard(only_a_at([4, 5]))
+    @test (v.fault, EnzymeRates.Mechanisms.step_text(m.catalytic, v.edge)) ==
+          (EnzymeRates.Derivation._BRIDGE, "EprimeQ + P ⇌ EprimePQ")
+    @test _testhelper_fitted(q_p_nonequal) == _testhelper_fitted(m) + 2
+end
+
+@testset "_expand_to_allosteric gives a non-hyperbolic iso parent children at \
+          one subunit only" begin
+    # The merged iso ordered bi-bi with random product release at steady state, a starting
+    # mechanism of the bi-bi reaction. P and Q leave in either order, each in a
+    # steady-state group of two steps, so the rate equation carries P² and Q² and the
+    # scheme is not hyperbolic (`_hyperbolic_catalysis`): of the one and two subunits the
+    # reaction allows, the move gives children at one alone. Its five groups are stored
+    # A's binding 1, B's binding into EprimePQ 2, the iso step 3, P's release 4 and Q's 5,
+    # and no regulator is declared. The move emits the 31 nonempty sets of groups :OnlyA
+    # and three sets tagged :NonequalAI. Tagged :NonequalAI, four minimal sets gain a
+    # constant beyond L: the iso step alone, P's release alone, Q's alone, and A's and B's
+    # bindings together. Tagged :OnlyA, the iso step is returned. P's release alone is
+    # refused, since the inactive conformation then keeps EprimeP, which only P's binding
+    # enters (`_kept_forms_keep_a_binding`), and Q's alike with EprimeQ; A's and B's
+    # bindings together are refused by the guard (`_BRIDGE`), the inactive conformation
+    # then binding no substrate. So the move emits those three sets tagged :NonequalAI.
+    # 34 children.
+    rxn = @enzyme_reaction begin
+        substrates: A[C], B[N]
+        products: P[C], Q[N]
+        oligomeric_state: (1, 2)
+    end
+    bi_bi = @enzyme_reaction begin
+        substrates: A[C], B[N]
+        products: P[C], Q[N]
+    end
+    m = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A ⇌ EA
+            EA + B ⇌ EprimePQ
+            Eprime <--> E
+            (Eprime + P <--> EprimeP, EprimeQ + P <--> EprimePQ)
+            (Eprime + Q <--> EprimeQ, EprimeP + Q <--> EprimePQ)
+        end
+    end
+    @test m in _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(bi_bi))
+    @test !EnzymeRates.Enumeration._hyperbolic_catalysis(_testhelper_candidate(m))
+    @test [[EnzymeRates.Mechanisms.step_text(m.catalytic, k) for k in ks]
+           for ks in _testhelper_group_members(m.catalytic)] ==
+          [["E + A ⇌ EA"], ["EA + B ⇌ EprimePQ"], ["Eprime <--> E"],
+           ["Eprime + P <--> EprimeP", "EprimeQ + P <--> EprimePQ"],
+           ["Eprime + Q <--> EprimeQ", "EprimeP + Q <--> EprimePQ"]]
+    a_b_nonequal = @enzyme_mechanism begin
+        substrates: A, B ; products: P, Q ; oligomeric_state: 1
+        steps: begin
+            E + A ⇌ EA                                           :: NonequalAI
+            EA + B ⇌ EprimePQ                                    :: NonequalAI
+            Eprime <--> E                                        :: EqualAI
+            (Eprime + P <--> EprimeP, EprimeQ + P <--> EprimePQ) :: EqualAI
+            (Eprime + Q <--> EprimeQ, EprimeP + Q <--> EprimePQ) :: EqualAI
+        end
+    end
+    p_nonequal = @enzyme_mechanism begin
+        substrates: A, B ; products: P, Q ; oligomeric_state: 1
+        steps: begin
+            E + A ⇌ EA                                           :: EqualAI
+            EA + B ⇌ EprimePQ                                    :: EqualAI
+            Eprime <--> E                                        :: EqualAI
+            (Eprime + P <--> EprimeP, EprimeQ + P <--> EprimePQ) :: NonequalAI
+            (Eprime + Q <--> EprimeQ, EprimeP + Q <--> EprimePQ) :: EqualAI
+        end
+    end
+    q_nonequal = @enzyme_mechanism begin
+        substrates: A, B ; products: P, Q ; oligomeric_state: 1
+        steps: begin
+            E + A ⇌ EA                                           :: EqualAI
+            EA + B ⇌ EprimePQ                                    :: EqualAI
+            Eprime <--> E                                        :: EqualAI
+            (Eprime + P <--> EprimeP, EprimeQ + P <--> EprimePQ) :: EqualAI
+            (Eprime + Q <--> EprimeQ, EprimeP + Q <--> EprimePQ) :: NonequalAI
+        end
+    end
+    # Each group above :EqualAI or :OnlyA, but not every group :EqualAI: the two
+    # conformations would then run every step alike, and L would cancel from the law.
+    @test _testhelper_all_equal_ai_cancels_l(m)
+    two = (:EqualAI, :OnlyA)
+    only_a = [_testhelper_with_states(m, s)
+              for s in Iterators.product(two, two, two, two, two)
+              if any(!=(:EqualAI), s)]
+    expected = [only_a; a_b_nonequal; p_nonequal; q_nonequal]
+    kids = _testhelper_move(EnzymeRates.Enumeration._expand_to_allosteric, m, rxn)
+    @test length(kids) == length(expected) == 31 + 3
+    @test Set(kids) == Set(expected)
+    @test allunique(expected)
+    @test all(k -> k.allosteric.oligomeric_state == 1, kids)
+    # The minimal gaining sets tagged :OnlyA, by group number: the iso step's is returned;
+    # P's and Q's keep a form that only an excluded binding enters, and the guard refuses
+    # A's and B's bindings together.
+    only_a_at(gs) = _testhelper_with_states(m, [g in gs ? :OnlyA : :EqualAI for g in 1:5])
+    returns = EnzymeRates.Enumeration._enumerator_returns
+    @test returns(_testhelper_candidate(only_a_at([3])))
+    for gs in ([4], [5])
+        @test !returns(_testhelper_candidate(only_a_at(gs)))
+        @test EnzymeRates.Derivation.check_valid_rate_equation(Bool, only_a_at(gs))
+        @test !EnzymeRates.Enumeration._kept_forms_keep_a_binding(only_a_at(gs))
+    end
+    @test !returns(_testhelper_candidate(only_a_at([1, 2])))
+    v = EnzymeRates.Derivation._guard(only_a_at([1, 2]))
+    @test (v.fault, EnzymeRates.Mechanisms.step_text(m.catalytic, v.edge)) ==
+          (EnzymeRates.Derivation._BRIDGE, "EA + B ⇌ EprimePQ")
+end
+
 @testset "candidate_mechanisms expands a parent whose binding changes conformation" begin
     rxn = @enzyme_reaction begin
         substrates: A[CX], B[N]
@@ -15412,7 +16584,28 @@ end
             EP ⇌ E + P
         end
     end
-    @test _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(rxn)) == [seed]
+    # The reaction's starting mechanisms: the seed, then the two merged variants of its
+    # iso version, in which Iinh binds straight into EprimeP and forms no EIinh.
+    iinh_slow = @enzyme_mechanism begin
+        substrates: Iinh
+        products: P
+        steps: begin
+            E + Iinh <--> EprimeP
+            Eprime + P ⇌ EprimeP
+            Eprime <--> E
+        end
+    end
+    p_slow = @enzyme_mechanism begin
+        substrates: Iinh
+        products: P
+        steps: begin
+            E + Iinh ⇌ EprimeP
+            Eprime + P <--> EprimeP
+            Eprime <--> E
+        end
+    end
+    @test _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(rxn)) ==
+          [seed, iinh_slow, p_slow]
     children = _testhelper_children(rxn, [seed])
     dead_end = @enzyme_mechanism begin
         substrates: Iinh
@@ -15480,14 +16673,16 @@ end
                                 chemistry_only_a, bindings_only_a])
 end
 
-@testset "_expand_add_dead_end_regulator: inhibitor mirrors one half-reaction" begin
-    # The inhibitor binds the forms that bind a competing ligand, never a form
-    # already carrying one, so a competing substrate's binding step is never
-    # mirrored and no inhibitor-bound branch completes the net reaction. With A
-    # binding EQ and P binding E(B; res) as dead ends, the pattern "compete
-    # with A and P" puts I on E, EQ, E(; res) and E(B; res): the second
-    # half-reaction (B binds, chemistry, Q leaves) runs with I bound, and A
-    # cannot bind EI. Six patterns give distinct targets.
+@testset "_expand_add_dead_end_regulator mirrors no chemistry onto an inhibitor's \
+          complexes" begin
+    # The ping-pong bi-bi with A binding EQ and P binding EB_res_plusA_minusP as dead
+    # ends. The pattern "compete with A and P" puts I on E, EQ, E_res_plusA_minusP and
+    # EB_res_plusA_minusP, every form of the second half-reaction (B binds, chemistry, Q
+    # leaves). The move mirrors the two plain bindings among them, B's and Q's, onto the
+    # complexes, and not the chemistry EB_res_plusA_minusP <--> EQ: with I bound the
+    # enzyme binds and releases B and Q and runs no half-reaction. Eight patterns give
+    # distinct placements, two of them with A alone (E and EQ, Q's binding mirrored) and
+    # with P alone (E_res_plusA_minusP and EB_res_plusA_minusP, B's binding mirrored).
     rxn = @enzyme_reaction begin
         substrates: A[CX], B[N]
         products: P[C], Q[NX]
@@ -15517,8 +16712,7 @@ end
             EP_res_plusA_minusP ⇌ E_res_plusA_minusP + P
             (E_res_plusA_minusP + B ⇌ EB_res_plusA_minusP,
              EI_res_plusA_minusP + B ⇌ EBI_res_plusA_minusP)
-            (EB_res_plusA_minusP <--> EQ,
-             EBI_res_plusA_minusP <--> EIQ)
+            EB_res_plusA_minusP <--> EQ
             (EQ ⇌ E + Q, EIQ ⇌ EI + Q)
             EQ + A ⇌ EAQ
             EB_res_plusA_minusP + P ⇌ EBP_res_plusA_minusP
@@ -15611,22 +16805,64 @@ end
              E_res_plusA_minusP + I ⇌ EI_res_plusA_minusP)
         end
     end
-    expected = [second_half, only_E, B_binding, only_Eres, E_and_Eres, Q_release]
+    E_and_EQ = @enzyme_mechanism begin         # I competes with A
+        substrates: A, B
+        products: P, Q
+        modifiers: I
+        steps: begin
+            E + A ⇌ EA
+            EA <--> EP_res_plusA_minusP
+            EP_res_plusA_minusP ⇌ E_res_plusA_minusP + P
+            E_res_plusA_minusP + B ⇌ EB_res_plusA_minusP
+            EB_res_plusA_minusP <--> EQ
+            (EQ ⇌ E + Q, EIQ ⇌ EI + Q)
+            EQ + A ⇌ EAQ
+            EB_res_plusA_minusP + P ⇌ EBP_res_plusA_minusP
+            (E + I ⇌ EI, EQ + I ⇌ EIQ)
+        end
+    end
+    Eres_and_EBres = @enzyme_mechanism begin   # I competes with P
+        substrates: A, B
+        products: P, Q
+        modifiers: I
+        steps: begin
+            E + A ⇌ EA
+            EA <--> EP_res_plusA_minusP
+            EP_res_plusA_minusP ⇌ E_res_plusA_minusP + P
+            (E_res_plusA_minusP + B ⇌ EB_res_plusA_minusP,
+             EI_res_plusA_minusP + B ⇌ EBI_res_plusA_minusP)
+            EB_res_plusA_minusP <--> EQ
+            EQ ⇌ E + Q
+            EQ + A ⇌ EAQ
+            EB_res_plusA_minusP + P ⇌ EBP_res_plusA_minusP
+            (E_res_plusA_minusP + I ⇌ EI_res_plusA_minusP,
+             EB_res_plusA_minusP + I ⇌ EBI_res_plusA_minusP)
+        end
+    end
+    expected = [second_half, only_E, B_binding, only_Eres, E_and_Eres, Q_release,
+                E_and_EQ, Eres_and_EBres]
     kids = _testhelper_move(EnzymeRates.Enumeration._expand_add_dead_end_regulator, m, rxn)
-    @test length(kids) == 6
+    @test length(kids) == 8
     @test Set(kids) == Set(expected)
     @test all(c -> _testhelper_keeps_reaction(c, m) &&
               :I in _testhelper_modifier_names(c),
               kids)
+    @test !any(k -> any(j -> _testhelper_edge_text(k, j) ==
+                             "EBI_res_plusA_minusP <--> EIQ",
+                        eachindex(k.catalytic.steps)),
+               kids)
 end
 
-@testset "_expand_add_dead_end_regulator: inhibitor never runs the net reaction" begin
-    # Aggregate pin over the ping-pong seed set: in every regulator child some
-    # substrate has no binding step inside the inhibitor-bound branch (the steps
-    # whose two forms both carry I), so no cycle of inhibitor-bound forms
-    # completes the reaction. Follows from competition with at least one
-    # substrate: a form carrying a competing ligand never receives I, so that
-    # ligand's binding step is never mirrored.
+@testset "_expand_add_dead_end_regulator: an inhibitor's complexes only bind and \
+          release" begin
+    # Aggregate pin over the children of the ping-pong starting set: every step whose two
+    # forms both carry I is a plain binding (`_is_plain_binding`), and the children hold
+    # such steps. The move mirrors a parent's step between two of the inhibitor's
+    # complexes only when it is one, never a chemistry isomerization, a fused binding, a
+    # Theorell–Chance step or an iso step, so with I bound the enzyme runs no chemistry
+    # and never turns over. Nor does any step among the complexes take up or give off a
+    # metabolite I competes with: a plain binding of one would end at a form that holds
+    # it, and the move places I at none.
     rxn = @enzyme_reaction begin
         substrates: A[CX], B[N]
         products: P[C], Q[NX]
@@ -15634,20 +16870,579 @@ end
     end
     # Whether form `f` of graph `c` carries a modifier, read off its record.
     _testhelper_inhibitor_bound(c, f) = !isempty(_testhelper_candidate(c).forms[f].copies)
-    n_children = 0; n_half = 0
+    n_children = 0
+    n_between = 0
     seeds = _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(rxn))
-    for m in seeds, c in _testhelper_move(
+    for m in seeds, k in _testhelper_move(
         EnzymeRates.Enumeration._expand_add_dead_end_regulator, m, rxn)
-        branch = [e for e in c.catalytic.steps if _testhelper_inhibitor_bound(c, e.from) &&
-                                        _testhelper_inhibitor_bound(c, e.to)]
-        bound_in_branch = Set(c.catalytic.metabolites[only(e.taken_up)]
-                              for e in branch if EnzymeRates.Enumeration._is_binding(e))
-        @test !(Set([:A, :B]) ⊆ bound_in_branch)
+        c = _testhelper_candidate(k)
+        bound(f) = _testhelper_inhibitor_bound(k, f)
+        between = [j for (j, e) in enumerate(k.catalytic.steps)
+                   if bound(e.from) && bound(e.to)]
+        @test all(j -> EnzymeRates.Enumeration._is_plain_binding(c, j), between)
         n_children += 1
-        any(EnzymeRates.Mechanisms._is_iso, branch) && (n_half += 1)
+        n_between += length(between)
     end
     @test n_children > 0
-    @test n_half > 0          # the half-reaction mirror really occurs on the seeds
+    @test n_between > 0
+end
+
+@testset "_expand_add_dead_end_regulator on a ping-pong of two Theorell–Chance steps" begin
+    # Each half-reaction is one Theorell–Chance step: A is free at E and P at
+    # E_res_plusA_minusP (the first step), B at E_res_plusA_minusP and Q at E (the
+    # second). So the fifteen patterns give three placements: E (I competes with A, Q or
+    # both), E_res_plusA_minusP (B, P or both) and both (A and P, or B and Q, or any
+    # pattern with two substrates or two products). Neither step is a plain binding, so
+    # the move mirrors none between EI and EI_res_plusA_minusP: with I on both forms each
+    # complex is a dead end, and I divides the rate by 1 + I/K_I. The parent fits 3
+    # constants, its four rate constants less one Haldane relation; each child adds K_I,
+    # and the data determine all 4.
+    rxn = @enzyme_reaction begin
+        substrates: A[CX], B[N]
+        products: P[C], Q[NX]
+        competitive_inhibitors: I
+    end
+    m = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A <--> E_res_plusA_minusP + P
+            E_res_plusA_minusP + B <--> E + Q
+        end
+    end
+    at_E = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        modifiers: I
+        steps: begin
+            E + A <--> E_res_plusA_minusP + P
+            E_res_plusA_minusP + B <--> E + Q
+            E + I ⇌ EI
+        end
+    end
+    at_Eres = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        modifiers: I
+        steps: begin
+            E + A <--> E_res_plusA_minusP + P
+            E_res_plusA_minusP + B <--> E + Q
+            E_res_plusA_minusP + I ⇌ EI_res_plusA_minusP
+        end
+    end
+    at_both = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        modifiers: I
+        steps: begin
+            E + A <--> E_res_plusA_minusP + P
+            E_res_plusA_minusP + B <--> E + Q
+            (E + I ⇌ EI, E_res_plusA_minusP + I ⇌ EI_res_plusA_minusP)
+        end
+    end
+    kids = _testhelper_move(EnzymeRates.Enumeration._expand_add_dead_end_regulator, m, rxn)
+    @test length(kids) == 3
+    @test Set(kids) == Set([at_E, at_Eres, at_both])
+    @test _testhelper_fitted(m) == _testhelper_identifiable_rank(m) == 3
+    for k in kids
+        @test _testhelper_identifiable_rank(k) == _testhelper_fitted(k) == 4
+    end
+end
+
+@testset "_expand_add_dead_end_regulator on a merged iso ordered bi-bi" begin
+    # The iso ordered bi-bi with B's binding merged into EprimePQ, with the competitive
+    # inhibitor I declared. Each metabolite is free at one form (`_forms_where_free`): A at
+    # E, B at EA, P at EprimeQ and Q at Eprime. A competition pattern places I at the
+    # forms where a substrate or product it competes with is free, but at none that holds
+    # one of them. The substrates bind E forms and the products Eprime forms, so I binds
+    # E forms when it competes with substrates alone, Eprime forms when it competes with
+    # products alone, and one form of each conformation when it competes with both. A
+    # pattern with both substrates or both products gives the placement of one of them,
+    # since EA holds A and EprimeQ holds Q. So the fifteen patterns give eight placements:
+    # E (A), EA (B), EprimeQ (P), Eprime (Q), and E and EprimeQ (A and P), E and Eprime
+    # (A and Q), EA and EprimeQ (B and P), EA and Eprime (B and Q). I binds the forms of a
+    # placement in one new rapid-equilibrium group. With I at E and at Eprime the iso step
+    # joins two placed forms, but it is no binding, so the move mirrors nothing between EI
+    # and EprimeI: each is a dead end of its own conformation, and the enzyme with I bound
+    # changes no conformation. Eight children, named by what I competes with.
+    rxn = @enzyme_reaction begin
+        substrates: A[C], B[N]
+        products: P[C], Q[N]
+        competitive_inhibitors: I
+    end
+    m = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A ⇌ EA
+            EA + B <--> EprimePQ
+            EprimeQ + P ⇌ EprimePQ
+            Eprime + Q ⇌ EprimeQ
+            Eprime <--> E
+        end
+    end
+    a_p = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        modifiers: I
+        steps: begin
+            E + A ⇌ EA
+            EA + B <--> EprimePQ
+            EprimeQ + P ⇌ EprimePQ
+            Eprime + Q ⇌ EprimeQ
+            Eprime <--> E
+            (E + I ⇌ EI, EprimeQ + I ⇌ EprimeIQ)
+        end
+    end
+    a_q = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        modifiers: I
+        steps: begin
+            E + A ⇌ EA
+            EA + B <--> EprimePQ
+            EprimeQ + P ⇌ EprimePQ
+            Eprime + Q ⇌ EprimeQ
+            Eprime <--> E
+            (E + I ⇌ EI, Eprime + I ⇌ EprimeI)
+        end
+    end
+    b_p = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        modifiers: I
+        steps: begin
+            E + A ⇌ EA
+            EA + B <--> EprimePQ
+            EprimeQ + P ⇌ EprimePQ
+            Eprime + Q ⇌ EprimeQ
+            Eprime <--> E
+            (EA + I ⇌ EAI, EprimeQ + I ⇌ EprimeIQ)
+        end
+    end
+    b_q = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        modifiers: I
+        steps: begin
+            E + A ⇌ EA
+            EA + B <--> EprimePQ
+            EprimeQ + P ⇌ EprimePQ
+            Eprime + Q ⇌ EprimeQ
+            Eprime <--> E
+            (EA + I ⇌ EAI, Eprime + I ⇌ EprimeI)
+        end
+    end
+    a = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        modifiers: I
+        steps: begin
+            E + A ⇌ EA
+            EA + B <--> EprimePQ
+            EprimeQ + P ⇌ EprimePQ
+            Eprime + Q ⇌ EprimeQ
+            Eprime <--> E
+            E + I ⇌ EI
+        end
+    end
+    b = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        modifiers: I
+        steps: begin
+            E + A ⇌ EA
+            EA + B <--> EprimePQ
+            EprimeQ + P ⇌ EprimePQ
+            Eprime + Q ⇌ EprimeQ
+            Eprime <--> E
+            EA + I ⇌ EAI
+        end
+    end
+    p = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        modifiers: I
+        steps: begin
+            E + A ⇌ EA
+            EA + B <--> EprimePQ
+            EprimeQ + P ⇌ EprimePQ
+            Eprime + Q ⇌ EprimeQ
+            Eprime <--> E
+            EprimeQ + I ⇌ EprimeIQ
+        end
+    end
+    q = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        modifiers: I
+        steps: begin
+            E + A ⇌ EA
+            EA + B <--> EprimePQ
+            EprimeQ + P ⇌ EprimePQ
+            Eprime + Q ⇌ EprimeQ
+            Eprime <--> E
+            Eprime + I ⇌ EprimeI
+        end
+    end
+    kids = _testhelper_move(EnzymeRates.Enumeration._expand_add_dead_end_regulator, m, rxn)
+    @test length(kids) == 8
+    @test Set(kids) == Set([a, b, p, q, a_p, a_q, b_p, b_q])
+    # A child binds I on E forms, on Eprime forms or on one form of each.
+    conformations(k) =
+        Set(r.label for r in _testhelper_candidate(k).forms if :I in r.copies)
+    @test conformations.([a, b, p, q, a_p, a_q, b_p, b_q]) ==
+          [Set([:E]), Set([:E]), Set([:Eprime]), Set([:Eprime]),
+           fill(Set([:E, :Eprime]), 4)...]
+    # The parent fits 6 constants; each child adds K_I, and the data determine all 7.
+    @test _testhelper_fitted(m) == 6
+    for k in kids
+        @test _testhelper_fitted(k) == _testhelper_identifiable_rank(k) == 7
+    end
+end
+
+@testset "_expand_add_dead_end_regulator places an inhibitor on one form of the ordered \
+          bi-bi" begin
+    # The ordered bi-bi with every binding at rapid equilibrium. A is free at E, B at EA,
+    # P at EQ and Q at E. An inhibitor that competes with B alone binds EA alone:
+    # competitive with B, uncompetitive with A. One that competes with P alone binds EQ
+    # alone. With A, with Q, or with both substrates or both products it binds E alone,
+    # since EA holds A and EQ holds Q. The patterns with a substrate and a product give
+    # E and EQ (A and P), E and EA (B and Q) and EA and EQ (B and P). A plain binding
+    # between two placed forms is mirrored between their complexes: Q's at E and EQ, A's at
+    # E and EA. The parent fits 5 constants, its six less one Haldane relation; each child
+    # adds K_I, and the data determine all 6.
+    rxn = @enzyme_reaction begin
+        substrates: A[C], B[N]
+        products: P[C], Q[N]
+        competitive_inhibitors: I
+    end
+    m = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A ⇌ EA
+            EA + B ⇌ EAB
+            EAB <--> EPQ
+            EQ + P ⇌ EPQ
+            E + Q ⇌ EQ
+        end
+    end
+    at_E = @enzyme_mechanism begin
+        substrates: A, B; products: P, Q; modifiers: I
+        steps: begin
+            E + A ⇌ EA
+            EA + B ⇌ EAB
+            EAB <--> EPQ
+            EQ + P ⇌ EPQ
+            E + Q ⇌ EQ
+            E + I ⇌ EI
+        end
+    end
+    at_EA = @enzyme_mechanism begin
+        substrates: A, B; products: P, Q; modifiers: I
+        steps: begin
+            E + A ⇌ EA
+            EA + B ⇌ EAB
+            EAB <--> EPQ
+            EQ + P ⇌ EPQ
+            E + Q ⇌ EQ
+            EA + I ⇌ EAI
+        end
+    end
+    at_EQ = @enzyme_mechanism begin
+        substrates: A, B; products: P, Q; modifiers: I
+        steps: begin
+            E + A ⇌ EA
+            EA + B ⇌ EAB
+            EAB <--> EPQ
+            EQ + P ⇌ EPQ
+            E + Q ⇌ EQ
+            EQ + I ⇌ EIQ
+        end
+    end
+    at_E_EQ = @enzyme_mechanism begin
+        substrates: A, B; products: P, Q; modifiers: I
+        steps: begin
+            E + A ⇌ EA
+            EA + B ⇌ EAB
+            EAB <--> EPQ
+            EQ + P ⇌ EPQ
+            (E + Q ⇌ EQ, EI + Q ⇌ EIQ)
+            (E + I ⇌ EI, EQ + I ⇌ EIQ)
+        end
+    end
+    at_EA_EQ = @enzyme_mechanism begin
+        substrates: A, B; products: P, Q; modifiers: I
+        steps: begin
+            E + A ⇌ EA
+            EA + B ⇌ EAB
+            EAB <--> EPQ
+            EQ + P ⇌ EPQ
+            E + Q ⇌ EQ
+            (EA + I ⇌ EAI, EQ + I ⇌ EIQ)
+        end
+    end
+    at_E_EA = @enzyme_mechanism begin
+        substrates: A, B; products: P, Q; modifiers: I
+        steps: begin
+            (E + A ⇌ EA, EI + A ⇌ EAI)
+            EA + B ⇌ EAB
+            EAB <--> EPQ
+            EQ + P ⇌ EPQ
+            E + Q ⇌ EQ
+            (E + I ⇌ EI, EA + I ⇌ EAI)
+        end
+    end
+    kids = _testhelper_move(EnzymeRates.Enumeration._expand_add_dead_end_regulator, m, rxn)
+    @test length(kids) == 6
+    @test Set(kids) == Set([at_E, at_EA, at_EQ, at_E_EQ, at_EA_EQ, at_E_EA])
+    @test _testhelper_fitted(m) == _testhelper_identifiable_rank(m) == 5
+    for k in kids
+        @test _testhelper_fitted(k) == _testhelper_identifiable_rank(k) == 6
+    end
+end
+
+@testset "a reactant's copy binds no form that binds the reactant" begin
+    # A substrate or product M declared as its own inhibitor binds as a copy, M*, at none
+    # of the forms where M itself is free on a step (`_forms_where_free`): the form a step
+    # takes M up from, and the form a step gives M off to. M* there would make a complex of
+    # the composition of one the mechanism holds or one a fused step stands for, and so
+    # only reweigh a term of the rate equation. Each child fits one constant more than its
+    # parent, and the data determine one more.
+    _testhelper_forms(ks) = Set(f for k in ks for f in k.catalytic.enzyme_forms)
+    _testhelper_one_more(parent, k) =
+        _testhelper_fitted(k) == _testhelper_fitted(parent) + 1 &&
+        _testhelper_identifiable_rank(k) == _testhelper_identifiable_rank(parent) + 1
+
+    # The ordered Theorell–Chance mechanism with P as its own inhibitor. EA + B <--> EQ + P
+    # gives P off to EQ, so P* binds EQ in no pattern: EQ·P* would have the composition of
+    # the EPQ that the step stands for. P* competing with A or Q binds E, with B binds EA,
+    # and with B and Q binds both, A's binding mirrored between them.
+    rxn_p = @enzyme_reaction begin
+        substrates: A[C], B[N]
+        products: P[C], Q[N]
+        competitive_inhibitors: P
+    end
+    tc = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A <--> EA
+            EA + B <--> EQ + P
+            E + Q <--> EQ
+        end
+    end
+    tc_E = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A <--> EA
+            EA + B <--> EQ + P
+            E + Q <--> EQ
+            E + P ⇌ EPmod
+        end
+    end
+    tc_EA = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A <--> EA
+            EA + B <--> EQ + P
+            E + Q <--> EQ
+            EA + P ⇌ EAPmod
+        end
+    end
+    tc_E_EA = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            (E + A <--> EA, EPmod + A <--> EAPmod)
+            EA + B <--> EQ + P
+            E + Q <--> EQ
+            (E + P ⇌ EPmod, EA + P ⇌ EAPmod)
+        end
+    end
+    kids = _testhelper_move(EnzymeRates.Enumeration._expand_add_dead_end_regulator, tc,
+                            rxn_p)
+    @test length(kids) == 3
+    @test Set(kids) == Set([tc_E, tc_EA, tc_E_EA])
+    @test :EPmodQ ∉ _testhelper_forms(kids)
+    @test all(k -> _testhelper_one_more(tc, k), kids)
+
+    # The ordered bi-bi with the dead-end complex EAQ, each dead-end binding in the group
+    # of its metabolite's productive binding, and A as its own inhibitor. A binds E and,
+    # into EAQ, EQ, so A* binds neither: EQ·A* would have EAQ's composition. Every pattern
+    # then places A* at EA alone, where it competes with B.
+    rxn_a = @enzyme_reaction begin
+        substrates: A[C], B[N]
+        products: P[C], Q[N]
+        competitive_inhibitors: A
+    end
+    eaq = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            (E + A ⇌ EA, EQ + A ⇌ EAQ)
+            EA + B ⇌ EAB
+            EAB <--> EPQ
+            EQ + P ⇌ EPQ
+            (E + Q ⇌ EQ, EA + Q ⇌ EAQ)
+        end
+    end
+    eaq_EA = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            (E + A ⇌ EA, EQ + A ⇌ EAQ)
+            EA + B ⇌ EAB
+            EAB <--> EPQ
+            EQ + P ⇌ EPQ
+            (E + Q ⇌ EQ, EA + Q ⇌ EAQ)
+            EA + A ⇌ EAAmod
+        end
+    end
+    kids = _testhelper_move(EnzymeRates.Enumeration._expand_add_dead_end_regulator, eaq,
+                            rxn_a)
+    @test length(kids) == 1
+    @test Set(kids) == Set([eaq_EA])
+    @test :EAmodQ ∉ _testhelper_forms(kids)
+    @test all(k -> _testhelper_one_more(eaq, k), kids)
+
+    # The ping-pong bi-bi with A as its own inhibitor. A and Q are free at E, B and P at
+    # the covalent form E_res_plusA_minusP. A binds E, so A* binds there in no pattern,
+    # and every pattern with B or P places it at the covalent form alone. The parent fits
+    # 7 constants, of which the data determine 6.
+    rxn_pp = @enzyme_reaction begin
+        substrates: A[CX], B[N]
+        products: P[C], Q[NX]
+        competitive_inhibitors: A
+    end
+    pp = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A ⇌ EA
+            EA <--> EP_res_plusA_minusP
+            EP_res_plusA_minusP ⇌ E_res_plusA_minusP + P
+            E_res_plusA_minusP + B ⇌ EB_res_plusA_minusP
+            EB_res_plusA_minusP <--> EQ
+            EQ ⇌ E + Q
+        end
+    end
+    pp_res = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A ⇌ EA
+            EA <--> EP_res_plusA_minusP
+            EP_res_plusA_minusP ⇌ E_res_plusA_minusP + P
+            E_res_plusA_minusP + B ⇌ EB_res_plusA_minusP
+            EB_res_plusA_minusP <--> EQ
+            EQ ⇌ E + Q
+            E_res_plusA_minusP + A ⇌ EAmod_res_plusA_minusP
+        end
+    end
+    kids = _testhelper_move(EnzymeRates.Enumeration._expand_add_dead_end_regulator, pp,
+                            rxn_pp)
+    @test length(kids) == 1
+    @test Set(kids) == Set([pp_res])
+    @test (_testhelper_fitted(pp), _testhelper_identifiable_rank(pp)) == (7, 6)
+    @test all(k -> _testhelper_one_more(pp, k), kids)
+end
+
+@testset "_expand_add_dead_end_regulator: A as its own inhibitor on a merged iso ordered \
+          bi-bi" begin
+    # The iso ordered bi-bi with B's binding merged into EprimePQ, with A declared its own
+    # inhibitor. A is free at E, B at EA, P at EprimeQ and Q at Eprime. A binds E, so A*
+    # binds there in no pattern; competing with A alone it has no placement. The other
+    # patterns give EA (B), EprimeQ (P), Eprime (Q), EA and EprimeQ (B and P) and EA and
+    # Eprime (B and Q); A with P or Q gives EprimeQ or Eprime alone. No plain binding joins
+    # two placed forms, so the children mirror no step. The parent fits 6 constants; each
+    # child adds K_A*, and the data determine all 7.
+    rxn = @enzyme_reaction begin
+        substrates: A[C], B[N]
+        products: P[C], Q[N]
+        competitive_inhibitors: A
+    end
+    m = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A ⇌ EA
+            EA + B <--> EprimePQ
+            EprimeQ + P ⇌ EprimePQ
+            Eprime + Q ⇌ EprimeQ
+            Eprime <--> E
+        end
+    end
+    at_EprimeQ = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A ⇌ EA
+            EA + B <--> EprimePQ
+            EprimeQ + P ⇌ EprimePQ
+            Eprime + Q ⇌ EprimeQ
+            Eprime <--> E
+            EprimeQ + A ⇌ EprimeAmodQ
+        end
+    end
+    at_Eprime = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A ⇌ EA
+            EA + B <--> EprimePQ
+            EprimeQ + P ⇌ EprimePQ
+            Eprime + Q ⇌ EprimeQ
+            Eprime <--> E
+            Eprime + A ⇌ EprimeAmod
+        end
+    end
+    at_EA = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A ⇌ EA
+            EA + B <--> EprimePQ
+            EprimeQ + P ⇌ EprimePQ
+            Eprime + Q ⇌ EprimeQ
+            Eprime <--> E
+            EA + A ⇌ EAAmod
+        end
+    end
+    at_EA_EprimeQ = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A ⇌ EA
+            EA + B <--> EprimePQ
+            EprimeQ + P ⇌ EprimePQ
+            Eprime + Q ⇌ EprimeQ
+            Eprime <--> E
+            (EA + A ⇌ EAAmod, EprimeQ + A ⇌ EprimeAmodQ)
+        end
+    end
+    at_EA_Eprime = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A ⇌ EA
+            EA + B <--> EprimePQ
+            EprimeQ + P ⇌ EprimePQ
+            Eprime + Q ⇌ EprimeQ
+            Eprime <--> E
+            (EA + A ⇌ EAAmod, Eprime + A ⇌ EprimeAmod)
+        end
+    end
+    kids = _testhelper_move(EnzymeRates.Enumeration._expand_add_dead_end_regulator, m, rxn)
+    @test length(kids) == 5
+    @test Set(kids) == Set([at_EprimeQ, at_Eprime, at_EA, at_EA_EprimeQ, at_EA_Eprime])
+    @test _testhelper_fitted(m) == 6
+    for k in kids
+        @test _testhelper_fitted(k) == _testhelper_identifiable_rank(k) == 7
+    end
 end
 
 @testset "to_allosteric shares :EqualAI downstream constants across conformations" begin
@@ -16597,13 +18392,24 @@ end
     # Aggregate check over the whole uni-uni seed set with an allosteric regulator and a
     # competitive inhibitor, and its first expansion round: no seed or child tags a
     # kinetic group :OnlyI, since a move gives the tag to a competitive inhibitor's group
-    # alone and the seed binds no inhibitor (a hand-written mechanism may tag any group),
-    # while the tagging move still gives regulatory sites the tag. The round's seven
-    # allosteric children are the five sets of the seed's groups :OnlyA that
-    # candidate_mechanisms returns and the chemistry alone :OnlyA with R at a site, tagged
-    # :OnlyA and :OnlyI. The guard refuses each binding alone :OnlyA
+    # alone and the seeds bind no inhibitor (a hand-written mechanism may tag any group),
+    # while the tagging move still gives regulatory sites the tag. The seeds are the
+    # ordinary seed and the two merged variants of its iso version.
+    #
+    # The ordinary seed's seven allosteric children are the five sets of its groups :OnlyA
+    # that candidate_mechanisms returns and the chemistry alone :OnlyA with R at a site,
+    # tagged :OnlyA and :OnlyI. The guard refuses each binding alone :OnlyA
     # (`_FAST_STEP_PINNED`), and each also keeps a form that only the binding it excludes
     # enters (`_kept_forms_keep_a_binding`).
+    #
+    # The groups of an iso seed are S's binding, the iso step and P's binding, in that
+    # order. Its allosteric children are every set of them :OnlyA but those the guard
+    # refuses, and every set of the groups that are no plain binding (S's binding into
+    # EprimeP and the iso step, `_chemistry_groups`) :OnlyA with R at a site, tagged
+    # :OnlyA and :OnlyI, but those the guard refuses. The guard refuses a
+    # rapid-equilibrium binding alone :OnlyA (`_FAST_STEP_PINNED`), and, where S binds
+    # at steady state, the iso step and P's binding :OnlyA together: S still binds into
+    # EprimeP in the inactive conformation, and nothing leaves it (`_FILLED`).
     rxn = @enzyme_reaction begin
         substrates: S[C]
         products: P[C]
@@ -16638,10 +18444,26 @@ end
         end
         regulatory_site(2): R::OnlyI
     end
+    s_slow = @enzyme_mechanism begin
+        substrates: S ; products: P
+        steps: begin
+            E + S <--> EprimeP
+            Eprime <--> E
+            Eprime + P ⇌ EprimeP
+        end
+    end
+    p_slow = @enzyme_mechanism begin
+        substrates: S ; products: P
+        steps: begin
+            E + S ⇌ EprimeP
+            Eprime <--> E
+            Eprime + P <--> EprimeP
+        end
+    end
     seeds = _testhelper_mechanisms(EnzymeRates.Enumeration.init_mechanisms(rxn))
     children = _testhelper_children(rxn, seeds)
     allo = [m for m in [seeds; children] if _testhelper_is_allosteric(m)]
-    @test seeds == [seed]
+    @test seeds == [seed, s_slow, p_slow]
     bindings = @enzyme_mechanism begin
         substrates: S ; products: P ; oligomeric_state: 2
         steps: begin
@@ -16698,15 +18520,251 @@ end
             ES <--> EP :: EqualAI
         end
     end
-    # The five returned without R are a pin: a guard verdict cannot be read off a
+    # The iso seeds' children without a site: s_slow's, then p_slow's.
+    iso_tagged = [
+        @enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S <--> EprimeP :: OnlyA
+                Eprime <--> E :: EqualAI
+                Eprime + P ⇌ EprimeP :: EqualAI
+            end
+        end),
+        @enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S <--> EprimeP :: EqualAI
+                Eprime <--> E :: OnlyA
+                Eprime + P ⇌ EprimeP :: EqualAI
+            end
+        end),
+        @enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S <--> EprimeP :: OnlyA
+                Eprime <--> E :: OnlyA
+                Eprime + P ⇌ EprimeP :: EqualAI
+            end
+        end),
+        @enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S <--> EprimeP :: OnlyA
+                Eprime <--> E :: EqualAI
+                Eprime + P ⇌ EprimeP :: OnlyA
+            end
+        end),
+        @enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S <--> EprimeP :: OnlyA
+                Eprime <--> E :: OnlyA
+                Eprime + P ⇌ EprimeP :: OnlyA
+            end
+        end),
+        @enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S ⇌ EprimeP :: EqualAI
+                Eprime <--> E :: OnlyA
+                Eprime + P <--> EprimeP :: EqualAI
+            end
+        end),
+        @enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S ⇌ EprimeP :: OnlyA
+                Eprime <--> E :: OnlyA
+                Eprime + P <--> EprimeP :: EqualAI
+            end
+        end),
+        @enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S ⇌ EprimeP :: EqualAI
+                Eprime <--> E :: EqualAI
+                Eprime + P <--> EprimeP :: OnlyA
+            end
+        end),
+        @enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S ⇌ EprimeP :: OnlyA
+                Eprime <--> E :: EqualAI
+                Eprime + P <--> EprimeP :: OnlyA
+            end
+        end),
+        @enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S ⇌ EprimeP :: EqualAI
+                Eprime <--> E :: OnlyA
+                Eprime + P <--> EprimeP :: OnlyA
+            end
+        end),
+        @enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S ⇌ EprimeP :: OnlyA
+                Eprime <--> E :: OnlyA
+                Eprime + P <--> EprimeP :: OnlyA
+            end
+        end)]
+    # The iso seeds' sets of groups :OnlyA that the guard refuses, each with its fault.
+    refused_iso = [
+        @_testhelper_unguarded(@enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S <--> EprimeP :: EqualAI
+                Eprime <--> E :: EqualAI
+                Eprime + P ⇌ EprimeP :: OnlyA
+            end
+        end)) => EnzymeRates.Derivation._FAST_STEP_PINNED,
+        @_testhelper_unguarded(@enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S <--> EprimeP :: EqualAI
+                Eprime <--> E :: OnlyA
+                Eprime + P ⇌ EprimeP :: OnlyA
+            end
+        end)) => EnzymeRates.Derivation._FILLED,
+        @_testhelper_unguarded(@enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S ⇌ EprimeP :: OnlyA
+                Eprime <--> E :: EqualAI
+                Eprime + P <--> EprimeP :: EqualAI
+            end
+        end)) => EnzymeRates.Derivation._FAST_STEP_PINNED]
+    iso_sites = [
+        @enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S <--> EprimeP :: OnlyA
+                Eprime <--> E :: EqualAI
+                Eprime + P ⇌ EprimeP :: EqualAI
+            end
+            regulatory_site(2): R::OnlyA
+        end),
+        @enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S <--> EprimeP :: OnlyA
+                Eprime <--> E :: EqualAI
+                Eprime + P ⇌ EprimeP :: EqualAI
+            end
+            regulatory_site(2): R::OnlyI
+        end),
+        @enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S <--> EprimeP :: EqualAI
+                Eprime <--> E :: OnlyA
+                Eprime + P ⇌ EprimeP :: EqualAI
+            end
+            regulatory_site(2): R::OnlyA
+        end),
+        @enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S <--> EprimeP :: EqualAI
+                Eprime <--> E :: OnlyA
+                Eprime + P ⇌ EprimeP :: EqualAI
+            end
+            regulatory_site(2): R::OnlyI
+        end),
+        @enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S <--> EprimeP :: OnlyA
+                Eprime <--> E :: OnlyA
+                Eprime + P ⇌ EprimeP :: EqualAI
+            end
+            regulatory_site(2): R::OnlyA
+        end),
+        @enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S <--> EprimeP :: OnlyA
+                Eprime <--> E :: OnlyA
+                Eprime + P ⇌ EprimeP :: EqualAI
+            end
+            regulatory_site(2): R::OnlyI
+        end),
+        @enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S ⇌ EprimeP :: EqualAI
+                Eprime <--> E :: OnlyA
+                Eprime + P <--> EprimeP :: EqualAI
+            end
+            regulatory_site(2): R::OnlyA
+        end),
+        @enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S ⇌ EprimeP :: EqualAI
+                Eprime <--> E :: OnlyA
+                Eprime + P <--> EprimeP :: EqualAI
+            end
+            regulatory_site(2): R::OnlyI
+        end),
+        @enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S ⇌ EprimeP :: OnlyA
+                Eprime <--> E :: OnlyA
+                Eprime + P <--> EprimeP :: EqualAI
+            end
+            regulatory_site(2): R::OnlyA
+        end),
+        @enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S ⇌ EprimeP :: OnlyA
+                Eprime <--> E :: OnlyA
+                Eprime + P <--> EprimeP :: EqualAI
+            end
+            regulatory_site(2): R::OnlyI
+        end)]
+    # S's rapid-equilibrium binding alone :OnlyA, with R at a site.
+    p_slow_s_sites = [
+        @_testhelper_unguarded(@enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S ⇌ EprimeP :: OnlyA
+                Eprime <--> E :: EqualAI
+                Eprime + P <--> EprimeP :: EqualAI
+            end
+            regulatory_site(2): R::OnlyA
+        end)),
+        @_testhelper_unguarded(@enzyme_mechanism(begin
+            substrates: S ; products: P ; oligomeric_state: 2
+            steps: begin
+                E + S ⇌ EprimeP :: OnlyA
+                Eprime <--> E :: EqualAI
+                Eprime + P <--> EprimeP :: EqualAI
+            end
+            regulatory_site(2): R::OnlyI
+        end))]
+    # The children returned without R are a pin: a guard verdict cannot be read off a
     # mechanism.
-    expected = [bindings, chemistry, p_chemistry, s_chemistry, every, r_only_a, r_only_i]
-    @test length(allo) == length(expected) == 7
+    expected = [bindings, chemistry, p_chemistry, s_chemistry, every, r_only_a, r_only_i,
+                iso_tagged..., iso_sites...]
+    @test length(iso_tagged) == 11 && length(iso_sites) == 10
+    @test length(allo) == length(expected) == 28
     @test Set(allo) == Set(expected)
     for refused in [p_alone, s_alone]
         @test EnzymeRates.Derivation._guard(refused).fault ===
               EnzymeRates.Derivation._FAST_STEP_PINNED
         @test !EnzymeRates.Enumeration._kept_forms_keep_a_binding(refused)
+    end
+    for (am, fault) in refused_iso
+        @test EnzymeRates.Derivation._guard(am).fault === fault
+    end
+    for am in p_slow_s_sites
+        @test EnzymeRates.Derivation._guard(am).fault ===
+              EnzymeRates.Derivation._FAST_STEP_PINNED
     end
     @test all(m -> :OnlyI ∉ m.allosteric.allosteric_states, allo)
     @test any(m -> any(s -> :OnlyI in s.allosteric_states,
