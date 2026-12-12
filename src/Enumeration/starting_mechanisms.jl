@@ -547,6 +547,28 @@ function _lumping_twin(base::Mechanisms.CatalyticScheme, cx::Vector{Int}, re::Bi
     end
 end
 
+# SPIKE (throwaway): every flip set of `c` that passes the tests of `_minimal_flips`; none
+# when `c` has more than five flippable groups.
+function _spike_all_flips(admissible, c::CandidateMechanism)
+    cm = c.mechanism.catalytic
+    flags = _rapid_equilibrium_flags(cm)
+    members = _kinetic_groups(cm)
+    flux = _flux_carrying_groups(cm, falses(length(cm.steps)))
+    units = [g for g in eachindex(members) if all(k -> flags[k], members[g]) && flux[g]]
+    out = BitVector[]
+    length(units) > 5 && return out
+    for mask in 1:(2^length(units) - 1)
+        sel = [j for j in eachindex(units) if (mask >> (j - 1)) & 1 == 1]
+        re = copy(flags)
+        for u in units[sel], k in members[u]
+            re[k] = false
+        end
+        admissible(re) && all(_flux_carrying_groups(cm, re)[units[sel]]) &&
+            _enumerator_keeps(_with_flags(c, re).mechanism) && push!(out, re)
+    end
+    out
+end
+
 """
 The merged and Theorell–Chance variants of the seed candidate `c`, a plain mechanism of
 reaction `rxn`. A variant flips to steady state an inclusion-minimal set of the groups of
@@ -565,10 +587,15 @@ function _seed_variants(c::CandidateMechanism, rxn::Mechanisms.EnzymeReaction)
     for (i, b) in enumerate(_seed_bases(c))
         base = _candidate(m.metabolites, b.forms, m.substrates, m.products, b.steps)
         _assert_atom_conserving(base, rxn)
-        flips = _minimal_flips(_seed_candidate_screen(base), base)
+        screen = _seed_candidate_screen(base)
+        flips = _minimal_flips(screen, base)
         if i == 1
+            # SPIKE (throwaway): every passing steady-state assignment of the merged base,
+            # when it has at most five flippable groups.
+            smallest = copy(flips)
             cx = _merged_complexes(base, m.substrates)
             filter!(re -> !_lumping_twin(base.mechanism.catalytic, cx, re), flips)
+            append!(flips, filter(re -> !(re in smallest), _spike_all_flips(screen, base)))
         end
         append!(variants, [_with_flags(base, re) for re in flips])
     end
