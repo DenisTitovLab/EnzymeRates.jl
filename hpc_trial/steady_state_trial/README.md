@@ -51,6 +51,10 @@ runs `trial.jl` once per pair, one after another. A job asks for 24 nodes on `sa
 
 A case whose results folder exists already is not run again: remove the folder first.
 
+`N_RESTARTS=40` in front of `sbatch` runs every fit of the job with 40 restarts instead
+of 20; the results folder then ends in `_restarts40`, and `score.py` shows the replicate
+as `1*40`.
+
 Results go to `main/results_<CASE>_rep<REP>/` and `spike/results_<CASE>_rep<REP>/`.
 
 Check that the spike arm really runs the patch: its `progress.log` should start with about

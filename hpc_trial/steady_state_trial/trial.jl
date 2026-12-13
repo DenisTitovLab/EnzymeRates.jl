@@ -3,7 +3,8 @@
 #   CASE: PGD or GAPDH (the real data), or A, B, C, D (rates simulated from a known mechanism
 #         at the measured PGD conditions; REP 1 to 3 picks the noise draw)
 #   REP:  replicate number; it names the results folder and seeds the random numbers
-# An optional third argument replaces max_param_count (for a quick test).
+# An optional third argument replaces max_param_count (for a quick test). The environment
+# variable N_RESTARTS replaces n_restarts (default 20) and is added to the folder's name.
 using Pkg
 Pkg.activate(".")
 Pkg.instantiate()
@@ -11,7 +12,8 @@ Pkg.instantiate()
 using Distributed, ClusterManagers, CSV, DataFrames, Random
 
 case, rep = ARGS[1], parse(Int, ARGS[2])
-save_dir = "results_$(case)_rep$(rep)"
+n_restarts = parse(Int, get(ENV, "N_RESTARTS", "20"))
+save_dir = "results_$(case)_rep$(rep)" * (n_restarts == 20 ? "" : "_restarts$(n_restarts)")
 isdir(save_dir) && error("$save_dir exists already; remove it or pick another replicate")
 
 # On the cluster the workers come from Slurm; anywhere else the search runs in this process.
@@ -68,12 +70,14 @@ else
 end
 length(ARGS) >= 3 && (max_params = parse(Int, ARGS[3]))
 println("case $case, replicate $rep: $(length(data.Rate)) rates in ",
-        length(unique(data.group)), " groups; max_param_count = $max_params")
+        length(unique(data.group)), " groups; max_param_count = $max_params, ",
+        "n_restarts = $n_restarts")
 
 prob = IdentifyRateEquationProblem(rxn, data, Keq)
 seconds = @elapsed results = identify_rate_equation(prob;
     optimizer=CMAEvolutionStrategyOpt(),
     max_param_count=max_params,
+    n_restarts=n_restarts,
     min_beam_width=50,
     loss_rel_threshold=1.3,
     loss_abs_threshold=0.001,
