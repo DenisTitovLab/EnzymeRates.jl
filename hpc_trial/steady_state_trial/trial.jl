@@ -1,7 +1,8 @@
 # Trial runs for the steady-state-assignments design: one search per call.
 # Run from an arm folder (main/ or spike/):  julia ../trial.jl CASE REP
-#   CASE: PGD or GAPDH (the real data), or A, B, C, D (rates simulated from a known mechanism
-#         at the measured PGD conditions; REP 1 to 3 picks the noise draw)
+#   CASE: PGD, GAPDH, HK1, PFKP, PKM2, PGK or LDH (the real data), or A, B, C, D (rates
+#         simulated from a known mechanism at the measured PGD conditions; REP 1 to 3
+#         picks the noise draw)
 #   REP:  replicate number; it names the results folder and seeds the random numbers
 # An optional third argument replaces max_param_count (for a quick test).
 # Environment variables, each added to the results folder's name when set:
@@ -55,32 +56,79 @@ pgd_columns(raw) = (PGA=Float64.(raw.PGA), NADP=Float64.(raw.NADP), Ru5P=Float64
 pgd_optional = [:NADP, :NADPH, :PGA, :Ru5P, :CO2]
 data_dir = joinpath(@__DIR__, "data")
 
-if case == "PGD"
-    raw = CSV.read(joinpath(data_dir, "PGD_data.csv"), DataFrame)
-    filter!(row -> row.Rate != 0.0, raw)
-    data = (; group=String.(raw.Article .* "_" .* raw.Fig), Rate=Float64.(raw.Rate),
-            pgd_columns(raw)...)
-    rxn, Keq, max_params, optional = pgd_rxn, 0.41, 20, pgd_optional
-elseif case == "GAPDH"
-    raw = CSV.read(joinpath(data_dir, "GAPDH_data.csv"), DataFrame)
-    filter!(row -> row.Rate != 0.0, raw)
-    data = (; group=String.(raw.Article .* "_" .* raw.Fig), Rate=Float64.(raw.Rate),
-            BPG=Float64.(raw.BPG), NAD=Float64.(raw.NAD), GAP=Float64.(raw.GAP),
-            NADH=Float64.(raw.NADH), Phosphate=Float64.(raw.Phosphate))
-    rxn = @enzyme_reaction begin
-        substrates:GAP[C3H7O6P], NAD[C21H27N7O14P2], Phosphate[H3PO4]
-        products:BPG[C3H8O10P2], NADH[C21H29N7O14P2]
-        competitive_inhibitors: Phosphate
-        shared_catalytic_site: (NAD, NADH), (BPG, GAP)
-        oligomeric_state: 4
-    end
-    Keq, max_params, optional = 68.0, 20, [:GAP, :BPG, :Phosphate]
-else
+# A real case: its data file in data/, its metabolite columns, Keq, reaction and the
+# search keywords of its 0.12.0 run script.
+function real_case(case)
+    case == "PGD" && return ("PGD_data.csv", [:PGA, :NADP, :Ru5P, :NADPH, :CO2], 0.41,
+        pgd_rxn, (; optional_competitive_inhibitors=pgd_optional))
+    case == "GAPDH" && return ("GAPDH_data.csv", [:BPG, :NAD, :GAP, :NADH, :Phosphate], 68.0,
+        @enzyme_reaction(begin
+            substrates:GAP[C3H7O6P], NAD[C21H27N7O14P2], Phosphate[H3PO4]
+            products:BPG[C3H8O10P2], NADH[C21H29N7O14P2]
+            competitive_inhibitors: Phosphate
+            shared_catalytic_site: (NAD, NADH), (BPG, GAP)
+            oligomeric_state: 4
+        end), (; optional_competitive_inhibitors=[:GAP, :BPG, :Phosphate]))
+    case == "HK1" && return ("HK1_data.csv", [:Glucose, :ATP, :G6P, :ADP, :Phosphate], 2700.0,
+        @enzyme_reaction(begin
+            substrates:Glucose[C6H12O6], ATP[C10H16N5O13P3]
+            products:G6P[C6H13O9P], ADP[C10H15N5O10P2]
+            competitive_inhibitors: G6P
+            allosteric_regulators: G6P::Inhibitor, Phosphate::Activator
+            shared_catalytic_site: (ATP, ADP), (Glucose, G6P)
+            oligomeric_state:1
+        end), (; optional_competitive_inhibitors=[:G6P], optional_allosteric_regulators=[:G6P]))
+    case == "PFKP" && return ("PFK_data.csv",
+        [:F6P, :ATP, :F16BP, :ADP, :Phosphate, :F26BP, :Citrate], 760.0,
+        @enzyme_reaction(begin
+            substrates:F6P[C6H13O9P], ATP[C10H16N5O13P3]
+            products:F16BP[C6H14O12P2], ADP[C10H15N5O10P2]
+            allosteric_regulators: ATP::Inhibitor, ADP::Activator, Phosphate::Activator, F26BP::Activator, Citrate::Inhibitor
+            shared_catalytic_site: (ATP, ADP), (F6P, F16BP)
+            oligomeric_state:4
+        end), (;))
+    case == "PKM2" && return ("PKM2_data.csv",
+        [:PEP, :ATP, :Pyruvate, :ADP, :F16BP, :Phenylalanine], 20000.0,
+        @enzyme_reaction(begin
+            substrates:PEP[C3H5O6P], ADP[C10H15N5O10P2]
+            products:Pyruvate[C3H4O3], ATP[C10H16N5O13P3]
+            allosteric_regulators: F16BP::Activator, Phenylalanine::Inhibitor, ATP::Inhibitor
+            shared_catalytic_site: (ATP, ADP), (PEP, Pyruvate)
+            oligomeric_state:4
+        end), (; optional_allosteric_regulators=[:ATP]))
+    case == "PGK" && return ("PGK_data.csv", [:BPG, :ATP, :ThreePG, :ADP], 2000.0,
+        @enzyme_reaction(begin
+            substrates:BPG[C3H8O10P2], ADP[C10H15N5O10P2]
+            products:ThreePG[C3H7O7P], ATP[C10H16N5O13P3]
+            competitive_inhibitors: BPG, ADP, ThreePG, ATP
+            shared_catalytic_site: (ATP, ADP), (BPG, ThreePG)
+            oligomeric_state:2
+        end), (; optional_competitive_inhibitors=[:BPG, :ADP, :ThreePG, :ATP]))
+    case == "LDH" && return ("LDH_data.csv", [:NADH, :Pyruvate, :Lactate, :NAD], 20000.0,
+        @enzyme_reaction(begin
+            substrates:NADH[C21H29N7O14P2], Pyruvate[C3H4O3]
+            products:Lactate[C3H6O3], NAD[C21H27N7O14P2]
+            competitive_inhibitors:NADH, Pyruvate, Lactate, NAD
+            shared_catalytic_site: (NADH, NAD), (Pyruvate, Lactate)
+            oligomeric_state:4
+        end), (; optional_competitive_inhibitors=[:NADH, :NAD, :Lactate, :Pyruvate]))
+    error("unknown case $case")
+end
+
+if case in ("A", "B", "C", "D")
     # A truth has 8 (A), 12 (B) or 9 (C, D) fitted parameters; the search goes 4 above.
     truth_params = Dict("A" => 8, "B" => 12, "C" => 9, "D" => 9)
     raw = CSV.read(joinpath(data_dir, "$(case)_noise$(rep).csv"), DataFrame)
     data = (; group=String.(raw.group), Rate=Float64.(raw.Rate), pgd_columns(raw)...)
-    rxn, Keq, max_params, optional = pgd_rxn, 0.41, truth_params[case] + 4, pgd_optional
+    rxn, Keq, max_params = pgd_rxn, 0.41, truth_params[case] + 4
+    case_keywords = (; optional_competitive_inhibitors=pgd_optional)
+else
+    file, columns, Keq, rxn, case_keywords = real_case(case)
+    raw = CSV.read(joinpath(data_dir, file), DataFrame)
+    filter!(row -> row.Rate != 0.0, raw)
+    data = (; group=String.(raw.Article .* "_" .* raw.Fig), Rate=Float64.(raw.Rate),
+            (c => Float64.(raw[!, c]) for c in columns)...)
+    max_params = 20
 end
 length(ARGS) >= 3 && (max_params = parse(Int, ARGS[3]))
 println("case $case, replicate $rep: $(length(data.Rate)) rates in ",
@@ -88,6 +136,8 @@ println("case $case, replicate $rep: $(length(data.Rate)) rates in ",
         "n_restarts = $n_restarts", isempty(spike_keywords) ? "" : ", $spike_keywords")
 
 prob = IdentifyRateEquationProblem(rxn, data, Keq)
+# DRY_RUN=1 stops here: the data and the reaction are checked and nothing is fitted.
+get(ENV, "DRY_RUN", "0") == "1" && (println("dry run: problem built"); exit())
 seconds = @elapsed results = identify_rate_equation(prob;
     optimizer=CMAEvolutionStrategyOpt(),
     max_param_count=max_params,
@@ -97,7 +147,7 @@ seconds = @elapsed results = identify_rate_equation(prob;
     loss_rel_threshold=1.3,
     loss_abs_threshold=0.001,
     loss_parsimony_threshold=0.99,
-    optional_competitive_inhibitors=optional,
+    case_keywords...,
     save_dir=save_dir,
 )
 println("search took ", round(seconds / 3600; digits=2), " h")

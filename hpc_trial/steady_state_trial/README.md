@@ -17,6 +17,7 @@ runs every case in either folder.
 |:--|:--|--:|
 | `PGD` | the real PGD data, with the reaction and settings of `PGD/identify_pgd.jl` | 20 |
 | `GAPDH` | the real GAPDH data, with the reaction and settings of `GAPDH/identify_gapdh.jl` | 20 |
+| `HK1`, `PFKP`, `PKM2`, `PGK`, `LDH` | the real data of each enzyme, with the reaction and settings of its `identify_*.jl` script | 20 |
 | `A` | simulated: the ordered PGD mechanism with four of five groups at steady state, 8 fitted parameters | 12 |
 | `B` | simulated: mechanism A made allosteric, NADP and NADPH binding `:NonequalAI`, 12 fitted parameters | 16 |
 | `C` | simulated: the best 9-parameter mechanism of the 0.12.0 PGD run, which today's search reaches | 13 |
@@ -38,6 +39,10 @@ git clone --depth 1 -b spike/steady-state-assignments \
     https://github.com/DenisTitovLab/EnzymeRates.jl ssa_trial
 cd ssa_trial/hpc_trial/steady_state_trial
 cp <your runs>/PGD/"Enzyme data"/PGD_data.csv <your runs>/GAPDH/"Enzyme data"/GAPDH_data.csv data/
+# and, for the other enzymes, each file from its own enzyme's folder:
+cp <your runs>/HK1/"Enzyme data"/HK1_data.csv <your runs>/PFKP/"Enzyme data"/PFK_data.csv \
+   <your runs>/PKM2/"Enzyme data"/PKM2_data.csv <your runs>/PGK/"Enzyme data"/PGK_data.csv \
+   <your runs>/LDH/"Enzyme data"/LDH_data.csv data/
 sbatch --account=<slurm account> job_trial.slurm main A 1 B 1 C 1 D 1
 sbatch --account=<slurm account> job_trial.slurm spike A 1 B 1 C 1 D 1
 ```
