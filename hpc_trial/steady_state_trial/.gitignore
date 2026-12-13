@@ -1,0 +1,5 @@
+# Measured and simulated rates stay out of the repository, and so do results.
+data/*.csv
+*/Manifest.toml
+*/results_*/
+slurm_*.out
