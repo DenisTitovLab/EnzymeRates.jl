@@ -8,6 +8,7 @@
 #   N_RESTARTS=100   n_restarts (default 20)
 #   RECUR_K=3        spike arm only: a fit stops once 3 of its solves lie within 1% of its
 #                    best loss, so n_restarts becomes a ceiling
+#   PER_PARAM=5      spike arm only: a fit runs 5 restarts per fitted parameter
 #   START_FOLDS=1    spike arm only: each cross-validation fold's fit also starts at the
 #                    full-data fit
 using Pkg
@@ -20,10 +21,13 @@ case, rep = ARGS[1], parse(Int, ARGS[2])
 n_restarts = parse(Int, get(ENV, "N_RESTARTS", "20"))
 recurrence = parse(Int, get(ENV, "RECUR_K", "0"))
 start_folds = get(ENV, "START_FOLDS", "0") == "1"
+per_param = parse(Int, get(ENV, "PER_PARAM", "0"))
 spike_keywords = (; (recurrence > 0 ? (; recurrence) : (;))...,
+                  (per_param > 0 ? (; restarts_per_parameter = per_param) : (;))...,
                   (start_folds ? (; start_folds_at_fit = true) : (;))...)
 save_dir = "results_$(case)_rep$(rep)" * (n_restarts == 20 ? "" : "_restarts$(n_restarts)") *
-           (recurrence > 0 ? "_k$(recurrence)" : "") * (start_folds ? "_foldstart" : "")
+           (recurrence > 0 ? "_k$(recurrence)" : "") *
+           (per_param > 0 ? "_perparam$(per_param)" : "") * (start_folds ? "_foldstart" : "")
 isdir(save_dir) && error("$save_dir exists already; remove it or pick another replicate")
 
 # On the cluster the workers come from Slurm; anywhere else the search runs in this process.

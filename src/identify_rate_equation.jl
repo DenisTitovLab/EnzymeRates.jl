@@ -191,6 +191,7 @@ function identify_rate_equation(
     # SPIKE (throwaway): see `fit_rate_equation`; `start_folds_at_fit` starts each
     # cross-validation fold's fit at the full-data fit as well.
     recurrence::Int = 0,
+    restarts_per_parameter::Int = 0,
     start_folds_at_fit::Bool = false,
     # Model selection
     n_cv_candidates::Int = 5,
@@ -202,7 +203,7 @@ function identify_rate_equation(
     n_cv_candidates >= 1 || error("n_cv_candidates must be ≥ 1; got $n_cv_candidates")
     fitting_kwargs = (;
         n_restarts, maxtime, maxiters,
-        abstol, reltol, callback, solver_kwargs, recurrence)
+        abstol, reltol, callback, solver_kwargs, recurrence, restarts_per_parameter)
 
     isdir(save_dir) &&
         any(f -> endswith(f, ".csv") || f == "progress.log", readdir(save_dir)) &&

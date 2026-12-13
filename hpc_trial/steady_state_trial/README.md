@@ -56,6 +56,8 @@ Switches, set in front of `sbatch`; each is added to the name of the results fol
 - `N_RESTARTS=100`: every fit uses up to 100 restarts instead of 20.
 - `RECUR_K=3` (spike arm only): a fit stops once 3 of its solves lie within 1% of its best
   loss, so `N_RESTARTS` becomes a ceiling.
+- `PER_PARAM=5` (spike arm only): a fit runs 5 restarts per fitted parameter, whatever
+  `N_RESTARTS` says.
 - `START_FOLDS=1` (spike arm only): each cross-validation fold's fit also starts at the
   full-data fit.
 

@@ -239,6 +239,9 @@ function fit_rate_equation(@nospecialize(fp::FittingProblem), optimizer;
     # `recurrence = k > 0` stops the restarts once k solves lie within 1% of the best loss.
     initial_params=nothing,
     recurrence::Int=0,
+    # SPIKE (throwaway): when positive, the fit runs this many restarts per fitted
+    # parameter and `n_restarts` is not read.
+    restarts_per_parameter::Int=0,
 )
     # `fp` is @nospecialize, so `parameters(fp.rate)` infers as `Any`; asserting a tuple of
     # Symbols lets `np` infer as an `Int` and the NamedTuple built from the names as a
@@ -261,6 +264,7 @@ function fit_rate_equation(@nospecialize(fp::FittingProblem), optimizer;
     best_retcode = :NoFiniteLoss
 
     centre = _log_centres(fp)
+    restarts_per_parameter > 0 && (n_restarts = restarts_per_parameter * np)
     losses = Float64[]
     for i in (initial_params === nothing ? 1 : 0):n_restarts
         x0 = i == 0 ? clamp.(Float64[log(initial_params[n]) for n in pnames], lb, ub) :
