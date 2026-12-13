@@ -82,3 +82,11 @@ python3 score.py
 prints one line per run: the number of initial mechanisms, the selected mechanism's
 fitted-parameter count, cross-validation score and loss, and for a simulated case whether
 the selected rate equation is the true one.
+
+```bash
+python3 score.py spike/results_B_rep1_foldstart
+```
+
+prints one run in detail: every cross-validated mechanism with its loss and
+cross-validation score, the cutoff of the one-standard-error rule, and the selected
+mechanism.
