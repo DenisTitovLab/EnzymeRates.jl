@@ -95,3 +95,11 @@ python3 score.py spike/results_B_rep1_foldstart
 prints one run in detail: every cross-validated mechanism with its loss and
 cross-validation score, the cutoff of the one-standard-error rule, and the selected
 mechanism.
+
+```bash
+python3 score.py main/results_PFKP_rep1 spike/results_PFKP_rep1_perparam5_foldstart
+```
+
+prints two runs side by side: per fitted-parameter count, the number of fitted rate
+equations, the lowest loss and the lowest cross-validation score in each run, and how many
+cross-validated rate equations the two runs share.

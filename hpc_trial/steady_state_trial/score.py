@@ -2,6 +2,10 @@
 # Summarize the trial runs: run from this folder after the jobs end.  python3 score.py
 # One run in detail, every cross-validated mechanism and the selection's steps:
 #   python3 score.py spike/results_B_rep1_foldstart
+# Two runs side by side, per fitted-parameter count: the number of fitted rate equations,
+# the lowest loss and the lowest cv_score in each, and how many of the cross-validated
+# rate equations the two runs share:
+#   python3 score.py main/results_PFKP_rep1 spike/results_PFKP_rep1_perparam5_foldstart
 import csv, glob, os, re, sys
 csv.field_size_limit(10**9)
 # Each simulated case: the true rate equation's key and its fitted-parameter count.
@@ -9,6 +13,28 @@ truth = {'A': ('471a9b87d358a360e0427c264904e74dc575984fc867ad18dae62fd066dd0ec1
          'B': ('d54a3a07bb3c20631c79c21d67268eeb0c631faa806c60e4e1bff6c3c6aeb064', 12),
          'C': ('71035855586f03d512970255de6359e860fd0c370ba9af2f444f64805767c816', 9),
          'D': ('9e9238b716a096f0f06ff34086769bfc0c551409a8364ac2b8aad5059f13ef02', 9)}
+if len(sys.argv) > 2:
+    runs = []
+    for d in (a.rstrip('/') for a in sys.argv[1:3]):
+        loss = {}  # rate-equation key -> (n_params, loss), over every fit of the run
+        for f in glob.glob(d + '/initial_mechanisms.csv') + glob.glob(d + '/equation_search_iteration_*.csv'):
+            for r in csv.DictReader(open(f)):
+                if r['loss'] not in ('', 'Inf', 'NaN'):
+                    loss[r['key']] = (int(r['n_params']), float(r['loss']))
+        cv = {r['key']: (int(r['n_params']), float(r['cv_score'])) for r in csv.DictReader(open(d + '/loocv_results.csv'))}
+        sel = re.search(r'Selected: key=(\w+), n_params=(\d+)', open(d + '/progress.log').read())
+        runs.append((d, loss, cv, sel.group(1), sel.group(2)))
+    (d1, l1, c1, s1, n1), (d2, l2, c2, s2, n2) = runs
+    print('1: %s selects %s fitted parameters\n2: %s selects %s fitted parameters' % (d1, n1, d2, n2))
+    print('the two selections are ' + ('the same rate equation' if s1 == s2 else 'different rate equations'))
+    print('%8s %7s %7s %10s %10s %9s %9s  %s' % ('n_params', 'fits 1', 'fits 2', 'loss 1', 'loss 2', 'cv 1', 'cv 2', 'cross-validated in both'))
+    best = lambda t, n: min([v for m, v in t.values() if m == n], default=float('nan'))
+    for n in sorted({m for m, _ in list(l1.values()) + list(l2.values())}):
+        both = len({k for k, (m, _) in c1.items() if m == n} & {k for k, (m, _) in c2.items() if m == n})
+        mark = ' <- selected' if str(n) in (n1, n2) else ''
+        print('%8d %7d %7d %10.5f %10.5f %9.5f %9.5f  %d%s' % (n, sum(m == n for m, _ in l1.values()), sum(m == n for m, _ in l2.values()),
+              best(l1, n), best(l2, n), best(c1, n), best(c2, n), both, mark))
+    sys.exit()
 if len(sys.argv) > 1:
     d = sys.argv[1].rstrip('/'); case = d.split('/')[-1].split('_')[1]
     sel = re.search(r'Selected: key=(\w+)', open(d + '/progress.log').read()).group(1)
