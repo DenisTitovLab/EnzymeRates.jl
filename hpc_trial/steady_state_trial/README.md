@@ -44,7 +44,8 @@ ACCOUNT=<slurm account> ./submit.sh PGD 1 GAPDH 1 A 1 B 1 C 1
 `submit.sh` installs the packages of each arm once, simulates the rates once
 (`make_data.jl`), then submits each case in both arms with `job.slurm` (24 nodes on
 `savio3`, 24 hours). The line above is the first batch, 10 jobs. Further replicates:
-`ACCOUNT=<slurm account> ./submit.sh A 2 A 3 B 2 B 3`, and so on. Julia is taken from
+`ACCOUNT=<slurm account> ./submit.sh A 2 A 3 B 2 B 3`, and so on. `NODES=4` in front of a
+submit line asks for 4 nodes per job instead of 24. Julia is taken from
 `~/.juliaup/bin/julia`; set `JULIA` to use another.
 
 Results go to `main/results_<CASE>_rep<REP>/` and `spike/results_<CASE>_rep<REP>/`.
