@@ -235,6 +235,10 @@ function fit_rate_equation(@nospecialize(fp::FittingProblem), optimizer;
     lb=_log_centres(fp) .- 15.0,
     ub=_log_centres(fp) .+ 15.0,
     solver_kwargs=(;),
+    # SPIKE (throwaway): `initial_params` adds one solve started at those constants;
+    # `recurrence = k > 0` stops the restarts once k solves lie within 1% of the best loss.
+    initial_params=nothing,
+    recurrence::Int=0,
 )
     # `fp` is @nospecialize, so `parameters(fp.rate)` infers as `Any`; asserting a tuple of
     # Symbols lets `np` infer as an `Int` and the NamedTuple built from the names as a
@@ -257,15 +261,19 @@ function fit_rate_equation(@nospecialize(fp::FittingProblem), optimizer;
     best_retcode = :NoFiniteLoss
 
     centre = _log_centres(fp)
-    for _ in 1:n_restarts
-        x0 = clamp.(centre .+ randn(np) .* 2.0, lb, ub)
+    losses = Float64[]
+    for i in (initial_params === nothing ? 1 : 0):n_restarts
+        x0 = i == 0 ? clamp.(Float64[log(initial_params[n]) for n in pnames], lb, ub) :
+             clamp.(centre .+ randn(np) .* 2.0, lb, ub)
         prob = _optimization_problem(fp, x0, lb, ub)
         sol = Optimization.solve(prob, optimizer; solve_kwargs...)
+        push!(losses, sol.objective)
         if sol.objective < best_loss
             best_loss = sol.objective
             best_x .= sol.u
             best_retcode = Symbol(sol.retcode)
         end
+        recurrence > 0 && count(<=(best_loss * 1.01), losses) >= recurrence && break
     end
 
     result_params = NamedTuple{pnames}(ntuple(i -> exp(best_x[i]), Val(np)))

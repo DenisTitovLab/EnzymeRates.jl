@@ -188,6 +188,10 @@ function identify_rate_equation(
     reltol::Union{Real,Nothing} = nothing,
     callback = nothing,
     solver_kwargs = (;),
+    # SPIKE (throwaway): see `fit_rate_equation`; `start_folds_at_fit` starts each
+    # cross-validation fold's fit at the full-data fit as well.
+    recurrence::Int = 0,
+    start_folds_at_fit::Bool = false,
     # Model selection
     n_cv_candidates::Int = 5,
     se_threshold::Float64 = 1.0,
@@ -198,7 +202,7 @@ function identify_rate_equation(
     n_cv_candidates >= 1 || error("n_cv_candidates must be ≥ 1; got $n_cv_candidates")
     fitting_kwargs = (;
         n_restarts, maxtime, maxiters,
-        abstol, reltol, callback, solver_kwargs)
+        abstol, reltol, callback, solver_kwargs, recurrence)
 
     isdir(save_dir) &&
         any(f -> endswith(f, ".csv") || f == "progress.log", readdir(save_dir)) &&
@@ -215,7 +219,7 @@ function identify_rate_equation(
 
     result = _cv_model_selection(
         pool, memo, prob;
-        se_threshold, optimizer, save_dir, show_progress,
+        se_threshold, optimizer, save_dir, show_progress, start_folds_at_fit,
         fitting_kwargs...)
     _progress(save_dir, show_progress, "Done. Results saved to $save_dir")
     return result
@@ -332,6 +336,7 @@ struct _Fit
     source::Mechanisms.Mechanism
     source_id::String
     at_bound::Vector{Bool}
+    params::Any   # SPIKE (throwaway): the source's fitted constants, by name
 end
 
 """A rate law's key and its fitted constants in canonical order
@@ -581,7 +586,7 @@ function _process_batch(
                 fit = fit_rate_equation(fp, optimizer; kwargs...)
                 order = _fit_order(r)
                 _Fit(Float64[fit.params[x] for x in order], fit.loss, fit.retcode,
-                     m, r.mechanism_id, Bool[x in fit.at_bound for x in order])
+                     m, r.mechanism_id, Bool[x in fit.at_bound for x in order], fit.params)
             catch e
                 _exc_string(e)
             end
@@ -922,7 +927,7 @@ function _cv_model_selection(
     pool::Vector{BatchEntry}, memo::Dict{String,_Fit},
     prob::IdentifyRateEquationProblem;
     optimizer, se_threshold::Float64,
-    save_dir, show_progress,
+    save_dir, show_progress, start_folds_at_fit::Bool = false,
     kwargs...
 )
     isempty(pool) && error(
@@ -942,11 +947,11 @@ function _cv_model_selection(
     # losses in `groups` order, and column ci of `scores` candidate ci's.
     groups = unique(prob.rate_data.data.group)
     fit_keys = unique(e.fit_key for e in candidates)
-    folds = Tuple{Mechanisms.Mechanism, eltype(groups)}[(memo[k].source, g)
-                                            for k in fit_keys for g in groups]
-    fold_losses = _pmap_to_vector(Float64, folds) do (m, g)
+    folds = [(memo[k].source, g, start_folds_at_fit ? memo[k].params : nothing)
+             for k in fit_keys for g in groups]
+    fold_losses = _pmap_to_vector(Float64, folds) do (m, g, initial_params)
         _cross_validation_loss(m, prob.rate_data.data, g, prob.rate_data.Keq;
-            _fit_keywords(m, prob)..., optimizer, kwargs...)
+            _fit_keywords(m, prob)..., optimizer, initial_params, kwargs...)
     end
     by_fit = reshape(fold_losses, length(groups), :)
     scores = by_fit[:, [findfirst(==(e.fit_key), fit_keys)::Int for e in candidates]]

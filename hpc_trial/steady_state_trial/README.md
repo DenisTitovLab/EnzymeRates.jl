@@ -51,9 +51,17 @@ runs `trial.jl` once per pair, one after another. A job asks for 24 nodes on `sa
 
 A case whose results folder exists already is not run again: remove the folder first.
 
-`N_RESTARTS=40` in front of `sbatch` runs every fit of the job with 40 restarts instead
-of 20; the results folder then ends in `_restarts40`, and `score.py` shows the replicate
-as `1*40`.
+Switches, set in front of `sbatch`; each is added to the name of the results folder:
+
+- `N_RESTARTS=100`: every fit uses up to 100 restarts instead of 20.
+- `RECUR_K=3` (spike arm only): a fit stops once 3 of its solves lie within 1% of its best
+  loss, so `N_RESTARTS` becomes a ceiling.
+- `START_FOLDS=1` (spike arm only): each cross-validation fold's fit also starts at the
+  full-data fit.
+
+```bash
+RECUR_K=3 N_RESTARTS=100 START_FOLDS=1 sbatch --account=<slurm account> job_trial.slurm spike A 1 B 1
+```
 
 Results go to `main/results_<CASE>_rep<REP>/` and `spike/results_<CASE>_rep<REP>/`.
 

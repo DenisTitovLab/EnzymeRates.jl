@@ -3,3 +3,5 @@ data/*.csv
 */Manifest.toml
 */results_*/
 slurm_*.out
+local/
+local_*.log
