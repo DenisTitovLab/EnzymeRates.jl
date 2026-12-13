@@ -38,15 +38,18 @@ git clone --depth 1 -b spike/steady-state-assignments \
     https://github.com/DenisTitovLab/EnzymeRates.jl ssa_trial
 cd ssa_trial/hpc_trial/steady_state_trial
 cp <your runs>/PGD/"Enzyme data"/PGD_data.csv <your runs>/GAPDH/"Enzyme data"/GAPDH_data.csv data/
-ACCOUNT=<slurm account> ./submit.sh PGD 1 GAPDH 1 A 1 B 1 C 1
+sbatch --account=<slurm account> job_trial.slurm main A 1 B 1 C 1 D 1
+sbatch --account=<slurm account> job_trial.slurm spike A 1 B 1 C 1 D 1
 ```
 
-`submit.sh` installs the packages of each arm once, simulates the rates once
-(`make_data.jl`), then submits each case in both arms with `job.slurm` (24 nodes on
-`savio3`, 24 hours). The line above is the first batch, 10 jobs. Further replicates:
-`ACCOUNT=<slurm account> ./submit.sh A 2 A 3 B 2 B 3`, and so on. `NODES=4` in front of a
-submit line asks for 4 nodes per job instead of 24. Julia is taken from
+`job_trial.slurm` takes an arm (`main` or `spike`) and then pairs of case and replicate.
+Everything runs on the job's nodes, nothing on the login node: the job installs the arm's
+packages, simulates the rates of cases A to D if they are missing (`make_data.jl`), then
+runs `trial.jl` once per pair, one after another. A job asks for 24 nodes on `savio3` for
+24 hours; `--nodes=12` after `sbatch` asks for 12. Julia is taken from
 `~/.juliaup/bin/julia`; set `JULIA` to use another.
+
+A case whose results folder exists already is not run again: remove the folder first.
 
 Results go to `main/results_<CASE>_rep<REP>/` and `spike/results_<CASE>_rep<REP>/`.
 
