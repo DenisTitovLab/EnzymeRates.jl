@@ -1,8 +1,8 @@
 # Trial runs for the steady-state-assignments design: one search per call.
 # Run from an arm folder (main/ or spike/):  julia ../trial.jl CASE REP
-#   CASE: PGD, GAPDH, HK1, PFKP, PKM2, PGK or LDH (the real data), or A, B, C, D (rates
-#         simulated from a known mechanism at the measured PGD conditions; REP 1 to 3
-#         picks the noise draw)
+#   CASE: PGD, GAPDH, HK1, PFKP, PKM2, PGK or LDH (the real data), or a known mechanism
+#         of truths.jl: A, B, C, D, T01, T02, … (rates simulated from it at the measured
+#         PGD conditions; REP 1 to 3 picks the noise draw)
 #   REP:  replicate number; it names the results folder and seeds the random numbers
 # An optional third argument replaces max_param_count (for a quick test).
 # Environment variables, each added to the results folder's name when set:
@@ -12,6 +12,14 @@
 #   PER_PARAM=5      spike arm only: a fit runs 5 restarts per fitted parameter
 #   START_FOLDS=1    spike arm only: each cross-validation fold's fit also starts at the
 #                    full-data fit
+#   REL_THRESHOLD=1.6  loss_rel_threshold (default 1.3)
+#   BEAM_WIDTH=200     min_beam_width (default 50)
+#   PARSIMONY=1.1      loss_parsimony_threshold (default 0.99)
+# Not added to the folder's name:
+#   SIMPLIFY=1       after the search, try simpler versions of the cross-validated
+#                    mechanisms and select again (simplify_pass.jl); the search's own files
+#                    stay as they are
+#   SIMPLIFY_ONLY=1  no search: run that pass on the results folder that exists already
 using Pkg
 Pkg.activate(".")
 Pkg.instantiate()
@@ -22,14 +30,24 @@ case, rep = ARGS[1], parse(Int, ARGS[2])
 n_restarts = parse(Int, get(ENV, "N_RESTARTS", "20"))
 recurrence = parse(Int, get(ENV, "RECUR_K", "0"))
 start_folds = get(ENV, "START_FOLDS", "0") == "1"
+rel_threshold = parse(Float64, get(ENV, "REL_THRESHOLD", "1.3"))
+beam_width = parse(Int, get(ENV, "BEAM_WIDTH", "50"))
+parsimony = parse(Float64, get(ENV, "PARSIMONY", "0.99"))
 per_param = parse(Int, get(ENV, "PER_PARAM", "0"))
 spike_keywords = (; (recurrence > 0 ? (; recurrence) : (;))...,
                   (per_param > 0 ? (; restarts_per_parameter = per_param) : (;))...,
                   (start_folds ? (; start_folds_at_fit = true) : (;))...)
 save_dir = "results_$(case)_rep$(rep)" * (n_restarts == 20 ? "" : "_restarts$(n_restarts)") *
            (recurrence > 0 ? "_k$(recurrence)" : "") *
-           (per_param > 0 ? "_perparam$(per_param)" : "") * (start_folds ? "_foldstart" : "")
-isdir(save_dir) && error("$save_dir exists already; remove it or pick another replicate")
+           (per_param > 0 ? "_perparam$(per_param)" : "") * (start_folds ? "_foldstart" : "") *
+           (rel_threshold == 1.3 ? "" : "_rel$(rel_threshold)") *
+           (beam_width == 50 ? "" : "_beam$(beam_width)") *
+           (parsimony == 0.99 ? "" : "_parsimony$(parsimony)")
+simplify_only = get(ENV, "SIMPLIFY_ONLY", "0") == "1"
+simplify = simplify_only || get(ENV, "SIMPLIFY", "0") == "1"
+isdir(save_dir) == simplify_only ||
+    error(simplify_only ? "$save_dir does not exist: nothing to simplify" :
+          "$save_dir exists already; remove it or pick another replicate")
 
 # On the cluster the workers come from Slurm; anywhere else the search runs in this process.
 if haskey(ENV, "SLURM_JOB_CPUS_PER_NODE")
@@ -43,6 +61,8 @@ end
 
 @everywhere using EnzymeRates, OptimizationCMAEvolutionStrategy, Random
 @everywhere Random.seed!($rep * 100_000 + myid())
+@everywhere include($(joinpath(@__DIR__, "simplify_pass.jl")))
+include(joinpath(@__DIR__, "truths.jl"))
 println("EnzymeRates ", pkgversion(EnzymeRates), " from ", pkgdir(EnzymeRates))
 
 pgd_rxn = @enzyme_reaction begin
@@ -115,12 +135,11 @@ function real_case(case)
     error("unknown case $case")
 end
 
-if case in ("A", "B", "C", "D")
-    # A truth has 8 (A), 12 (B) or 9 (C, D) fitted parameters; the search goes 4 above.
-    truth_params = Dict("A" => 8, "B" => 12, "C" => 9, "D" => 9)
+if haskey(truths, case)
+    # The search goes 4 fitted parameters above the known mechanism's count.
     raw = CSV.read(joinpath(data_dir, "$(case)_noise$(rep).csv"), DataFrame)
     data = (; group=String.(raw.group), Rate=Float64.(raw.Rate), pgd_columns(raw)...)
-    rxn, Keq, max_params = pgd_rxn, 0.41, truth_params[case] + 4
+    rxn, Keq, max_params = pgd_rxn, 0.41, length(truths[case].params) + 4
     case_keywords = (; optional_competitive_inhibitors=pgd_optional)
 else
     file, columns, Keq, rxn, case_keywords = real_case(case)
@@ -138,18 +157,29 @@ println("case $case, replicate $rep: $(length(data.Rate)) rates in ",
 prob = IdentifyRateEquationProblem(rxn, data, Keq)
 # DRY_RUN=1 stops here: the data and the reaction are checked and nothing is fitted.
 get(ENV, "DRY_RUN", "0") == "1" && (println("dry run: problem built"); exit())
-seconds = @elapsed results = identify_rate_equation(prob;
-    optimizer=CMAEvolutionStrategyOpt(),
-    max_param_count=max_params,
-    n_restarts=n_restarts,
-    spike_keywords...,
-    min_beam_width=50,
-    loss_rel_threshold=1.3,
-    loss_abs_threshold=0.001,
-    loss_parsimony_threshold=0.99,
-    case_keywords...,
-    save_dir=save_dir,
-)
-println("search took ", round(seconds / 3600; digits=2), " h")
+if !simplify_only
+    seconds = @elapsed results = identify_rate_equation(prob;
+        optimizer=CMAEvolutionStrategyOpt(),
+        max_param_count=max_params,
+        n_restarts=n_restarts,
+        spike_keywords...,
+        min_beam_width=beam_width,
+        loss_rel_threshold=rel_threshold,
+        loss_abs_threshold=0.001,
+        loss_parsimony_threshold=parsimony,
+        case_keywords...,
+        save_dir=save_dir,
+    )
+    println("search took ", round(seconds / 3600; digits=2), " h")
+end
+if simplify
+    # A simpler mechanism keeps every allosteric regulator the reaction requires.
+    optional = get(case_keywords, :optional_allosteric_regulators, Symbol[])
+    required = [String(r.name) for r in rxn.regulators
+                if r.kind === :allosteric && !(r.name in optional)]
+    seconds = @elapsed simplify_pass(save_dir, data, Keq; required_regulators=required,
+                                     n_restarts=n_restarts)
+    println("simplifying pass took ", round(seconds / 3600; digits=2), " h")
+end
 
 nprocs() > 1 && rmprocs(workers())

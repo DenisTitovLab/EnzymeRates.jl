@@ -25,7 +25,7 @@ JULIA="${JULIA:-$HOME/.juliaup/bin/julia}"
 ARM="$1"
 shift
 
-# Install the arm's packages and simulate the rates of cases A to D. Two jobs that start
+# Install the arm's packages and simulate the rates of the known mechanisms. Two jobs that start
 # together take turns here: they share the Julia depot and the data folder. A job waits at
 # most 30 minutes for its turn.
 waited=0
@@ -34,7 +34,7 @@ until mkdir data/.setup_lock 2>/dev/null || [ $waited -ge 1800 ]; do
     waited=$((waited + 10))
 done
 "$JULIA" --project="$ARM" -e 'using Pkg; Pkg.instantiate()'
-[ -f data/D_noise3.csv ] || "$JULIA" --project="$ARM" make_data.jl
+"$JULIA" --project="$ARM" make_data.jl
 rmdir data/.setup_lock 2>/dev/null
 
 # Run Julia script, once per case

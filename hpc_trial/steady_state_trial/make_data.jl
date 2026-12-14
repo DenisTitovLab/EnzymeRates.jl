@@ -1,7 +1,8 @@
 # Simulate the rates of the known mechanisms (truths.jl) at the measured PGD conditions.
 # Run once from this folder, after copying PGD_data.csv into data/:
 #   julia --project=main make_data.jl
-# Writes data/A_noise1.csv … data/D_noise3.csv: three noise draws per mechanism.
+# Writes data/<CASE>_noise1.csv to _noise3.csv for each case: three noise draws per
+# mechanism. A case whose three files exist is left alone.
 using EnzymeRates, CSV, DataFrames, Random
 include(joinpath(@__DIR__, "truths.jl"))
 raw = CSV.read(joinpath(@__DIR__, "data", "PGD_data.csv"), DataFrame)
@@ -11,6 +12,7 @@ group = String.(raw.Article .* "_" .* raw.Fig)
 concs = [(; (m => Float64(raw[i, m]) for m in mets)...) for i in 1:nrow(raw)]
 for name in sort!(collect(keys(truths)))
     truth = truths[name]
+    all(d -> isfile(joinpath(@__DIR__, "data", "$(name)_noise$(d).csv")), 1:3) && continue
     m = EnzymeRates.DSL.parse_mechanism(truth.mechanism)
     rate = compile_rate_equation(m)
     clean = [rate(c, truth.params, 0.41) for c in concs]

@@ -64,3 +64,5 @@ end
 end
 """),
 )
+# Cases T01, T02, …: the known mechanisms of the recovery benchmark (draw_truths.jl).
+isfile(joinpath(@__DIR__, "truths_drawn.jl")) && include(joinpath(@__DIR__, "truths_drawn.jl"))

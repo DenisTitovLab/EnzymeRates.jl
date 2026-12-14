@@ -13,6 +13,11 @@ truth = {'A': ('471a9b87d358a360e0427c264904e74dc575984fc867ad18dae62fd066dd0ec1
          'B': ('d54a3a07bb3c20631c79c21d67268eeb0c631faa806c60e4e1bff6c3c6aeb064', 12),
          'C': ('71035855586f03d512970255de6359e860fd0c370ba9af2f444f64805767c816', 9),
          'D': ('9e9238b716a096f0f06ff34086769bfc0c551409a8364ac2b8aad5059f13ef02', 9)}
+# Cases T01, T02, …: the known mechanisms of the recovery benchmark (draw_truths.jl).
+here = os.path.dirname(os.path.abspath(__file__))
+if os.path.exists(here + '/truth_keys.tsv'):
+    for r in csv.DictReader(open(here + '/truth_keys.tsv'), delimiter='\t'):
+        truth[r['case']] = (r['key'], int(r['n_params']))
 if len(sys.argv) > 2:
     runs = []
     for d in (a.rstrip('/') for a in sys.argv[1:3]):
@@ -48,19 +53,29 @@ if len(sys.argv) > 1:
         print('%8s %9.5f %9.5f %9.5f  %-16s %s' % (r['n_params'], float(r['loss']), float(r['cv_score']), float(r['cv_score_se']), r['mechanism_id'], mark))
     print('\nSelected mechanism:\n' + [r for r in rows if r['key'] == sel][0]['mechanism'])
     sys.exit()
-print('%-6s %-6s %-26s %8s %9s %9s %10s  %s' % ('arm', 'case', 'rep', 'initial', 'selected', 'cv_score', 'best_loss', 'truth'))
+print('%-6s %-5s %-14s %7s %7s %9s %9s %10s  %s' % ('arm', 'case', 'rep', 'initial', 'fits', 'selected', 'cv_score', 'best_loss', 'known mechanism | after the simplifying pass (SIMPLIFY=1)'))
 for d in sorted(glob.glob('*/results_*')):
     arm, name = d.split('/'); parts = name.split('_'); case = parts[1]; rep = parts[2][3:] + ''.join(' ' + x for x in parts[3:])
     log = open(d + '/progress.log').read() if os.path.exists(d + '/progress.log') else ''
     init = re.search(r'Fitting (\d+) initial', log); sel = re.search(r'Selected: key=(\w+), n_params=(\d+)', log)
     if not sel:
-        print('%-6s %-6s %-26s %8s  not finished' % (arm, case, rep, init.group(1) if init else '?')); continue
+        print('%-6s %-5s %-14s %7s  not finished' % (arm, case, rep, init.group(1) if init else '?')); continue
+    fits = sum(int(n) for n in re.findall(r'(\d+) new fits', log))
     rows = list(csv.DictReader(open(d + '/loocv_results.csv')))
     row = [r for r in rows if r['key'] == sel.group(1)][0]
     note = ''
     if case in truth:
         key, n = truth[case]
+        fitted = any(r['key'] == key for f in glob.glob(d + '/initial_mechanisms.csv') + glob.glob(d + '/equation_search_iteration_*.csv') for r in csv.DictReader(open(f)))
         in_cv = any(r['key'] == key for r in rows)
-        note = 'SELECTED' if sel.group(1) == key else ('in the cross-validated set, not selected' if in_cv else 'not in the cross-validated set')
-        note += ' (truth has %d parameters)' % n
-    print('%-6s %-6s %-26s %8s %9s %9.4f %10.4f  %s' % (arm, case, rep, init.group(1), sel.group(2) + ' par', float(row['cv_score']), float(row['loss']), note))
+        note = 'SELECTED' if sel.group(1) == key else ('cross-validated, not selected' if in_cv else ('fitted, not cross-validated' if fitted else 'never fitted'))
+        note += ' (it has %d)' % n
+    if os.path.exists(d + '/simplify_pass.log'):
+        text = open(d + '/simplify_pass.log').read()
+        after = re.search(r'After the pass: key=(\w+), n_params=(\d+), loss=([\d.e-]+), cv_score=([\d.e-]+)', text)
+        tried = re.search(r'tried: (\d+)', text).group(1)
+        same = after.group(1) == sel.group(1)
+        note += ' | %s simpler tried; ' % tried + ('selection unchanged' if same else 'selects %s par, cv_score %.4f, loss %.4f' % (after.group(2), float(after.group(4)), float(after.group(3))))
+        if case in truth and not same:
+            note += ': the KNOWN MECHANISM' if after.group(1) == truth[case][0] else ': not the known mechanism'
+    print('%-6s %-5s %-14s %7s %7d %9s %9.4f %10.4f  %s' % (arm, case, rep, init.group(1), fits, sel.group(2) + ' par', float(row['cv_score']), float(row['loss']), note))
