@@ -9,6 +9,9 @@
 # Why each simulated case missed its known mechanism: the known mechanism's loss and
 # cv_score beside the selection's, and the run's cutoff (lowest cv_score + its standard error):
 #   python3 score.py known
+# How the simplifying pass reached its selection: each mechanism from the one the search
+# fitted down to the pass's selection, with what was simplified, its loss and its text:
+#   python3 score.py chain main/results_PGD_rep1
 import csv, glob, os, re, sys
 csv.field_size_limit(10**9)
 # Each simulated case: the true rate equation's key and its fitted-parameter count.
@@ -21,6 +24,29 @@ here = os.path.dirname(os.path.abspath(__file__))
 if os.path.exists(here + '/truth_keys.tsv'):
     for r in csv.DictReader(open(here + '/truth_keys.tsv'), delimiter='\t'):
         truth[r['case']] = (r['key'], int(r['n_params']))
+if len(sys.argv) == 3 and sys.argv[1] == 'chain':
+    d = sys.argv[2].rstrip('/')
+    searched = {}  # rate-equation key -> the search's row with the lowest loss
+    for f in glob.glob(d + '/initial_mechanisms.csv') + glob.glob(d + '/equation_search_iteration_*.csv'):
+        for r in csv.DictReader(open(f)):
+            if r['loss'] not in ('', 'Inf', 'NaN') and (r['key'] not in searched or float(r['loss']) < float(searched[r['key']]['loss'])):
+                searched[r['key']] = {k: r[k] for k in ('key', 'n_params', 'loss', 'mechanism')}
+    best = {}
+    for r in searched.values():
+        best[r['n_params']] = min(best.get(r['n_params'], 9e9), float(r['loss']))
+    passed = {r['key']: r for r in csv.DictReader(open(d + '/simplify_pass.csv'))}
+    log = open(d + '/simplify_pass.log').read()
+    key = re.search(r'After the pass: key=(\w+)', log).group(1)
+    chain = []
+    while key in passed and key not in searched:
+        r = passed[key]; chain.append(r)
+        prefix = r['what'].split(' | from ')[1]
+        key = [k for k in list(passed) + list(searched) if k.startswith(prefix)][0]
+    chain.append(dict(searched[key], what='fitted by the search'))
+    for r in reversed(chain):
+        print('%s fitted | loss %.5f | the search\'s best at this count %.5f | %s\n%s\n' % (
+            r['n_params'], float(r['loss']), best.get(r['n_params'], float('nan')), r['what'].split(' | from ')[0], r['mechanism']))
+    sys.exit()
 if sys.argv[1:] == ['known']:
     num = lambda x: float(x) if x not in ('', 'Inf', 'NaN') else float('nan')
     print('%-6s %-5s %-12s | %-24s | %-24s | %7s | %s' % ('arm', 'case', 'rep', 'known: par loss cv_score', 'selected: par loss cv', 'cutoff', 'why the known mechanism is not selected'))
