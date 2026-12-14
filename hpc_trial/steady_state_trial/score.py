@@ -9,8 +9,10 @@
 # Why each simulated case missed its known mechanism: the known mechanism's loss and
 # cv_score beside the selection's, and the run's cutoff (lowest cv_score + its standard error):
 #   python3 score.py known
-# How the simplifying pass reached its selection: each mechanism from the one the search
-# fitted down to the pass's selection, with what was simplified, its loss and its text:
+# How the search and the simplifying pass reached their selections: the line of descent of
+# the search's selection; each mechanism from the one the search fitted down to the pass's
+# selection, with what was simplified; and the search's cross-validated mechanisms at the
+# pass's count. Each with its loss, its rank among the search's fits at its count and its text:
 #   python3 score.py chain main/results_PGD_rep1
 import csv, glob, os, re, sys
 csv.field_size_limit(10**9)
@@ -26,26 +28,70 @@ if os.path.exists(here + '/truth_keys.tsv'):
         truth[r['case']] = (r['key'], int(r['n_params']))
 if len(sys.argv) == 3 and sys.argv[1] == 'chain':
     d = sys.argv[2].rstrip('/')
-    searched = {}  # rate-equation key -> the search's row with the lowest loss
+    num = lambda x: float(x) if x not in ('', 'Inf', 'NaN') else float('nan')
+    searched, by_id = {}, {}  # the search's row with the lowest loss per rate-equation key; every row by mechanism_id
     for f in glob.glob(d + '/initial_mechanisms.csv') + glob.glob(d + '/equation_search_iteration_*.csv'):
         for r in csv.DictReader(open(f)):
-            if r['loss'] not in ('', 'Inf', 'NaN') and (r['key'] not in searched or float(r['loss']) < float(searched[r['key']]['loss'])):
-                searched[r['key']] = {k: r[k] for k in ('key', 'n_params', 'loss', 'mechanism')}
-    best = {}
+            if r['loss'] in ('', 'Inf', 'NaN'):
+                continue
+            r = {k: r.get(k, '') for k in ('key', 'n_params', 'loss', 'mechanism', 'mechanism_id', 'parent_id', 'at_bound')}
+            by_id[r['mechanism_id']] = r
+            if r['key'] not in searched or float(r['loss']) < float(searched[r['key']]['loss']):
+                searched[r['key']] = r
+    expanded = {r['parent_id'] for r in by_id.values()}
+    losses = {}
     for r in searched.values():
-        best[r['n_params']] = min(best.get(r['n_params'], 9e9), float(r['loss']))
+        losses.setdefault(r['n_params'], []).append(float(r['loss']))
+    def rank(n, loss):  # where a loss stands among the search's fits with n fitted parameters
+        ls = losses.get(n, [])
+        return 'rank %d of %d, the best is %.5f' % (1 + sum(x < loss * (1 - 1e-9) for x in ls), len(ls), min(ls)) if ls else 'none fitted at this count'
+    cv = {r['key']: r for r in csv.DictReader(open(d + '/loocv_results.csv'))}
+    def show(r, what):
+        c = cv.get(r['key']) or (r if r.get('cv_score') not in (None, '', 'NaN') else None)
+        print('%s fitted | loss %.5f | %s | %s | %s' % (r['n_params'], float(r['loss']), rank(r['n_params'], float(r['loss'])),
+              'cv_score %.5f ± %.5f' % (num(c['cv_score']), num(c['cv_score_se'])) if c else 'not cross-validated', what))
+        if r.get('at_bound'):
+            print('at_bound: ' + r['at_bound'])
+        print(r['mechanism'] + '\n')
+    selected = re.search(r'Selected: key=(\w+)', open(d + '/progress.log').read()).group(1)
+    low = min(cv.values(), key=lambda r: num(r['cv_score']))
+    print('=== The search: lowest cv_score %.5f at %s fitted, cutoff %.5f. Line of descent of its selection:\n' % (
+        num(low['cv_score']), low['n_params'], num(low['cv_score']) + num(low['cv_score_se'])))
+    line, r = [], searched[selected]
+    while r is not None:
+        line.append(r); r = by_id.get(r['parent_id'])
+    for r in reversed(line):
+        show(r, 'SELECTED' if r['key'] == selected else 'expanded')
+    if not os.path.exists(d + '/simplify_pass.csv'):
+        sys.exit()
     passed = {r['key']: r for r in csv.DictReader(open(d + '/simplify_pass.csv'))}
     log = open(d + '/simplify_pass.log').read()
-    key = re.search(r'After the pass: key=(\w+)', log).group(1)
-    chain = []
+    after = re.search(r'After the pass: key=(\w+)', log).group(1)
+    if after == selected:
+        print('=== The pass left the selection unchanged.'); sys.exit()
+    # The pass's cutoff: among the five lowest losses per count of the search's cross-validated
+    # mechanisms and the pass's, the lowest cv_score plus its standard error.
+    table = list(cv.values()) + list(passed.values())
+    finalists = [r for n in {r['n_params'] for r in table}
+                 for r in sorted((x for x in table if x['n_params'] == n), key=lambda x: float(x['loss']))[:5]]
+    low = min(finalists, key=lambda r: num(r['cv_score']) if num(r['cv_score']) == num(r['cv_score']) else 9e9)
+    print('=== The pass: lowest cv_score %.5f at %s fitted, cutoff %.5f. From a mechanism the search fitted to the pass\'s selection:\n' % (
+        num(low['cv_score']), low['n_params'], num(low['cv_score']) + num(low['cv_score_se'])))
+    chain, key = [], after
     while key in passed and key not in searched:
         r = passed[key]; chain.append(r)
         prefix = r['what'].split(' | from ')[1]
         key = [k for k in list(passed) + list(searched) if k.startswith(prefix)][0]
-    chain.append(dict(searched[key], what='fitted by the search'))
+    root = searched[key]
+    ids = {r['mechanism_id'] for r in by_id.values() if r['key'] == key}
+    in_line = 'on the selection\'s line of descent' if any(r['key'] == key for r in line) else 'not on the selection\'s line of descent'
+    show(root, 'fitted by the search, %s, %s' % ('expanded' if ids & expanded else 'not expanded', in_line))
     for r in reversed(chain):
-        print('%s fitted | loss %.5f | the search\'s best at this count %.5f | %s\n%s\n' % (
-            r['n_params'], float(r['loss']), best.get(r['n_params'], float('nan')), r['what'].split(' | from ')[0], r['mechanism']))
+        show(r, r['what'].split(' | from ')[0])
+    n = passed[after]['n_params'] if after in passed else searched[after]['n_params']
+    print('=== The search\'s cross-validated mechanisms with %s fitted:\n' % n)
+    for r in sorted((x for x in cv.values() if x['n_params'] == n), key=lambda x: float(x['loss'])):
+        show(dict(searched.get(r['key'], r), **{k: r[k] for k in ('cv_score', 'cv_score_se')}), 'search')
     sys.exit()
 if sys.argv[1:] == ['known']:
     num = lambda x: float(x) if x not in ('', 'Inf', 'NaN') else float('nan')
