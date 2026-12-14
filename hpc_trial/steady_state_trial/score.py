@@ -6,6 +6,9 @@
 # the lowest loss and the lowest cv_score in each, and how many of the cross-validated
 # rate equations the two runs share:
 #   python3 score.py main/results_PFKP_rep1 spike/results_PFKP_rep1_perparam5_foldstart
+# Why each simulated case missed its known mechanism: the known mechanism's loss and
+# cv_score beside the selection's, and the run's cutoff (lowest cv_score + its standard error):
+#   python3 score.py known
 import csv, glob, os, re, sys
 csv.field_size_limit(10**9)
 # Each simulated case: the true rate equation's key and its fitted-parameter count.
@@ -18,6 +21,53 @@ here = os.path.dirname(os.path.abspath(__file__))
 if os.path.exists(here + '/truth_keys.tsv'):
     for r in csv.DictReader(open(here + '/truth_keys.tsv'), delimiter='\t'):
         truth[r['case']] = (r['key'], int(r['n_params']))
+if sys.argv[1:] == ['known']:
+    num = lambda x: float(x) if x not in ('', 'Inf', 'NaN') else float('nan')
+    print('%-6s %-5s %-12s | %-24s | %-24s | %7s | %s' % ('arm', 'case', 'rep', 'known: par loss cv_score', 'selected: par loss cv', 'cutoff', 'why the known mechanism is not selected'))
+    for d in sorted(glob.glob('*/results_*')):
+        arm, name = d.split('/'); parts = name.split('_'); case = parts[1]; rep = parts[2][3:] + ''.join(' ' + x for x in parts[3:])
+        log = open(d + '/progress.log').read() if os.path.exists(d + '/progress.log') else ''
+        sel = re.search(r'Selected: key=(\w+)', log)
+        if case not in truth or not sel:
+            continue
+        key, n = truth[case]
+        loss = {}  # rate-equation key -> (n_params, loss), over every fit of the run
+        for f in glob.glob(d + '/initial_mechanisms.csv') + glob.glob(d + '/equation_search_iteration_*.csv'):
+            for r in csv.DictReader(open(f)):
+                if r['loss'] not in ('', 'Inf', 'NaN'):
+                    loss[r['key']] = (int(r['n_params']), float(r['loss']))
+        cv = {r['key']: (int(r['n_params']), float(r['loss']), float(r['cv_score']), float(r['cv_score_se'])) for r in csv.DictReader(open(d + '/loocv_results.csv'))}
+        def line(label, cv, loss, chosen):
+            low = min(cv.values(), key=lambda v: v[2]); cutoff = low[2] + low[3]; s = cv[chosen]
+            at_count = sorted(l for m, l in loss.values() if m == n)
+            if key == chosen:
+                k, why = cv[key], 'SELECTED'
+            elif key in cv:
+                k = cv[key]
+                if k[2] > cutoff:
+                    why = 'its cv_score is above the cutoff'
+                elif s[0] < k[0]:
+                    why = 'under the cutoff; a mechanism with %d fewer fitted is under it too' % (k[0] - s[0])
+                else:
+                    why = 'same count; the selection\'s cv_score is %.1f%% lower' % (100 * (1 - s[2] / k[2]))
+            elif key in loss:
+                k = (n, loss[key][1], float('nan'))
+                why = 'not cross-validated: loss rank %d of %d at %d fitted, %.2f x the best' % (1 + sum(l < k[1] for l in at_count), len(at_count), n, k[1] / at_count[0])
+            else:
+                k = (n, float('nan'), float('nan'))
+                why = 'never fitted; best loss at %d fitted %.5f' % (n, at_count[0] if at_count else float('nan'))
+            print('%-6s %-5s %-12s | %2d %9.5f %9.5f | %2d %9.5f %9.5f | %7.5f | %s' % (arm, case, label, k[0], k[1], k[2], s[0], s[1], s[2], cutoff, why))
+        line(rep, cv, loss, sel.group(1))
+        if os.path.exists(d + '/simplify_pass.csv'):
+            after = re.search(r'After the pass: key=(\w+)', open(d + '/simplify_pass.log').read()).group(1)
+            cv, loss = dict(cv), dict(loss)
+            for r in csv.DictReader(open(d + '/simplify_pass.csv')):
+                if r['loss'] not in ('', 'Inf', 'NaN') and (r['key'] not in loss or float(r['loss']) < loss[r['key']][1]):
+                    loss[r['key']] = (int(r['n_params']), float(r['loss']))
+                if r['cv_score'] not in ('', 'NaN'):
+                    cv[r['key']] = (int(r['n_params']), float(r['loss']), float(r['cv_score']), float(r['cv_score_se']))
+            line('  + pass', cv, loss, after)
+    sys.exit()
 if len(sys.argv) > 2:
     runs = []
     for d in (a.rstrip('/') for a in sys.argv[1:3]):
