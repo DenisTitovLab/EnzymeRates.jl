@@ -1128,13 +1128,6 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   fit from a process-stable content key, mixed with one master seed drawn per
   `identify_rate_equation` call, would make each fit independent of the processing order
   while `Random.seed!` still reproduces a run; every saved fit would move once.
-- **Give the thermodynamics one row reduction.**
-  Derivation holds two exact row reductions, `_rref!` (the joint solve, in
-  `Rational{Int}` retried in `Rational{BigInt}`) and `_rref_partition` (in
-  `Rational{BigInt}`). `_rref_partition` serves only class 3's model point (`_model_point`,
-  `src/Derivation/rate_equation_correctness_guard.jl`), whose integer null space
-  (`_integer_nullspace`) goes through `_rational_nullspace`. Computing that null space with
-  `_rref!` would leave one.
 - **Decide admission's face condition exactly.**
   Admission's face condition (`_face_condition`,
   `src/Derivation/allosteric_rate_equation_correctness_guard.jl`), with the filling check

@@ -253,7 +253,7 @@ both pairs under "Known issues", with the use in each that would have to go.
 | Derivation | `thermodynamic_constraints.jl` | A mechanism's constants under the joint thermodynamic solve: their types and names, the solve, parameters, their units and the dependent constants' values. | ★ `parameters`, ★ `dependent_parameter_values`, `fitted_parameter_count`, `parameter_units` | `rate_equation_correctness_guard` (1) |
 | Derivation | `rate_equation_derivation.jl` | A mechanism's rate law: sparse polynomials, the law on edge masks and the MWC law, its code (compile\_rate\_equation), its text and the unit rule it prints by. | ★ `compile_rate_equation`, ★ `rate_equation_string`, ★ `parameters`, `RateEquationTooLargeError`, `rate_equation_term_count` | `thermodynamic_constraints` (5), `rate_equation_correctness_guard` (3) |
 | Derivation | `rate_equation_dedup_key.jl` | The canonical key of a rate law, by colour refinement and individualization, and the rescaling certificate that flags a one-subunit L phantom. | `rate_equation_dedup_key` | `thermodynamic_constraints` (1), `rate_equation_derivation` (7), `rate_equation_correctness_guard` (1) |
-| Derivation | `rate_equation_correctness_guard.jl` | The guard against a wrong rate law, check\_valid\_rate\_equation: its verdicts, networks and faces, classes 1 to 3 with the limit test, and its error messages. | `check_valid_rate_equation` | `thermodynamic_constraints` (1), `allosteric_rate_equation_correctness_guard` (8) |
+| Derivation | `rate_equation_correctness_guard.jl` | The guard against a wrong rate law, check\_valid\_rate\_equation: its verdicts, networks and faces, classes 1 to 3 with the limit test, and its error messages. | `check_valid_rate_equation` | `thermodynamic_constraints` (2), `allosteric_rate_equation_correctness_guard` (8) |
 | Derivation | `allosteric_rate_equation_correctness_guard.jl` | Admission, the guard's check that an allosteric law is the limit as the excluded steps are switched off: the readings, its interior and face conditions, messages. |  | `rate_equation_correctness_guard` (31) |
 | Data | `rate_data_type.jl` | RateData: a rate table validated against a metabolite list, with its Keq and the reference anchors that set a relative fit's scale. | `RateData` |  |
 | Mechanisms | `enzyme_reaction_type.jl` | EnzymeReaction, a reaction as a value: its reactants with their atoms, its regulators, the checks of metabolite names, and its text as the macro block. | ★ `EnzymeReaction`, `Reactant`, `Regulator` |  |
@@ -577,15 +577,22 @@ those of the last mechanism asked about, and each is derived once for all three.
 
 ### Reading `Base.gc_live_bytes`
 
-`BigInt` arithmetic raises `Base.gc_live_bytes` by bytes that no live object holds, so
-the count overstates what a derivation retains. Class 3's model point (`_model_point`,
-`src/Derivation/rate_equation_correctness_guard.jl`; an integer null space in
-`Rational{BigInt}`) raises it by 101 KiB on the six-step bi-bi ping-pong at two
-conformations, and a 6×6 determinant outside the package does the same in `BigInt` and
-`Rational{BigInt}`, not in `Rational{Int}`. The joint solve adds nothing: it runs in
-`Rational{Int}` on 10,226 enumerated bi-bi and ter-bi mechanisms without overflow. The count
-holds no memory and raises no peak: a process whose count reaches 2.8 GiB peaks at 1.2 GB
-resident. Measure retained memory by the resident set.
+`BigInt` arithmetic raises `Base.gc_live_bytes` by bytes that no live object holds, and
+the excess stays for the rest of the process. It holds no memory and raises no peak: a
+process whose count reaches 2.8 GiB peaks at 1.2 GB resident. So measure retained memory by
+the resident set.
+
+The excess still costs time, because the garbage collector decides by this count when to
+run. With the integer null space of class 3's model point (`_integer_nullspace`,
+`src/Derivation/rate_equation_correctness_guard.jl`) in `Rational{BigInt}`, one
+`init_mechanisms` call on a ter-ter reaction left 791 MiB in the count and spent 37 s in
+garbage collection under a 2.5 GB heap size hint; in `Rational{Int}` it leaves none and
+spends 12 s.
+
+So the derivation computes in `Int` and `Rational{Int}`, which throw on overflow. The null
+space lets the error escape: over the ter-ter starting set no entry of its basis exceeds 3.
+The joint solve and the spanning-tree count retry in `BigInt`; the joint solve ran on 10,226
+enumerated bi-bi and ter-bi mechanisms without overflow.
 
 ## Well-posedness guard
 

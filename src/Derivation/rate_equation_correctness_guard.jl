@@ -1411,60 +1411,30 @@ function _face_limit_check(mech::Mechanisms.Mechanism, net::_Network, s, face::U
     _LIMIT_EQUAL
 end
 
-# ─── Cycle-space helpers of the limit test ──────────────────────────────
+# ─── The integer null space of the limit test ───────────────────────────
 
 """
-The reduced row echelon form `R` of `A` over `Rational{BigInt}`, as
-`(pivot_cols, free_cols, R)`: `pivot_cols[i]` is the pivot column of row `i` of `R`.
-"""
-function _rref_partition(A::AbstractMatrix)
-    m, n = size(A)
-    R = Matrix{Rational{BigInt}}(A)
-    pivot_cols = Int[]
-    row = 1
-    for col in 1:n
-        piv = findfirst(r -> R[r, col] != 0, row:m)
-        piv === nothing && continue
-        piv += row - 1
-        R[row, :], R[piv, :] = R[piv, :], R[row, :]
-        R[row, :] ./= R[row, col]
-        for r in 1:m
-            r != row && R[r, col] != 0 && (R[r, :] .-= R[r, col] .* R[row, :])
-        end
-        push!(pivot_cols, col); row += 1
-    end
-    free_cols = setdiff(1:n, pivot_cols)
-    return pivot_cols, free_cols, R
-end
-
-"""
-A basis of `{x : M·x = 0}` as the columns of the returned matrix, exact over the
-rationals: one vector per free column of `M`'s reduced row echelon form, 1 at its free
-coordinate.
-"""
-function _rational_nullspace(M::AbstractMatrix)
-    pivots, free, R = _rref_partition(M)
-    N = zeros(Rational{BigInt}, size(M, 2), length(free))
-    for (k, f) in enumerate(free)
-        N[f, k] = 1
-        for (r, c) in enumerate(pivots); N[c, k] = -R[r, f]; end
-    end
-    N
-end
-
-"""
-`_rational_nullspace(A)` with each basis column scaled to coprime integers whose
-first nonzero entry is positive.
+A basis of `{x : A·x = 0}` as the columns of the returned matrix: one vector of coprime
+integers per free column of `A`'s reduced row echelon form, positive there and zero at the
+other free columns. An entry that leaves `Int` throws `OverflowError`; the guard's rows
+(`_model_point`) hold a few small counts each.
 """
 function _integer_nullspace(A::Matrix{Int})
-    N = _rational_nullspace(A)
-    result = zeros(Int, size(N))
-    for k in axes(N, 2)
-        col = Int.(N[:, k] .* lcm(denominator.(N[:, k])))
-        col .÷= gcd(col)
-        result[:, k] .= col[findfirst(!iszero, col)] < 0 ? -col : col
+    n = size(A, 2)
+    # Not in `BigInt`: its arithmetic raises Julia's count of the heap for good, and the
+    # collector then runs far more often for the rest of the process.
+    R = Matrix{Rational{Int}}(A)
+    pivots = _rref!(R, n)
+    free = setdiff(1:n, pivots)
+    N = zeros(Int, n, length(free))
+    for (k, f) in enumerate(free)
+        scale = lcm([denominator(R[r, f]) for r in eachindex(pivots)])
+        N[f, k] = scale
+        for (r, p) in enumerate(pivots)
+            N[p, k] = -R[r, f] * scale
+        end
     end
-    result
+    N
 end
 
 # ─── Guard messages ─────────────────────────────────────────────────────

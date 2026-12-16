@@ -2470,42 +2470,50 @@ end
     end
 end
 
-@testset "the rational nullspace helper" begin
-    R = Rational{BigInt}
+@testset "the integer null space of a matrix" begin
+    nullspace = ER.Derivation._integer_nullspace
+    # The zero map, and no rows at all: every x solves A * x = 0.
+    @test nullspace(zeros(Int, 2, 3)) == [1 0 0; 0 1 0; 0 0 1]
+    @test nullspace(zeros(Int, 0, 2)) == [1 0; 0 1]
+    # Full rank: only x = 0.
+    @test nullspace([1 2; 3 4]) == zeros(Int, 2, 0)
+    # Row 2 is twice row 1, so both read x + y = 0.
+    @test nullspace([1 1; 2 2]) == reshape([-1, 1], 2, 1)
+    # More rows than columns, every row a multiple of x + 2y = 0.
+    @test nullspace([1 2; 2 4; 3 6]) == reshape([-2, 1], 2, 1)
+    # More columns than rows: x + z = 0 and y + z = 0.
+    @test nullspace([1 0 1; 0 1 1]) == reshape([-1, -1, 1], 3, 1)
+    # Fractions in the reduced form: x = -z/2 and y = -z/3 clear to (-3, -2, 6), and
+    # x = -3y/2 to (-3, 2).
+    @test nullspace([2 0 1; 0 3 1]) == reshape([-3, -2, 6], 3, 1)
+    @test nullspace([2 3]) == reshape([-3, 2], 2, 1)
+    # An entry past Int64 throws and does not wrap.
+    @test_throws OverflowError nullspace([2^40 1 0; 3 2^40 1])
+end
 
-    @testset "_rational_nullspace" begin
-        # Zero map: every x solves M * x = 0, so the nullspace is the whole
-        # 3-dimensional space.
-        M = zeros(R, 2, 3)
-        N = ER.Derivation._rational_nullspace(M)
-        @test size(N, 2) == 3
-
-        # Full-rank square matrix: only x = 0 solves M * x = 0.
-        M = R[1 2; 3 4]
-        N = ER.Derivation._rational_nullspace(M)
-        @test size(N, 2) == 0
-
-        # Rank-1 2x2 (row 2 is twice row 1): both rows reduce to x + y = 0,
-        # spanned by (1, -1). n = 2, rank = 1.
-        M = R[1 1; 2 2]
-        N = ER.Derivation._rational_nullspace(M)
-        @test M * N == zeros(R, 2, size(N, 2))
-        @test size(N, 2) == 2 - 1
-
-        # More rows than columns, rank-deficient: every row is a multiple of
-        # (1, 2), i.e. x + 2y = 0, spanned by (2, -1).
-        M = R[1 2; 2 4; 3 6]
-        N = ER.Derivation._rational_nullspace(M)
-        @test M * N == zeros(R, 3, size(N, 2))
-        @test size(N, 2) == 2 - 1
-
-        # More columns than rows: x + z = 0 and y + z = 0, spanned by
-        # (-1, -1, 1).
-        M = R[1 0 1; 0 1 1]
-        N = ER.Derivation._rational_nullspace(M)
-        @test M * N == zeros(R, 2, size(N, 2))
-        @test size(N, 2) == 3 - 2
+@testset "the limit test's model point leaves no bytes in Julia's count of the heap" begin
+    # `BigInt` arithmetic raises `Base.gc_live_bytes` by bytes no object holds, and the
+    # collector, which runs by that count, then runs far more often: with the model point
+    # computed in `BigInt` one ter-ter `init_mechanisms` call left 791 MiB in the count.
+    m = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            E + A ⇌ EA
+            EA <--> FP
+            F + P ⇌ FP
+            F + B ⇌ FB
+            FB <--> EQ
+            E + Q ⇌ EQ
+        end
     end
+    points(n) = for i in 1:n
+        ER.Derivation._model_point(m, 1, UInt64(0), ER.Derivation._ResidueStream(UInt64(i)))
+    end
+    count_after(n) = (points(n); GC.gc(); GC.gc(); Base.gc_live_bytes())
+    count_after(1)
+    before = count_after(1)
+    @test count_after(1_000) - before < 2^20
 end
 
 @testset "every derivation entry rejects a bottomless rapid-equilibrium segment" begin
