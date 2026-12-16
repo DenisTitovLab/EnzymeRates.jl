@@ -10,22 +10,17 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
 - **The ter-ter starting set is large to hold.**
   `init_mechanisms` on the ter-ter reaction `A[C] + B[N] + D[X] → P[C] + Q[N] + R[X]`
   returns 269,917 mechanisms: 251,107 ordinary ones, without an iso step, and 18,810 iso
-  mechanisms. Run after a warm-up (Julia 1.13.4, `--heap-size-hint=3000M`, 2026-12-07), the
-  call takes 63 s, 25 s of it in garbage collection; outside it, 38 s against 34 s for the
-  251,107 alone. It allocates 87 GiB against 81 GiB and leaves 1,878 MiB live after a
-  full collection, against 1,488 MiB; the process peaked at 1.98 GiB resident. These
-  readings are of a probe in one process, after a warm-up on ter-bi and the call with
-  shared sites. A second probe that also built the starting set of the ping-pong bi-bi
-  with an allosteric regulator required before the warm-up read 67 s, 29 s of it in
-  garbage collection, 87 GiB and a peak of 2.06 GiB.
+  mechanisms. The set holds 916 MiB. In two runs of the full suite (Julia 1.13.4,
+  `--heap-size-hint=2500M`, 2026-12-16) the call took 46 s, 11 s of it in garbage
+  collection, allocated 81 GiB, and the process had peaked at 2.2 GiB resident by its end.
+  Before the integer null space of the guard's limit test (`_integer_nullspace`) left
+  `BigInt`, the call took 78-81 s, 41-43 s of it in garbage collection, and left 791 MiB in
+  `Base.gc_live_bytes` that no object held; readings of that count from before then, below
+  and in older notes, include such bytes.
   The testset "init_mechanisms on ter-ter within its time and allocation budgets"
   (`test/Enumeration/test_starting_mechanisms.jl`) runs this call and pins the 269,917 and
   the 18,810, under the bounds it has on `main`: 400 s outside garbage collection and
-  112 GiB allocated. In a run of that test file on Julia 1.13.4 under
-  `--heap-size-hint=2500M` (2026-12-08) the call took 84 s, 44 s of it in garbage
-  collection, allocated 86.9 GiB, and the process had peaked at 2.15 GiB by its end; on
-  1.11.9, in a process of its own, it took 60 s, 17 s of it in garbage collection, and
-  allocated 95.6 GiB. Between 2026-12-07 and the rules for dead-end complexes (stated in
+  112 GiB allocated. Between 2026-12-07 and the rules for dead-end complexes (stated in
   the sub-entry on the suite's peak, below) the suite did not run this call, which then
   returned 554,113 mechanisms and took 225 s of the suite's 18 minutes.
   The testset "init_mechanisms on ter-ter with shared sites: counts" (same file) pins the
