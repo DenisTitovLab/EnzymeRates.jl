@@ -25,20 +25,20 @@ function Optimization.SciMLBase.__solve(prob::Optimization.OptimizationProblem,
                    opt.infinite ? Inf : prob.f(u, prob.p); retcode = ReturnCode.Success)
 end
 
-# An optimizer that hands the problem to `inner` and counts the objective's evaluations.
-struct _testhelper_CountingOpt{O}
-    inner::O
-    evals::Base.RefValue{Int}
+# An optimizer stub that evaluates the objective at its starting point `evaluations` times
+# and returns that point, so a fit's time is `fit_rate_equation`'s own and `loss!`'s.
+struct _testhelper_RepeatingStubOpt
+    evaluations::Int
 end
-Optimization.allowsbounds(::_testhelper_CountingOpt) = true
+Optimization.allowsbounds(::_testhelper_RepeatingStubOpt) = true
 function Optimization.SciMLBase.__solve(prob::Optimization.OptimizationProblem,
-        opt::_testhelper_CountingOpt; kwargs...)
-    objective = Optimization.OptimizationFunction((x, p) -> begin
-        opt.evals[] += 1
-        prob.f(x, p)
-    end)
-    counted = Optimization.SciMLBase.remake(prob; f = objective)
-    Optimization.solve(counted, opt.inner; kwargs...)
+        opt::_testhelper_RepeatingStubOpt; kwargs...)
+    u, best = copy(prob.u0), Inf
+    for _ in 1:opt.evaluations
+        best = min(best, prob.f(u, prob.p))
+    end
+    build_solution(DefaultOptimizationCache(prob.f, prob.p), opt, u, best;
+                   retcode = ReturnCode.Success)
 end
 
 @testset "Fitting" begin
@@ -593,12 +593,14 @@ end
     end
 
     # ── fit_rate_equation's time beyond loss! ─────────────────────────────────
-    # A real fit is loss! times the solver's evaluations, plus the solver's own work and a
-    # fixed cost per restart. Counting the evaluations makes the bound independent of how
-    # long the solver searches, and timing both in one process cancels machine speed.
-    # Locally a fit takes 1.23-1.46x its loss! calls on these tables, so a cost per
-    # evaluation fails the bound only at about a third to two thirds of loss! itself. The
-    # allocation checks above catch a smaller cost that allocates.
+    # A fit's time is loss! at every evaluation, the package's work around it and the
+    # solver's own. The stub solver does next to no work of its own, so this bounds the
+    # package's work: each evaluation's wrapper and each restart's setup. Under CMA-ES the
+    # test would time the solver: it adds 1.0-1.2 µs per evaluation on an aarch64
+    # development machine and 4-9 µs on macOS CI runners, where loss! takes 9.5-13 µs.
+    # Timing both in one process, in turns, cancels machine speed. Locally these fits take
+    # 0.97-0.99x their loss! calls, with and without coverage counters and bounds checks.
+    # The allocation checks above catch a smaller cost that allocates.
     @testset "a fit costs about its loss! calls" begin
         ordered_bi_bi = @enzyme_mechanism begin
             substrates: A, B
@@ -624,7 +626,7 @@ end
             end
             regulatory_site(2): R::OnlyI
         end
-        n_restarts = 5
+        n_restarts, evaluations = 5, 1_000
         for (name, m) in (("ordered bi-bi", ordered_bi_bi),
                           ("allosteric bi-bi", allosteric_bi_bi))
             rng = Random.MersenneTwister(5)
@@ -638,26 +640,20 @@ end
                                                    Keq = 1.5)
             fp = FittingProblem(m, data, 1.5;
                                 reference = _testhelper_row_reference(data))
-            counting = _testhelper_CountingOpt(CMAEvolutionStrategyOpt(), Ref(0))
-            fit_rate_equation(fp, counting; n_restarts = 1)  # warmup/compile
+            stub = _testhelper_RepeatingStubOpt(evaluations)
+            fit_rate_equation(fp, stub; n_restarts = 1)  # warmup/compile
             x = randn(rng, length(parameters(m)))
             EnzymeRates.Fitting.loss!(x, fp)  # warmup/compile
-            t_loss = minimum(1:10) do _
-                @elapsed(for _ in 1:200; EnzymeRates.Fitting.loss!(x, fp); end) / 200
+            t_loss = t_fit = Inf
+            for _ in 1:10
+                t_loss = min(t_loss, @elapsed(
+                    for _ in 1:evaluations; EnzymeRates.Fitting.loss!(x, fp); end))
+                t_fit = min(t_fit, @elapsed(fit_rate_equation(fp, stub; n_restarts)))
             end
-            attempts = map(1:5) do _
-                counting.evals[] = 0
-                Random.seed!(11)
-                t = @elapsed fit_rate_equation(fp, counting; n_restarts)
-                (; t, evals = counting.evals[])
-            end
-            (; t, evals) = argmin(a -> a.t / a.evals, attempts)
-            # 3 ms is about 2-7x a restart's fixed cost on an aarch64 development machine.
-            allowed = 1.5 * evals * t_loss + n_restarts * 3e-3
-            @info "fit of the $name: $evals evaluations, " *
-                  "$(round(1e6 * t_loss; digits = 2)) µs per loss!, " *
-                  "$(round(t; digits = 3)) s, allowed $(round(allowed; digits = 3)) s"
-            @test t <= allowed
+            ratio = t_fit / (n_restarts * t_loss)
+            @info "fit of the $name: $(round(1e6 * t_loss / evaluations; digits = 2)) µs " *
+                  "per loss!, the fit $(round(ratio; digits = 3)) times its loss! calls"
+            @test ratio <= 1.25
         end
     end
 
