@@ -582,12 +582,13 @@ the excess stays for the rest of the process. It holds no memory and raises no p
 process whose count reaches 2.8 GiB peaks at 1.2 GB resident. So measure retained memory by
 the resident set.
 
-The excess still costs time, because the garbage collector decides by this count when to
-run. With the integer null space of class 3's model point (`_integer_nullspace`,
-`src/Derivation/rate_equation_correctness_guard.jl`) in `Rational{BigInt}`, one
-`init_mechanisms` call on a ter-ter reaction left 791 MiB in the count and spent 37 s in
-garbage collection under a 2.5 GB heap size hint; in `Rational{Int}` it leaves none and
-spends 12 s.
+The excess costs time when the heap is close to its limit, because the garbage collector
+decides by this count when to run. With the integer null space of class 3's model point
+(`_integer_nullspace`, `src/Derivation/rate_equation_correctness_guard.jl`) in
+`Rational{BigInt}`, one `init_mechanisms` call on a ter-ter reaction left 791 MiB in the
+count. Under `--heap-size-hint=2500M` it spent 37-38 s in garbage collection, against 12 s
+in `Rational{Int}`, which leaves none. Without a hint it spent 10 s either way, and CI,
+which sets no hint, shows no gain.
 
 So the derivation computes in `Int` and `Rational{Int}`, which throw on overflow. The null
 space lets the error escape: over the ter-ter starting set no entry of its basis exceeds 3.
@@ -896,8 +897,10 @@ Over all the sampled time, which large laws dominate, a fit divides as follows:
 5–14% and garbage collection at 1–5%. The objective's wrapper costs too little to measure,
 and the package's own work around the solver stays near 1%. Compiling takes 0.10–0.19 s per
 law whatever its size, so it reaches 30–50% of a fit on PGK's laws of 6–8 parameters and
-under 5% on the largest laws. `test/Fitting/test_fit_rate_equation.jl` bounds a fit's time
-by its counted `loss!` calls.
+under 5% on the largest laws. `test/Fitting/test_fit_rate_equation.jl` bounds the package's
+own work: a fit by a stub solver, which only evaluates the objective, takes at most 1.25
+times its `loss!` calls. It leaves CMA-ES out, whose own cost per evaluation varies by
+machine: 1.0–1.2 µs locally and 4–9 µs on macOS CI runners.
 
 The tables and the profile above measured a `loss!` that called the law once per row, inside
 one loop. The present `loss!` runs three loops over the rows. The first writes each row's
@@ -920,7 +923,7 @@ three alternating processes per version):
 | Allosteric, 284 (LDH) | 1 | 33.4 | 17.3 | 0.52 |
 | Plain, 396–858 | 6 | 46–96 | 20–37 | 0.44 |
 
-Warm fits with the fit-cost test's setup (500 rows, 5 restarts, CMA-ES; medians of 2
+Warm fits on the fit-cost test's tables (500 rows, 5 restarts, CMA-ES; medians of 2
 processes × 3 rounds per version) take 0.60–0.67 of the one-loop time on the test's two
 laws, PK, PFK-1, HK and Segel's ordered bi-bi, 0.55–0.56 at 96 and 284 terms, 0.48 at 396,
 0.39 at 858 and 0.88 on Uni-Uni, with the same evaluations and the same fitted constants.

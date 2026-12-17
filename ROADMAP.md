@@ -495,20 +495,6 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   `claude-scratchpad/loss-timing-investigation/`, and `lawgate/`, `inline-memory/`,
   `compiled-loss/`, `loss-two-loops/`, `loss-guard/` and `nocov-gate/` in
   `claude-scratchpad/lean-mechanism-spike/`.
-- **The fit-cost pin failed once in a full suite.**
-  "A fit costs about its loss! calls" (`test/Fitting/test_fit_rate_equation.jl`) failed once
-  in a full suite on the allosteric bi-bi mechanism, at 0.387 s against 0.265 s allowed; its
-  focused run gave 0.185 s against 0.253 s and the next full suite passed. With the law
-  called once per row (5e1da4e5), the 96-placement scan of the previous entry reproduced
-  that signature: the test failed at 2 of 96 placements, where the fit took 3.4-4.0 times
-  evaluations × the standalone `loss!`, which read its usual 5.1 or 7.0 µs. With the
-  present `loss!` it fails at none of 96. A fit there takes 1.23-1.46 times evaluations ×
-  `loss!` (medians 1.36 and 1.32 on the two laws) against the bound of 1.5 times plus 3 ms
-  per restart: the solver's 1.0-1.4 µs per evaluation weighs more beside a faster `loss!`.
-  In one CI run, under coverage counters, the two fits took 0.67-0.81 of what the test
-  allows in seven readings of eight and 0.96 in the eighth: the ordered bi-bi on an Ubuntu
-  runner where `loss!` took 10 µs per call and the fit 1.53 times evaluations × `loss!`.
-  A faster runner would fail the test with nothing wrong.
 - **A pumped-basin message can say "nothing runs back" of a feed that runs back.**
   The guard's `_PUMPED` verdict names a feed into a stranded basin. It prefers a feed whose
   reverse is dead; when every feed has a live reverse and enters from outside the basin and
@@ -1018,7 +1004,9 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   against 10 µs in `loss!` on a 20-parameter PFKP law, and 8.1 µs against 6.0 µs at the
   median of 60 PGK laws, so any faster rate law gains only on the `loss!` part. With the
   present `loss!`, the solver and the rest of the fit take 1.0-1.4 µs of 3.9-5.1 µs per
-  evaluation on the fit-cost test's two laws (aarch64). The solver's eigendecomposition
+  evaluation on the fit-cost test's two laws (aarch64). On macOS CI runners, under coverage
+  counters and bounds checks, they take 4-9 µs on those laws; why is not known. The
+  solver's eigendecomposition
   takes 5-14% of a warm fit, and the solver with the rest of the fit up to 20% of PFKP's.
   It belongs to CMAEvolutionStrategy, so this means a solver option or a change upstream;
   neither is explored.
