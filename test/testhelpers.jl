@@ -3,6 +3,8 @@
 
 using LinearAlgebra
 using Random
+using Optimization
+using OptimizationCMAEvolutionStrategy: CMAEvolutionStrategyOpt
 
 # ── _testhelper_MechanismTestSpec struct ────────────────────────────────────
 
@@ -5623,6 +5625,29 @@ function _testhelper_loss_over_law(m)
     t_loss / t_law
 end
 
+"""CMA-ES's own time per evaluation, in seconds, on a problem of `n_parameters` parameters:
+the best of ten solves through `Optimization.solve` of a sum of squares in a box 15 either
+side of zero, as wide as the box a fit searches, from one starting point and one seed. The
+objective takes a few nanoseconds, so the time is the solver's and its Optimization
+wrapper's. It does not depend on the objective. On aarch64 it is 0.9 µs at 9 parameters
+and 1.1 µs at 11, and CMA-ES takes the same in a fit of a law with as many parameters,
+read either by subtracting the fit's `loss!` calls or by handing the solver the fit's
+recorded losses in place of `loss!`."""
+function _testhelper_cmaes_time_per_evaluation(n_parameters)
+    evaluations = Ref(0)
+    sum_of_squares = Optimization.OptimizationProblem(
+        Optimization.OptimizationFunction((x, count) -> (count[] += 1; sum(abs2, x))),
+        2.0 .* randn(Random.MersenneTwister(3), n_parameters), evaluations;
+        lb = fill(-15.0, n_parameters), ub = fill(15.0, n_parameters))
+    minimum(1:10) do _
+        evaluations[] = 0
+        Random.seed!(11)
+        t = @elapsed Optimization.solve(sum_of_squares, CMAEvolutionStrategyOpt();
+                                        maxtime = 60.0, maxiters = 10_000_000)
+        t / evaluations[]
+    end
+end
+
 """Prints the speed readings for `_testhelper_speed_readings`, one `<label>:<value>` line
 each. For gated law `i` (`_testhelper_gated_laws`), in seconds: `LAW_i`, the compiled
 law's time per call (`_testhelper_test_rate_equation_performance`, at the constants and
@@ -5631,8 +5656,9 @@ concentrations `_testhelper_random_independent_params_concs` draws from seed 42)
 (`_testhelper_loss_time_per_row`). For law `k` of `_testhelper_loss_ir_mechanisms`, read in
 `loss!`'s optimized IR on its `_testhelper_loss_problem`: `VECTOR_DIVISIONS_k`, the
 divisions of vectors of `Float64` in vectorized loops, and `LAW_CALLS_k`, the calls to the
-compiled law. And `LOSS_OVER_LAW`, `_testhelper_loss_over_law` on the 858-term law. Needs
-`code_llvm` from InteractiveUtils."""
+compiled law. `LOSS_OVER_LAW`, `_testhelper_loss_over_law` on the 858-term law. And
+`CMAES_PER_EVALUATION`, `_testhelper_cmaes_time_per_evaluation` at 11 parameters, in
+seconds. Needs `code_llvm` from InteractiveUtils."""
 function _testhelper_print_speed_readings()
     for (i, (m, names)) in enumerate(_testhelper_gated_laws)
         params, Keq, concs, _ = _testhelper_random_independent_params_concs(
@@ -5655,6 +5681,7 @@ function _testhelper_print_speed_readings()
     end
     ratio = _testhelper_loss_over_law(_testhelper_large_ter_bi_mechanisms[3])
     println("LOSS_OVER_LAW:", ratio)
+    println("CMAES_PER_EVALUATION:", _testhelper_cmaes_time_per_evaluation(11))
 end
 
 # What the speed child printed, once `_testhelper_speed_readings` has run it.

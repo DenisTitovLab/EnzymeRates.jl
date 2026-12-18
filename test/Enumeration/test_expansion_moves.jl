@@ -17635,6 +17635,64 @@ end
     @test _testhelper_is_valid(parent)
 end
 
+@testset "expanding and deriving a candidate changes neither it nor its children" begin
+    # A child shares lists with its parent: an allosteric child holds its parent's form
+    # names, step lists and form records. Code that wrote to such a list in place would
+    # change other candidates and lose them in the sets and dictionaries that hold them.
+    # Which children a parent has is asserted by the other testsets of this file.
+    rxn = @enzyme_reaction begin
+        substrates: A[C], B[N]
+        products: P[C], Q[N]
+        competitive_inhibitors: I
+        allosteric_regulators: R, Z
+        oligomeric_state: 2
+    end
+    plain = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        steps: begin
+            (E + A ⇌ EA, EB + A ⇌ EAB)
+            (E + B ⇌ EB, EA + B ⇌ EAB)
+            (E + P ⇌ EP, EQ + P ⇌ EPQ)
+            (E + Q ⇌ EQ, EP + Q ⇌ EPQ)
+            EAB <--> EPQ
+        end
+    end
+    allosteric = @enzyme_mechanism begin
+        substrates: A, B
+        products: P, Q
+        modifiers: I
+        oligomeric_state: 2
+        steps: begin
+            (E + A ⇌ EA, EB + A ⇌ EAB)           :: EqualAI
+            (E + B ⇌ EB, EA + B ⇌ EAB)           :: EqualAI
+            (E + P ⇌ EP, EQ + P ⇌ EPQ)           :: EqualAI
+            (E + Q ⇌ EQ, EP + Q ⇌ EPQ)           :: EqualAI
+            EAB <--> EPQ                         :: OnlyA
+            E + I ⇌ EI                           :: EqualAI
+        end
+        regulatory_site(2): R::OnlyI
+    end
+    # Equality reads every list of a mechanism and of a form's record.
+    same(c, copy) = c.mechanism == copy.mechanism && c.forms == copy.forms
+    for m in (plain, allosteric)
+        parent = _testhelper_candidate(m)
+        parent_copy = deepcopy(parent)
+        children = EnzymeRates.Enumeration.candidate_mechanisms(rxn, parent)
+        @test !isempty(children)
+        children_copy = deepcopy(children)
+        for c in children[1:10:end]
+            EnzymeRates.Enumeration.candidate_mechanisms(rxn, c)
+            parameters(c.mechanism)
+            rate_equation_string(c.mechanism)
+            EnzymeRates.Derivation.rate_equation_dedup_key(c.mechanism)
+            compile_rate_equation(c.mechanism)
+        end
+        @test same(parent, parent_copy)
+        @test all(splat(same), zip(children, children_copy))
+    end
+end
+
 @testset "enumeration emits only children the guard admits" begin
     # A plain ping-pong (census 3fdbe6e1dc001bb7) whose A binding is fused into the
     # product-bound covalent form and whose B binding is fused into EQ: A's and B's groups

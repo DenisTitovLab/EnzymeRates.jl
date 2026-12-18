@@ -10,22 +10,17 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
 - **The ter-ter starting set is large to hold.**
   `init_mechanisms` on the ter-ter reaction `A[C] + B[N] + D[X] → P[C] + Q[N] + R[X]`
   returns 269,917 mechanisms: 251,107 ordinary ones, without an iso step, and 18,810 iso
-  mechanisms. Run after a warm-up (Julia 1.13.4, `--heap-size-hint=3000M`, 2026-12-07), the
-  call takes 63 s, 25 s of it in garbage collection; outside it, 38 s against 34 s for the
-  251,107 alone. It allocates 87 GiB against 81 GiB and leaves 1,878 MiB live after a
-  full collection, against 1,488 MiB; the process peaked at 1.98 GiB resident. These
-  readings are of a probe in one process, after a warm-up on ter-bi and the call with
-  shared sites. A second probe that also built the starting set of the ping-pong bi-bi
-  with an allosteric regulator required before the warm-up read 67 s, 29 s of it in
-  garbage collection, 87 GiB and a peak of 2.06 GiB.
+  mechanisms. The set holds 916 MiB. In two runs of the full suite (Julia 1.13.4,
+  `--heap-size-hint=2500M`, 2026-12-16) the call took 46 s, 11 s of it in garbage
+  collection, allocated 81 GiB, and the process had peaked at 2.2 GiB resident by its end.
+  Before the integer null space of the guard's limit test (`_integer_nullspace`) left
+  `BigInt`, the call took 78-81 s, 41-43 s of it in garbage collection, and left 791 MiB in
+  `Base.gc_live_bytes` that no object held; readings of that count from before then, below
+  and in older notes, include such bytes.
   The testset "init_mechanisms on ter-ter within its time and allocation budgets"
   (`test/Enumeration/test_starting_mechanisms.jl`) runs this call and pins the 269,917 and
   the 18,810, under the bounds it has on `main`: 400 s outside garbage collection and
-  112 GiB allocated. In a run of that test file on Julia 1.13.4 under
-  `--heap-size-hint=2500M` (2026-12-08) the call took 84 s, 44 s of it in garbage
-  collection, allocated 86.9 GiB, and the process had peaked at 2.15 GiB by its end; on
-  1.11.9, in a process of its own, it took 60 s, 17 s of it in garbage collection, and
-  allocated 95.6 GiB. Between 2026-12-07 and the rules for dead-end complexes (stated in
+  112 GiB allocated. Between 2026-12-07 and the rules for dead-end complexes (stated in
   the sub-entry on the suite's peak, below) the suite did not run this call, which then
   returned 554,113 mechanisms and took 225 s of the suite's 18 minutes.
   The testset "init_mechanisms on ter-ter with shared sites: counts" (same file) pins the
@@ -500,20 +495,6 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   `claude-scratchpad/loss-timing-investigation/`, and `lawgate/`, `inline-memory/`,
   `compiled-loss/`, `loss-two-loops/`, `loss-guard/` and `nocov-gate/` in
   `claude-scratchpad/lean-mechanism-spike/`.
-- **The fit-cost pin failed once in a full suite.**
-  "A fit costs about its loss! calls" (`test/Fitting/test_fit_rate_equation.jl`) failed once
-  in a full suite on the allosteric bi-bi mechanism, at 0.387 s against 0.265 s allowed; its
-  focused run gave 0.185 s against 0.253 s and the next full suite passed. With the law
-  called once per row (5e1da4e5), the 96-placement scan of the previous entry reproduced
-  that signature: the test failed at 2 of 96 placements, where the fit took 3.4-4.0 times
-  evaluations × the standalone `loss!`, which read its usual 5.1 or 7.0 µs. With the
-  present `loss!` it fails at none of 96. A fit there takes 1.23-1.46 times evaluations ×
-  `loss!` (medians 1.36 and 1.32 on the two laws) against the bound of 1.5 times plus 3 ms
-  per restart: the solver's 1.0-1.4 µs per evaluation weighs more beside a faster `loss!`.
-  In one CI run, under coverage counters, the two fits took 0.67-0.81 of what the test
-  allows in seven readings of eight and 0.96 in the eighth: the ordered bi-bi on an Ubuntu
-  runner where `loss!` took 10 µs per call and the fit 1.53 times evaluations × `loss!`.
-  A faster runner would fail the test with nothing wrong.
 - **A pumped-basin message can say "nothing runs back" of a feed that runs back.**
   The guard's `_PUMPED` verdict names a feed into a stranded basin. It prefers a feed whose
   reverse is dead; when every feed has a live reverse and enters from outside the basin and
@@ -1023,7 +1004,10 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   against 10 µs in `loss!` on a 20-parameter PFKP law, and 8.1 µs against 6.0 µs at the
   median of 60 PGK laws, so any faster rate law gains only on the `loss!` part. With the
   present `loss!`, the solver and the rest of the fit take 1.0-1.4 µs of 3.9-5.1 µs per
-  evaluation on the fit-cost test's two laws (aarch64). The solver's eigendecomposition
+  evaluation on the fit-cost test's two laws (aarch64). On macOS CI runners, under coverage
+  counters and bounds checks, they take 4-9 µs on those laws; why is not known. The
+  solver's own time does not depend on the objective, and a test bounds it at 25 µs per
+  evaluation (`test/Fitting/test_fit_rate_equation.jl`). The solver's eigendecomposition
   takes 5-14% of a warm fit, and the solver with the rest of the fit up to 20% of PFKP's.
   It belongs to CMAEvolutionStrategy, so this means a solver option or a change upstream;
   neither is explored.
@@ -1128,13 +1112,6 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   fit from a process-stable content key, mixed with one master seed drawn per
   `identify_rate_equation` call, would make each fit independent of the processing order
   while `Random.seed!` still reproduces a run; every saved fit would move once.
-- **Give the thermodynamics one row reduction.**
-  Derivation holds two exact row reductions, `_rref!` (the joint solve, in
-  `Rational{Int}` retried in `Rational{BigInt}`) and `_rref_partition` (in
-  `Rational{BigInt}`). `_rref_partition` serves only class 3's model point (`_model_point`,
-  `src/Derivation/rate_equation_correctness_guard.jl`), whose integer null space
-  (`_integer_nullspace`) goes through `_rational_nullspace`. Computing that null space with
-  `_rref!` would leave one.
 - **Decide admission's face condition exactly.**
   Admission's face condition (`_face_condition`,
   `src/Derivation/allosteric_rate_equation_correctness_guard.jl`), with the filling check

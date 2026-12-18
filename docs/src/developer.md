@@ -253,7 +253,7 @@ both pairs under "Known issues", with the use in each that would have to go.
 | Derivation | `thermodynamic_constraints.jl` | A mechanism's constants under the joint thermodynamic solve: their types and names, the solve, parameters, their units and the dependent constants' values. | ★ `parameters`, ★ `dependent_parameter_values`, `fitted_parameter_count`, `parameter_units` | `rate_equation_correctness_guard` (1) |
 | Derivation | `rate_equation_derivation.jl` | A mechanism's rate law: sparse polynomials, the law on edge masks and the MWC law, its code (compile\_rate\_equation), its text and the unit rule it prints by. | ★ `compile_rate_equation`, ★ `rate_equation_string`, ★ `parameters`, `RateEquationTooLargeError`, `rate_equation_term_count` | `thermodynamic_constraints` (5), `rate_equation_correctness_guard` (3) |
 | Derivation | `rate_equation_dedup_key.jl` | The canonical key of a rate law, by colour refinement and individualization, and the rescaling certificate that flags a one-subunit L phantom. | `rate_equation_dedup_key` | `thermodynamic_constraints` (1), `rate_equation_derivation` (7), `rate_equation_correctness_guard` (1) |
-| Derivation | `rate_equation_correctness_guard.jl` | The guard against a wrong rate law, check\_valid\_rate\_equation: its verdicts, networks and faces, classes 1 to 3 with the limit test, and its error messages. | `check_valid_rate_equation` | `thermodynamic_constraints` (1), `allosteric_rate_equation_correctness_guard` (8) |
+| Derivation | `rate_equation_correctness_guard.jl` | The guard against a wrong rate law, check\_valid\_rate\_equation: its verdicts, networks and faces, classes 1 to 3 with the limit test, and its error messages. | `check_valid_rate_equation` | `thermodynamic_constraints` (2), `allosteric_rate_equation_correctness_guard` (8) |
 | Derivation | `allosteric_rate_equation_correctness_guard.jl` | Admission, the guard's check that an allosteric law is the limit as the excluded steps are switched off: the readings, its interior and face conditions, messages. |  | `rate_equation_correctness_guard` (31) |
 | Data | `rate_data_type.jl` | RateData: a rate table validated against a metabolite list, with its Keq and the reference anchors that set a relative fit's scale. | `RateData` |  |
 | Mechanisms | `enzyme_reaction_type.jl` | EnzymeReaction, a reaction as a value: its reactants with their atoms, its regulators, the checks of metabolite names, and its text as the macro block. | ★ `EnzymeReaction`, `Reactant`, `Regulator` |  |
@@ -577,15 +577,23 @@ those of the last mechanism asked about, and each is derived once for all three.
 
 ### Reading `Base.gc_live_bytes`
 
-`BigInt` arithmetic raises `Base.gc_live_bytes` by bytes that no live object holds, so
-the count overstates what a derivation retains. Class 3's model point (`_model_point`,
-`src/Derivation/rate_equation_correctness_guard.jl`; an integer null space in
-`Rational{BigInt}`) raises it by 101 KiB on the six-step bi-bi ping-pong at two
-conformations, and a 6×6 determinant outside the package does the same in `BigInt` and
-`Rational{BigInt}`, not in `Rational{Int}`. The joint solve adds nothing: it runs in
-`Rational{Int}` on 10,226 enumerated bi-bi and ter-bi mechanisms without overflow. The count
-holds no memory and raises no peak: a process whose count reaches 2.8 GiB peaks at 1.2 GB
-resident. Measure retained memory by the resident set.
+`BigInt` arithmetic raises `Base.gc_live_bytes` by bytes that no live object holds, and
+the excess stays for the rest of the process. It holds no memory and raises no peak: a
+process whose count reaches 2.8 GiB peaks at 1.2 GB resident. So measure retained memory by
+the resident set.
+
+The excess costs time when the heap is close to its limit, because the garbage collector
+decides by this count when to run. With the integer null space of class 3's model point
+(`_integer_nullspace`, `src/Derivation/rate_equation_correctness_guard.jl`) in
+`Rational{BigInt}`, one `init_mechanisms` call on a ter-ter reaction left 791 MiB in the
+count. Under `--heap-size-hint=2500M` it spent 37-38 s in garbage collection, against 12 s
+in `Rational{Int}`, which leaves none. Without a hint it spent 10 s either way, and CI,
+which sets no hint, shows no gain.
+
+So the derivation computes in `Int` and `Rational{Int}`, which throw on overflow. The null
+space lets the error escape: over the ter-ter starting set no entry of its basis exceeds 3.
+The joint solve and the spanning-tree count retry in `BigInt`; the joint solve ran on 10,226
+enumerated bi-bi and ter-bi mechanisms without overflow.
 
 ## Well-posedness guard
 
@@ -889,8 +897,18 @@ Over all the sampled time, which large laws dominate, a fit divides as follows:
 5–14% and garbage collection at 1–5%. The objective's wrapper costs too little to measure,
 and the package's own work around the solver stays near 1%. Compiling takes 0.10–0.19 s per
 law whatever its size, so it reaches 30–50% of a fit on PGK's laws of 6–8 parameters and
-under 5% on the largest laws. `test/Fitting/test_fit_rate_equation.jl` bounds a fit's time
-by its counted `loss!` calls.
+under 5% on the largest laws.
+
+`test/Fitting/test_fit_rate_equation.jl` bounds what a fit costs beyond `loss!` in three
+parts, on two 500-row tables. The package's own work: a fit by a stub solver, which only
+evaluates the objective, takes at most 1.10 times its `loss!` calls. The evaluations CMA-ES
+takes: the median restart of 20 takes at most 1.5 times today's count, which does not depend
+on machine speed. And CMA-ES's own time per evaluation: at most 25 µs on a sum of squares of
+11 parameters, timed in the child process that times the speed gate. That time does not
+depend on the objective: the solver takes the same per evaluation in a fit as on the sum of
+squares. It varies by machine, 0.9–1.1 µs on an aarch64 development machine, 2–5 µs on
+Ubuntu and Windows CI runners and 4–9 µs on macOS ones, and `loss!` varies differently, so
+no test times a CMA-ES fit against its `loss!` calls.
 
 The tables and the profile above measured a `loss!` that called the law once per row, inside
 one loop. The present `loss!` runs three loops over the rows. The first writes each row's
@@ -913,7 +931,7 @@ three alternating processes per version):
 | Allosteric, 284 (LDH) | 1 | 33.4 | 17.3 | 0.52 |
 | Plain, 396–858 | 6 | 46–96 | 20–37 | 0.44 |
 
-Warm fits with the fit-cost test's setup (500 rows, 5 restarts, CMA-ES; medians of 2
+Warm fits on the fit-cost test's tables (500 rows, 5 restarts, CMA-ES; medians of 2
 processes × 3 rounds per version) take 0.60–0.67 of the one-loop time on the test's two
 laws, PK, PFK-1, HK and Segel's ordered bi-bi, 0.55–0.56 at 96 and 284 terms, 0.48 at 396,
 0.39 at 858 and 0.88 on Uni-Uni, with the same evaluations and the same fitted constants.
