@@ -241,9 +241,13 @@ an approved interface change.
   allocations counted in the test process. `test/Fitting/test_fit_rate_equation.jl`
   requires that `loss!` keep its prediction loop vectorized with the law inlined: in its
   optimized IR on three laws, and in its time per row, at most 0.7 of the law's time per
-  call on the 858-term law. A fit evaluates the law millions of times, so stop and discuss
-  with the maintainer before a change that would make it allocate or slow down. CI timings
-  vary by runner: rerun a job that misses the bound rather than loosening it.
+  call on the 858-term law. The same file bounds what a fit costs beyond `loss!`: the
+  package's work around it (a stub solver's fit, at most 1.25 × its `loss!` calls), the
+  evaluations a CMA-ES restart takes and CMA-ES's own time per evaluation; an evaluation
+  count over its limit repeats on a rerun. A fit evaluates the law millions of times, so
+  stop and discuss with the maintainer before a change that would make it allocate or slow
+  down. CI timings vary by runner: rerun a job that misses the bound rather than loosening
+  it.
 - **Compile time.** `test/test_compile_budget.jl` bounds the first-call compile time of
   a compiled rate law and how many method instances each mechanism's fit compiles. Code
   specialized per mechanism trips it.

@@ -897,10 +897,18 @@ Over all the sampled time, which large laws dominate, a fit divides as follows:
 5–14% and garbage collection at 1–5%. The objective's wrapper costs too little to measure,
 and the package's own work around the solver stays near 1%. Compiling takes 0.10–0.19 s per
 law whatever its size, so it reaches 30–50% of a fit on PGK's laws of 6–8 parameters and
-under 5% on the largest laws. `test/Fitting/test_fit_rate_equation.jl` bounds the package's
-own work: a fit by a stub solver, which only evaluates the objective, takes at most 1.25
-times its `loss!` calls. It leaves CMA-ES out, whose own cost per evaluation varies by
-machine: 1.0–1.2 µs locally and 4–9 µs on macOS CI runners.
+under 5% on the largest laws.
+
+`test/Fitting/test_fit_rate_equation.jl` bounds what a fit costs beyond `loss!` in three
+parts, on two 500-row tables. The package's own work: a fit by a stub solver, which only
+evaluates the objective, takes at most 1.25 times its `loss!` calls. The evaluations CMA-ES
+takes: the median restart of 20 takes at most 1.5 times today's count, which does not depend
+on machine speed. And CMA-ES's own time per evaluation: at most 25 µs on a sum of squares of
+11 parameters, timed in the child process that times the speed gate. That time does not
+depend on the objective: the solver takes the same per evaluation in a fit as on the sum of
+squares. It varies by machine, 0.9–1.1 µs on an aarch64 development machine, 2–5 µs on
+Ubuntu and Windows CI runners and 4–9 µs on macOS ones, and `loss!` varies differently, so
+no test times a CMA-ES fit against its `loss!` calls.
 
 The tables and the profile above measured a `loss!` that called the law once per row, inside
 one loop. The present `loss!` runs three loops over the rows. The first writes each row's

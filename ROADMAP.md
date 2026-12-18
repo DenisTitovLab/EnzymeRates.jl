@@ -1006,7 +1006,8 @@ Update an entry in the same commit as the change that fixes, adds or retires it.
   present `loss!`, the solver and the rest of the fit take 1.0-1.4 µs of 3.9-5.1 µs per
   evaluation on the fit-cost test's two laws (aarch64). On macOS CI runners, under coverage
   counters and bounds checks, they take 4-9 µs on those laws; why is not known. The
-  solver's eigendecomposition
+  solver's own time does not depend on the objective, and a test bounds it at 25 µs per
+  evaluation (`test/Fitting/test_fit_rate_equation.jl`). The solver's eigendecomposition
   takes 5-14% of a warm fit, and the solver with the rest of the fit up to 20% of PFKP's.
   It belongs to CMAEvolutionStrategy, so this means a solver option or a change upstream;
   neither is explored.
