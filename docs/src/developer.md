@@ -901,7 +901,7 @@ under 5% on the largest laws.
 
 `test/Fitting/test_fit_rate_equation.jl` bounds what a fit costs beyond `loss!` in three
 parts, on two 500-row tables. The package's own work: a fit by a stub solver, which only
-evaluates the objective, takes at most 1.25 times its `loss!` calls. The evaluations CMA-ES
+evaluates the objective, takes at most 1.10 times its `loss!` calls. The evaluations CMA-ES
 takes: the median restart of 20 takes at most 1.5 times today's count, which does not depend
 on machine speed. And CMA-ES's own time per evaluation: at most 25 µs on a sum of squares of
 11 parameters, timed in the child process that times the speed gate. That time does not

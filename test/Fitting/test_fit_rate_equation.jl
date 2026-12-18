@@ -670,7 +670,7 @@ end
         # machine speed. These fits take 0.97-0.99x their loss! calls, locally and on the
         # CI runners of the three systems, with and without coverage counters and bounds
         # checks. The allocation checks above catch a smaller cost that allocates.
-        @testset "fit_rate_equation's own code adds under 25% to loss! (no CMA-ES)" begin
+        @testset "fit_rate_equation's own code adds under 10% to loss! (no CMA-ES)" begin
             evaluations = 1_000
             stub = _testhelper_RepeatingStubOpt(evaluations)
             for (; name, fp, x) in problems
@@ -686,7 +686,7 @@ end
                 @info "stub fit of the $name: " *
                       "$(round(1e6 * t_loss / evaluations; digits = 2)) µs per loss!, " *
                       "the fit $(round(ratio; digits = 3)) times its loss! calls"
-                @test ratio <= 1.25
+                @test ratio <= 1.10
             end
         end
 

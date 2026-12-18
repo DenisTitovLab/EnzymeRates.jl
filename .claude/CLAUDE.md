@@ -242,7 +242,7 @@ an approved interface change.
   requires that `loss!` keep its prediction loop vectorized with the law inlined: in its
   optimized IR on three laws, and in its time per row, at most 0.7 of the law's time per
   call on the 858-term law. The same file bounds what a fit costs beyond `loss!`: the
-  package's work around it (a stub solver's fit, at most 1.25 × its `loss!` calls), the
+  package's work around it (a stub solver's fit, at most 1.10 × its `loss!` calls), the
   evaluations a CMA-ES restart takes and CMA-ES's own time per evaluation; an evaluation
   count over its limit repeats on a rerun. A fit evaluates the law millions of times, so
   stop and discuss with the maintainer before a change that would make it allocate or slow
